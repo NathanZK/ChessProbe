@@ -157,6 +157,42 @@ cd desktop && npm run runtime && npm run stage && npm run package
 under `desktop/build/stage`; `npm run package` produces the installer for the current platform under
 `desktop/release`. See `desktop/README.md` for the options.
 
+## Releasing
+
+A `desktop-vX.Y.Z` tag (previews `desktop-vX.Y.Z-preview.N`) runs `.github/workflows/desktop-release.yml`: a
+guard, the dependency check, then a **draft** release that a person publishes. The installer build (#894) is
+added between the check and the draft.
+
+The guard refuses the tag, before any build or secret use, unless:
+
+- the tagged commit is in `git rev-list --first-parent origin/desktop/local-application`. Plain ancestry is
+  not used: after a sync from `main` every `main` commit is an ancestor of the desktop branch, but a merge
+  brings it in as a second parent, so only the branch's own line is on the first-parent list;
+- the tag is `desktop-v` plus the version in `desktop/package.json`;
+- `CI Gate`, `Journey Gate` and `Desktop Gate` succeeded for the commit.
+
+The guard is in the tagged workflow file, so a branch can edit it out. What stops that build from being
+signed or published is repository settings, set by the owner:
+
+- an environment `desktop-release`, limited to `desktop-v*` tags, with a required reviewer, holding every
+  signing secret; the draft job is its only user. The approval shows the tag and commit; check that they are
+  the desktop branch's;
+- a tag ruleset on `desktop-v*` that restricts creating, moving and deleting them. Never move or delete a
+  published tag.
+
+## Dependency watch
+
+GitHub's alerts, Dependabot and scheduled scans read only the default branch, which has no `desktop/`
+files. `desktop/scripts/check-dependencies.mjs` therefore runs as the `dependencies` job of `desktop.yml`, on
+every pull request into and push to the desktop branch (`Desktop Gate` requires it; it has no path filter),
+and again in the release, where a failing check yields no draft. It fails
+on a high or critical advisory in a production dependency, on any advisory against the pinned Electron, and
+on an Electron major outside the newest three (the majors the Electron project supports). Build-tool
+advisories are listed in the job summary without failing it.
+
+Between pushes and pull requests nothing runs. To hear of an Electron advisory, watch security alerts on `electron/electron`;
+otherwise the next pull request or release finds it.
+
 To run the desktop backend without the shell, for development:
 
 ```bash

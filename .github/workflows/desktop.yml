@@ -67,6 +67,22 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+  # Alerts, Dependabot and scheduled scans only see the default branch, which has no desktop/ files.
+  # Not behind a path filter: a new advisory must fail the next pull request whatever it touches.
+  dependencies:
+    name: Dependencies (Electron support, npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: node desktop/scripts/check-dependencies.mjs
+
   packaged-app:
     name: Packaged app (macOS arm64)
     needs: changes
@@ -118,7 +134,7 @@ jobs:
 
   desktop-gate:
     name: Desktop Gate
-    needs: [changes, shell, packaged-app]
+    needs: [changes, shell, dependencies, packaged-app]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -130,6 +146,7 @@ jobs:
           SHELL_RESULT: ${{ needs.shell.result }}
           APP_FILTER: ${{ needs.changes.outputs.app }}
           APP_RESULT: ${{ needs.packaged-app.result }}
+          DEPENDENCIES_RESULT: ${{ needs.dependencies.result }}
         run: |
           echo "changes=$CHANGES shell=$SHELL_FILTER/$SHELL_RESULT packaged-app=$APP_FILTER/$APP_RESULT"
           [ "$CHANGES" = "success" ] || { echo "::error::Change detection did not succeed."; exit 1; }
@@ -138,3 +155,4 @@ jobs:
           }
           check shell "$SHELL_FILTER" "$SHELL_RESULT"
           check packaged-app "$APP_FILTER" "$APP_RESULT"
+          [ "$DEPENDENCIES_RESULT" = "success" ] || { echo "::error::The dependency check was '$DEPENDENCIES_RESULT'."; exit 1; }
