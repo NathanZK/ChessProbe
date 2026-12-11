@@ -241,7 +241,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
           /* Active Mode View Header Bar */
           <div className="flex flex-col space-y-2">
             <div className="flex items-center justify-between pt-0.5">
-              {/* Play Mode Selector: vs ChessEcho / Play Both Sides */}
+              {/* Play Mode Selector: vs ChessProbe / Play Both Sides */}
               {onExplorationPlayModeChange && (
                 <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-800" role="group" aria-label="Exploration Mode">
                   <button

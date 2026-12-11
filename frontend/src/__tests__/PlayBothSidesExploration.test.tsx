@@ -132,7 +132,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     await waitFor(() => screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
 
-    // By default, starts in vs ChessEcho
+    // By default, starts in vs ChessProbe
     expect(screen.getByRole('button', { name: /vs ChessProbe/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Play Both Sides/i })).toBeInTheDocument();
 
@@ -205,7 +205,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     });
   });
 
-  it('3. ChessEcho does not automatically play a continuation move in Play Both Sides mode', async () => {
+  it('3. ChessProbe does not automatically play a continuation move in Play Both Sides mode', async () => {
     // Setup a continuation response
     vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue({
       fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
@@ -231,7 +231,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
 
-    // Wait a bit to ensure ChessEcho does NOT play
+    // Wait a bit to ensure ChessProbe does NOT play
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     // Turn should still be Black's turn (user must play)
@@ -451,7 +451,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     expect(screen.getByTitle(/Next Move/i)).toBeDisabled();
   });
 
-  it('7. Switching between vs ChessEcho and Play Both Sides works smoothly', async () => {
+  it('7. Switching between vs ChessProbe and Play Both Sides works smoothly', async () => {
     vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue({
       fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
       requestedMode: 'ENGINE',
@@ -483,7 +483,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     expect(screen.getByText(/White to move/i)).toBeInTheDocument();
     expect(screen.getByText(/Your turn — find the best move for White\./i)).toBeInTheDocument();
 
-    // Switch back to vs ChessEcho
+    // Switch back to vs ChessProbe
     fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
     expect(screen.queryByTestId('play-both-sides-badge')).not.toBeInTheDocument();
     expect(screen.getByText('Your turn — explore a move.')).toBeInTheDocument();

@@ -3,7 +3,7 @@
 #   exploration/run.sh <run-id> <lane-id>...          explore (PROFILE=controls|default, ACTIONS=150)
 #   REPLAY_FROM=<run-id> exploration/run.sh <run-id> <lane-id>...   replay that run's traces
 # Needs Docker, the backend image chessprobe-backend:e2e and a frontend build (npm run build).
-# Only the disposable compose project chessecho-e2e is reset; it never touches a developer database.
+# Only the disposable compose project chessprobe-e2e is reset; it never touches a developer database.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 [ $# -ge 2 ] || { sed -n 2,6p "$0"; exit 2; }
@@ -11,7 +11,7 @@ run=$1; shift
 export RUN_ID=$run JOURNEY_BACKEND=real CHESSPROBE_IMAGE=chessprobe-backend:e2e
 out=${EXPLORATION_OUT:-$PWD/exploration-results}/$run
 mkdir -p "$out"
-compose() { docker compose -p chessecho-e2e -f ../docker-compose.yml -f ../docker-compose.e2e.yml "$@"; }
+compose() { docker compose -p chessprobe-e2e -f ../docker-compose.yml -f ../docker-compose.e2e.yml "$@"; }
 
 busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 # Port 3000 may be another session's server, and 8080/5432 a developer's own stack: refuse rather than stop them.

@@ -12,7 +12,7 @@ A **non-mocked gap** denotes a registered journey or invariant lacking automated
 | **GAP-04** | INV-03 (Interactive mode isolation) | Tier 2 (`PuzzlesFeaturesAndFixes.test.tsx`, `BlindfoldContinuationFlow.test.tsx`) | Tier 4 (interaction sequences against the real stack) | Rapid mode switching between Challenge, Blindfold, and Line Exploration leaves lingering keyboard event listeners or corrupted board orientation. | Mocked mode-switching checks in `j03-line-exploration.spec.ts`; full-stack in #717 |
 | **GAP-05** | J01, J05, INV-04 (Progress interval derivation) | Tier 1 (`ProgressServiceTest.kt`), Tier 2 (`PositionProgressView.test.tsx`), Tier 3 (`ProgressControllerIntegrationTest.kt`) | Tier 4 (Full-stack end-to-end progress timeline) | Disconnect / reconnect of Chess.com account fails to refresh personal Progress interval baseline in running UI without page reload. | #717 |
 
-## Agreed end-to-end scope (F176; issue [#911](https://github.com/NathanZK/ChessEcho/issues/911))
+## Agreed end-to-end scope (F176; issue [#911](https://github.com/NathanZK/ChessProbe/issues/911))
 
 Tier 4 is kept small and strict: **happy paths only, checking that the frontend and the real backend agree.** Wording, layout, error states and every decided rule stay in the mocked journeys (Tier 2).
 

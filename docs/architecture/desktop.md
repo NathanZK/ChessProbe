@@ -261,21 +261,41 @@ commit**, never squashed or rebased, so that ancestry is kept and conflicts are 
 
 ### Application identifier
 
-`io.github.chessprobe.desktop` (`desktop/package.json`, `build.appId`). It is the macOS `CFBundleIdentifier`
-and the Windows installer's app id; electron-builder reads a single `appId`, so those two cannot disagree.
-The Linux executable is named separately by `linux.executableName` (`chessprobe`) in the same file.
+`io.github.nathanzk.chessprobe.desktop` (`desktop/package.json`, `build.appId`): the reverse-DNS form of the owner's
+own GitHub namespace (`nathanzk.github.io`), then the project and the application. Nothing had to be registered or
+bought for it. It replaced `io.github.chessprobe.desktop` on 2026-12-11, before any release, because that one named a
+GitHub account (`chessprobe`) that no one has registered (the GitHub API answers 404 for both a user and an
+organisation of that name), so anyone could have taken the namespace.
 
-The owner chose to keep this value. It reads as the GitHub account `chessprobe`, which no one has registered
-(checked 2026-12-11: GitHub's API answers 404 for it), so it is only a name the project controls once the
-owner registers that account or organisation. Until then a third party could take it. That registration must
-happen before the first signed release (#895); if it cannot, change the identifier first.
+What reads it (checked in electron-builder 26.18.0 and in a packaged macOS build):
+
+| Platform | Use of the identifier |
+|---|---|
+| macOS | `CFBundleIdentifier` of the app, the helper bundles (`<id>.helper`, `.helper.GPU`, `.helper.Renderer`, `.helper.Plugin`), and the `Identifier=` recorded in the code signature |
+| Windows | the NSIS installer's identity: its GUID and uninstall registry key are a UUID v5 of the identifier, and it is the installer's application id; electron-builder also writes it as the AppUserModelID of the Start Menu and desktop shortcuts (the shell itself never sets one) |
+| Linux | not used by the AppImage target. electron-builder 26.18.0 names the AppImage's `.desktop` file from `linux.executableName` (`chessprobe`) and sets `StartupWMClass` to the product name (`ChessProbe`) because `desktopName` is not set; only a Flatpak target would name the application by the identifier, and none is built. The Linux requirement is therefore that no Linux metadata contradicts the identifier (no `desktopName`, `linux.desktop` or `appImage.desktop` override; pinned in `identity.test.mjs`), not that the identifier appears in the desktop file |
+
+Nothing in the shell or the backend reads the identifier, and the user's data does not depend on it: the data
+directory and the shell's profile are named from the product name (`ChessProbe`) and the operating system's data
+folders (`desktop/README.md`, "Data and logs"), not from the identifier. No release has been published,
+so no released copy has an older identifier to upgrade from (preview builds from CI runs on 2026-12-11 and local
+development builds do carry the old one).
+
+Apple's `CFBundleIdentifier` documentation (developer.apple.com, "CFBundleIdentifier") says only that the string uses
+alphanumerics, hyphens and periods, is typically reverse-DNS and is case-insensitive; it states no domain or account
+ownership requirement. Whether Developer ID signing and notarisation add any requirement was not established, and no
+Developer ID certificate was available to try. The earlier
+statement that the old identifier "blocked signing" was overstated. The identifier is embedded in the signature,
+which is why it should be settled before the first signed release; whether it is under a namespace the project
+controls was a convention and ownership concern, not a signing rule that was shown.
 
 **The identifier must not change after the first signed release.** The operating systems and the updater
 treat a different identifier as a different application: notarisation records and Gatekeeper approvals do
 not carry over, the macOS permission and preference records are filed under the old one, a Windows install
-would not be recognised as an upgrade of the old one, and the update channel would not find the existing
-installs. The data directory is derived from the product name, not the identifier, so the user's data stays
-where it was; what is lost is the link between the install and the operating system's records of it.
+would not be recognised as an upgrade of the old one (the installer GUID would differ), and the update channel
+would not find the existing installs. The data directory is derived from the product name, not the identifier, so
+the user's data stays where it was; what is lost is the link between the install and the operating system's
+records of it. `desktop/scripts/identity.test.mjs` pins the value, the derived Windows installer GUID and the absence of any packaging setting or configuration file that would override the identity.
 
 ### One version
 

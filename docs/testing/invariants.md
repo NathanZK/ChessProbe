@@ -28,7 +28,7 @@ This document formalizes the runtime invariants governing ChessProbe across all 
 ---
 
 ### INV-03: Practice Mode State Isolation
-- **Statement**: Switching between Main Puzzle, Line Exploration (`CHESSECHO` / `BOTH_SIDES`), Challenge Mode, and Blindfold Mode must not leak event listeners, board orientation, or timers across modes; switching modes keeps the board position, and leaving a mode returns to the puzzle it was entered from. Answer secrecy before the first move is INV-11.
+- **Statement**: Switching between Main Puzzle, Line Exploration (`CHESSPROBE` / `BOTH_SIDES`), Challenge Mode, and Blindfold Mode must not leak event listeners, board orientation, or timers across modes; switching modes keeps the board position, and leaving a mode returns to the puzzle it was entered from. Answer secrecy before the first move is INV-11.
 - **Scope & Applicability**: J02, J03, J06–J08, `PracticePuzzlesView`, `PuzzleFeedbackPanel`, `ChessBoardArea`.
 - **Failure Mode & Violation Impact**: Lingering keyboard listeners or timers causing unexpected board moves; a mode switch that resets or corrupts the position.
 - **Current Verification Method**:

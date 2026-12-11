@@ -1,5 +1,9 @@
 # Third-party notices
 
+ChessProbe's original material is under the MIT License, which applies only to material the project has the rights to; its text is in
+`ChessProbe-LICENSE.txt`, in the same folder as this file. The licences below are those of the separate components listed. The MIT License
+does not replace them or relicense them, and this list is not yet complete.
+
 ChessProbe's desktop package bundles the separately licensed programs and libraries below. Each remains
 under its own licence; this file says where its licence text and source code are.
 
@@ -16,7 +20,7 @@ under its own licence; this file says where its licence text and source code are
 ## Java runtime (OpenJDK)
 
 - A reduced OpenJDK runtime image built with `jlink`, in `runtime/` in the application's resources. Its
-  exact version and vendor are in `runtime/release`.
+  exact Java version is in `runtime/release`. Release builds use an Eclipse Temurin 21 JDK.
 - Licence: GNU General Public License, version 2, with the Classpath Exception. The licence and the
   additional notices of each included module are in `runtime/legal/`.
 - Source code: <https://openjdk.org/>.

@@ -241,7 +241,7 @@ test('record the static demo data', async ({ page }) => {
   }
   // One update: each position's first solve 50 days ago and its second 20 days ago (the games span 3 to 72 days ago).
   execSync(
-    `docker compose -p ${process.env.E2E_COMPOSE_PROJECT || 'chessecho-e2e'} exec -T postgres psql -U chessprobe -d chessprobe -c ` +
+    `docker compose -p ${process.env.E2E_COMPOSE_PROJECT || 'chessprobe-e2e'} exec -T postgres psql -U chessprobe -d chessprobe -c ` +
       `"UPDATE puzzle_scheduling_event e SET occurred_at = now() - (CASE WHEN o.n = 1 THEN 50 ELSE 20 END) * interval '1 day' ` +
       `FROM (SELECT id, row_number() OVER (PARTITION BY position_id ORDER BY occurred_at) n FROM puzzle_scheduling_event ` +
       `WHERE app_user_id = '${me.userId}' AND event_type = 'SOLVED') o WHERE e.id = o.id"`

@@ -288,7 +288,7 @@ describe('Issue 98 — board state derivation', () => {
     });
     expect(capturedOptions.position).toBe(FEN_BB5);
 
-    // Replace the ChessEcho move: history becomes [FEN_A, FEN_BC4], historyIndex = 1.
+    // Replace the ChessProbe move: history becomes [FEN_A, FEN_BC4], historyIndex = 1.
     await act(async () => {
       rerender(
         <ChessBoardArea
@@ -841,13 +841,13 @@ describe('Issue 98 — board state derivation', () => {
 
     // 2. In CHESSPROBE mode: clears custom styles, returns true, notifies onFenChange
     const onFenChange = vi.fn();
-    const chessEchoProps = boardProps({
+    const chessProbeProps = boardProps({
       isExplorationActive: true,
       explorationPlayMode: 'CHESSPROBE',
       onFenChange,
     });
     await act(async () => {
-      rerender(<ChessBoardArea {...chessEchoProps} />);
+      rerender(<ChessBoardArea {...chessProbeProps} />);
     });
 
     // Back to the start, undoing the stepped challenge move
@@ -872,7 +872,7 @@ describe('Issue 98 — board state derivation', () => {
 
     // 3. Drop with onFenChange undefined does not throw
     await act(async () => {
-      rerender(<ChessBoardArea {...chessEchoProps} onFenChange={undefined} />);
+      rerender(<ChessBoardArea {...chessProbeProps} onFenChange={undefined} />);
     });
     await act(async () => {
       capturedOptions.onPieceDrop({ sourceSquare: 'g8', targetSquare: 'f6' });

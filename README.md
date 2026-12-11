@@ -2,7 +2,7 @@
 
 > Find not just what went wrong in a game — but what keeps going wrong across hundreds of them.
 
-![ChessProbe demo](docs/assets/chessEcho_demo.gif)
+![ChessProbe demo](docs/assets/chessProbe_demo.gif)
 
 **[Try the demo in your browser](https://nathanzk.github.io/ChessProbe/demo/)**: the real interface on sample data from made-up games, with no install and nothing to sign up for.
 
@@ -83,8 +83,8 @@ Every practice entry (the tabs above and the tools below) opens one practice vie
 ### 1. Clone
 
 ```bash
-git clone https://github.com/NathanZK/ChessEcho.git
-cd ChessEcho
+git clone https://github.com/NathanZK/ChessProbe.git
+cd ChessProbe
 ```
 
 ### 2. Install Stockfish
@@ -118,7 +118,7 @@ This starts a PostgreSQL 16 container (`chessprobe-postgres`) on port `5432` wit
 - User: `chessprobe`
 - Password: `chessprobe_pass`
 
-Data is persisted in a named Docker volume, `postgres_data` prefixed with the Compose project name (for a checkout in `ChessEcho/`, `chessecho_postgres_data`).
+Data is persisted in a named Docker volume, `postgres_data` prefixed with the Compose project name (for a checkout in `ChessProbe/`, `chessprobe_postgres_data`).
 
 ### 4. Start the Backend
 
@@ -499,10 +499,10 @@ CI=1 npm run test:journeys   # Playwright user journeys (mocked backend) on the 
 make app-build                       # local backend image, tagged chess-probe
 node scripts/test-double/server.js & # Chess.com test double on port 8085
 until curl -s http://localhost:8085/health > /dev/null; do sleep 0.5; done
-CHESSPROBE_IMAGE=chess-probe docker compose -p chessecho-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
+CHESSPROBE_IMAGE=chess-probe docker compose -p chessprobe-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
 until curl -s http://localhost:8080/api/me > /dev/null; do sleep 1; done
 cd frontend && npm run build && npm run test:e2e:docker
-cd .. && docker compose -p chessecho-e2e down -v   # then stop the test double (kill %1)
+cd .. && docker compose -p chessprobe-e2e down -v   # then stop the test double (kill %1)
 ```
 
 ---
@@ -542,3 +542,9 @@ The `POST` endpoints above require the CSRF header.
 **Store facts, compute insights.** The system stores raw positions, moves, and engine evaluations. Derived statistics — priority, weakness ranking, acceptable alternatives — are computed from those facts on request.
 
 **Improve decisions, not engine imitation.** The goal is not to memorize engine moves. The goal is to recognize recurring situations and make stronger decisions from them.
+
+---
+
+## License
+
+The [MIT License](LICENSE) applies to the original ChessProbe material in this repository for which the project has the necessary rights. It does not apply to third-party files, and it does not relicense them: the Gradle wrapper, vendored scripts and fonts, and the chess piece artwork that appears in the application and in screenshots keep their own licences and notices. Where a file states its own licence, that licence governs it. The origin and licence of some files (for example the sound files) have not yet been established, and the list of bundled third-party components in the desktop package, `desktop/licenses/THIRD-PARTY-NOTICES.md` on the desktop branch, is not yet complete, so this repository should not be taken to be fully licence-reviewed. Stockfish, which ChessProbe runs as a separate program, is licensed under the GNU General Public License, version 3 or later.

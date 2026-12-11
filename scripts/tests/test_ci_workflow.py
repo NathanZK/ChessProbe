@@ -19,7 +19,7 @@ class CiWorkflowStructureTest(unittest.TestCase):
         self.assertIsInstance(triggers, dict, "Expected triggers mapping under 'on'")
         self.assertIn("pull_request", triggers)
         self.assertIn("push", triggers)
-        self.assertEqual(triggers["pull_request"]["branches"], ["main"])
+        self.assertEqual(triggers["pull_request"]["branches"], ["main", "desktop/local-application"])
         self.assertEqual(triggers["push"]["branches"], ["main"])
 
         # Least-privilege permissions
@@ -70,6 +70,55 @@ class CiWorkflowStructureTest(unittest.TestCase):
         self.assertIn("type=gha", build_with.get("cache-from", ""))
         self.assertIn("type=gha", build_with.get("cache-to", ""))
 
+    def test_docker_publish_is_paused_unless_explicitly_enabled(self):
+        steps = self.workflow["jobs"]["docker"]["steps"]
+        gate = "vars.DOCKER_PUBLISH_ENABLED == 'true'"
+        pushing = [s for s in steps if "docker push" in s.get("run", "") or "docker/login-action" in s.get("uses", "")]
+        self.assertEqual(len(pushing), 2, "the login and the push are the only steps that publish")
+        expected = "${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' }}"
+        for step in pushing:
+            self.assertEqual(step["if"], expected, step["name"])
+        # Building and smoke-testing the image never depends on the switch.
+        for step in steps:
+            if step not in pushing:
+                self.assertNotIn("DOCKER_PUBLISH_ENABLED == 'true'", step.get("if", ""), step.get("name"))
+        self.assertIn("docker/build-push-action", " ".join(s.get("uses", "") for s in steps))
+        build = next(s for s in steps if "docker/build-push-action" in s.get("uses", ""))
+        self.assertEqual(build["with"].get("load"), True)
+        self.assertNotIn("push", build["with"])
+        summary = next(s for s in steps if s.get("name") == "Say why the image is not published")
+        self.assertEqual(summary["env"], {"DOCKER_PUBLISH_ENABLED": "${{ vars.DOCKER_PUBLISH_ENABLED }}"})
+        self.assertNotIn("vars.", summary["run"], "the variable reaches the shell only through the environment")
+        # Nothing outside the docker job publishes.
+        self.assertEqual(self.raw_content.count("docker push"), 2)
+        # No other spelling of a registry push or permission to write packages.
+        for forbidden in ("docker image push", "--push", "type=registry", "packages: write", "ghcr.io"):
+            self.assertNotIn(forbidden, self.raw_content, forbidden)
+        for job in self.workflow["jobs"].values():
+            self.assertNotIn("packages", job.get("permissions", {}), "no job may write packages")
+        self.assertEqual(self.raw_content.count("docker/login-action"), 1)
+
+    def test_workflow_tests_are_wired_into_ci(self):
+        job = self.workflow["jobs"]["workflow-tests"]
+        self.assertNotIn("if", job, "must run on every pull request and push to main so workflow changes are always validated")
+        self.assertNotIn("needs", job)
+        uses = [s.get("uses", "") for s in job["steps"]]
+        self.assertTrue(any(u.startswith("actions/checkout@") for u in uses))
+        self.assertTrue(any(u.startswith("actions/setup-python@") for u in uses))
+        runs = " ".join(s.get("run", "") for s in job["steps"])
+        self.assertIn("PyYAML", runs, "the tests import yaml")
+        # Discovery of the whole directory, so every present and future test file in scripts/tests runs.
+        self.assertIn("python -m unittest discover -s scripts/tests -t .", runs)
+        tests_dir = WORKFLOW_PATH.parents[2] / "scripts" / "tests"
+        self.assertTrue(any(p.name.startswith("test_") for p in tests_dir.glob("*.py")))
+        for name in ("test_ci_workflow.py", "test_docs_workflow.py", "test_ci_gate.py"):
+            self.assertTrue((tests_dir / name).is_file(), name)
+        self.assertTrue((tests_dir / "__init__.py").is_file(), "discovery with -t . needs the package marker")
+        # The workflow has no path filters, so a change to any workflow or test file triggers it.
+        triggers = self.workflow.get("on") or self.workflow.get(True)
+        self.assertNotIn("paths", triggers["pull_request"])
+        self.assertNotIn("paths", triggers["push"])
+
     def test_ci_gate_job_configuration(self):
         jobs = self.workflow.get("jobs", {})
         gate = jobs.get("ci-gate", {})
@@ -78,7 +127,7 @@ class CiWorkflowStructureTest(unittest.TestCase):
         self.assertEqual(gate.get("if"), "always()")
         self.assertEqual(gate.get("timeout-minutes"), 5)
 
-        expected_needs = {"changes", "backend-lint", "build", "frontend", "docker"}
+        expected_needs = {"changes", "backend-lint", "build", "frontend", "docker", "workflow-tests"}
         actual_needs = set(gate.get("needs", []))
         self.assertEqual(expected_needs, actual_needs)
 
@@ -96,6 +145,7 @@ class CiWorkflowStructureTest(unittest.TestCase):
         self.assertIn("FRONTEND_RESULT", env)
         self.assertIn("DOCKER_FILTER", env)
         self.assertIn("DOCKER_RESULT", env)
+        self.assertEqual(env.get("WORKFLOW_TESTS_RESULT"), "${{ needs.workflow-tests.result }}")
 
     def test_concurrency_cancels_superseded_pull_request_runs_only(self):
         concurrency = self.workflow.get("concurrency", {})
@@ -105,7 +155,7 @@ class CiWorkflowStructureTest(unittest.TestCase):
         jobs = self.workflow.get("jobs", {})
         expected_runs = {
             "backend-lint": ["./gradlew ktlintCheck", "./gradlew detektMain detektTest"],
-            "build": ["./gradlew test"],
+            "build": ["./gradlew test", "./gradlew sqliteTest"],
         }
         for job_id, runs_expected in expected_runs.items():
             job = jobs.get(job_id, {})
@@ -170,7 +220,7 @@ class DependencyReviewWorkflowTest(unittest.TestCase):
         triggers = self.workflow.get("on") or self.workflow.get(True)
         self.assertIsInstance(triggers, dict)
         self.assertIn("pull_request", triggers)
-        self.assertEqual(triggers["pull_request"]["branches"], ["main"])
+        self.assertEqual(triggers["pull_request"]["branches"], ["main", "desktop/local-application"])
         self.assertEqual(self.workflow.get("permissions"), {"contents": "read"})
 
     def test_job_and_step_configuration(self):
@@ -201,7 +251,7 @@ class CodeqlWorkflowTest(unittest.TestCase):
         self.assertIn("push", triggers)
         self.assertEqual(triggers["push"]["branches"], ["main"])
         self.assertIn("pull_request", triggers)
-        self.assertEqual(triggers["pull_request"]["branches"], ["main"])
+        self.assertEqual(triggers["pull_request"]["branches"], ["main", "desktop/local-application"])
         self.assertIn("schedule", triggers)
 
         permissions = self.workflow.get("permissions", {})

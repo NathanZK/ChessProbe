@@ -33,6 +33,9 @@ if (!existsSync(join(ui, 'index.html'))) fail('frontend/out/index.html not found
 // Checked before anything is staged: the notices list the libraries inside the jar, which needs the JDK's jar tool.
 const jarTool = join(process.env.JAVA_HOME ?? '', 'bin', process.platform === 'win32' ? 'jar.exe' : 'jar');
 if (!existsSync(jarTool)) fail('no "jar" tool under JAVA_HOME. Point JAVA_HOME at a JDK 21 or newer, as for "npm run runtime".');
+// ChessProbe's own licence (MIT) must travel with every copy of the application.
+const projectLicense = join(root, '..', 'LICENSE');
+if (!existsSync(projectLicense)) fail('LICENSE not found at the repository root; the package must carry the project licence.');
 
 const stagedJar = join(emptyDir('backend'), 'chessprobe-backend.jar');
 copyFileSync(join(libs, jars[0]), stagedJar);
@@ -65,6 +68,7 @@ ${libraries.map((name) => `- \`${name}\``).join('\n')}
 `;
 writeFileSync(join(licenses, 'THIRD-PARTY-NOTICES.md'), notices);
 copyFileSync(join(root, 'licenses', 'Copying.txt'), join(licenses, 'Copying.txt'));
+copyFileSync(projectLicense, join(licenses, 'ChessProbe-LICENSE.txt'));
 
 console.log(`stage: staged ${jars[0]}, the UI, the engine and licences into ${stage}`);
 if (!existsSync(join(stage, 'runtime', 'bin'))) console.log('stage: no Java runtime staged yet; run "npm run runtime".');

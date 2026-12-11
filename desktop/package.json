@@ -5,6 +5,7 @@
   "private": true,
   "description": "Desktop shell for ChessProbe: starts the local backend and shows its UI in a window.",
   "author": "ChessProbe contributors",
+  "license": "MIT",
   "main": "dist/src/main.js",
   "engines": {
     "node": ">=22.12.0"
@@ -31,7 +32,7 @@
     "typescript-eslint": "8.74.0"
   },
   "build": {
-    "appId": "io.github.chessprobe.desktop",
+    "appId": "io.github.nathanzk.chessprobe.desktop",
     "productName": "ChessProbe",
     "asar": true,
     "electronFuses": {

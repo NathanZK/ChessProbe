@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  * unpublished docs) are rewritten to GitHub URLs. A relative link to a missing path, or a `#anchor`
  * that matches no heading of a published Markdown file, fails the build.
  *
- * Usage: node scripts/build-docs-site.mjs [--out=build/docs-site] [--baseurl=/ChessEcho]
+ * Usage: node scripts/build-docs-site.mjs [--out=build/docs-site] [--baseurl=/ChessProbe]
  *   [--source-url=https://github.com/<owner>/<repo>/blob/<ref>]
  */
 
@@ -26,12 +26,14 @@ const EXCLUDED = [
   'docs/experiments',
   'docs/engineering/audit',
   'docs/architecture/graphify',
-  'docs/assets/chessEcho_demo.gif',
+  'docs/assets/chessProbe_demo.gif',
 ];
 
+// Staged pages carry front matter, so a README.md only becomes its directory's index with this flag (docs/generated/
+// keeps its index). The root README.md is the exception: it is given its own URL below, because the landing page
+// (website/, #891) is the site's index.
 const CONFIG = `title: ChessProbe documentation
 description: Architecture guides and source-derived references for ChessProbe.
-# Staged pages carry front matter, so README.md only becomes its directory's index with this flag.
 readme_index:
   with_frontmatter: true
 `;
@@ -215,6 +217,47 @@ function walk(rel, root) {
     .flatMap((name) => walk(`${rel}/${name}`, root));
 }
 
+const SECTION_TITLES = {
+  architecture: 'Architecture',
+  engineering: 'Engineering conventions',
+  testing: 'Testing',
+  generated: 'Generated references',
+  decisions: 'Decision records',
+};
+
+/** The documentation home (docs/index.md on the site): every published page, grouped by folder, titled by its first heading. */
+export function docsIndex(root) {
+  const groups = new Map();
+  for (const rel of walk('docs', root).filter((f) => f.endsWith('.md') && f !== 'docs/index.md')) {
+    const section = rel.split('/').length > 2 ? rel.split('/')[1] : '';
+    const title = firstHeading(fs.readFileSync(path.join(root, rel), 'utf8')) ?? path.posix.basename(rel, '.md');
+    groups.set(section, [...(groups.get(section) ?? []), `- [${title}](${rel.slice('docs/'.length)})`]);
+  }
+  const body = [...groups.entries()]
+    .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)))
+    .map(([section, items]) => `## ${section === '' ? 'Guides' : (SECTION_TITLES[section] ?? section)}\n\n${items.join('\n')}`);
+  return [
+    '---',
+    'title: "ChessProbe documentation"',
+    '---',
+    '[Back to the ChessProbe website](../) · [Project README](../README.md) · [API contract](../API_CONTRACT.md)',
+    '',
+    '# ChessProbe documentation',
+    '',
+    'Architecture guides, testing records and references generated from the source.',
+    '',
+    body.join('\n\n'),
+    '',
+  ].join('\n');
+}
+
+/** The landing page (#891) is plain HTML, CSS, fonts and images with relative links, so it works under any base path. */
+function copyWebsite(root, out) {
+  const site = path.join(root, 'website');
+  fs.copyFileSync(path.join(site, 'index.html'), path.join(out, 'index.html'));
+  fs.cpSync(path.join(site, 'assets'), path.join(out, 'assets'), { recursive: true });
+}
+
 export function buildSite({ root = REPO_ROOT, out, sourceUrl, baseurl = '' }) {
   fs.rmSync(out, { recursive: true, force: true });
   const broken = [];
@@ -231,8 +274,12 @@ export function buildSite({ root = REPO_ROOT, out, sourceUrl, baseurl = '' }) {
     // Explicit title: jekyll-titles-from-headings would otherwise read the {% raw %} line below.
     const title = firstHeading(source) ?? path.posix.basename(rel, '.md');
     // {% raw %}: docs contain Mermaid `{{...}}` shapes that Jekyll's Liquid pass would otherwise swallow.
-    fs.writeFileSync(dest, `---\ntitle: ${JSON.stringify(title)}\n---\n{% raw %}\n${result.text}\n{% endraw %}\n`);
+    // The root README keeps the address it has had (/README.html) instead of becoming the site's index.
+    const permalink = rel === 'README.md' ? '\npermalink: /README.html' : '';
+    fs.writeFileSync(dest, `---\ntitle: ${JSON.stringify(title)}${permalink}\n---\n{% raw %}\n${result.text}\n{% endraw %}\n`);
   }
+  fs.writeFileSync(path.join(out, 'docs', 'index.md'), docsIndex(root));
+  copyWebsite(root, out);
   // An explicit baseurl keeps theme assets and links working under the project-site path (/<repo>/).
   fs.writeFileSync(path.join(out, '_config.yml'), `${CONFIG}baseurl: ${JSON.stringify(baseurl)}\n`);
   fs.mkdirSync(path.join(out, '_includes'), { recursive: true });
@@ -245,7 +292,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_SHA } = process.env;
   const sourceUrl =
     arg('source-url') ??
-    (GITHUB_REPOSITORY ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}` : 'https://github.com/NathanZK/ChessEcho/blob/main');
+    (GITHUB_REPOSITORY ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}` : 'https://github.com/NathanZK/ChessProbe/blob/main');
   const out = path.resolve(arg('out') ?? path.join(REPO_ROOT, 'build/docs-site'));
   const broken = buildSite({ out, sourceUrl, baseurl: arg('baseurl') ?? '' });
   if (broken.length) {
