@@ -184,6 +184,24 @@ import, My Games, the Weakness Library, practice, line exploration, decision tim
 explore a position, exact-position analysis and progress, then a restart on the same data, a second copy, a
 shell killed during analysis and during an import, an import with no network, and a missing engine.
 
+### Pull requests and pushes on `desktop/local-application`
+
+A pull request into the desktop branch, and a push to it, run `CI` (backend and frontend checks, including
+`sqliteTest`), `Journey Tests`, `CodeQL`, `Dependency Review` and `Desktop`. `Desktop` runs the shell build, lint and
+tests and, on macOS arm64, builds the unpacked app (no installers), smoke-tests it and runs `npm run test:desktop`.
+It has no trigger path filter: a `changes` job picks what runs and `Desktop Gate` always reports, failing when a job
+that should have run was skipped. The branch protection should require `CI Gate`, `Journey Gate` and `Desktop Gate`;
+that setting is the owner's. A pull request into the desktop branch that changes documentation also runs the `Docs`
+build and link check, which deploys nothing.
+
+The desktop branch builds no web artifact and no installer. The Docker image (built only for `main`, published only by
+a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`; installers are built only by a
+`desktop-v*` tag, in `desktop-installers.yml`. Pull requests into `main` do not run `Desktop`: the file exists on the
+desktop branch only.
+
+`main` reaches the desktop branch by a sync pull request, which runs the same checks and is merged with a **merge
+commit**, never squashed or rebased, so that ancestry is kept and conflicts are not repeated.
+
 ## Not included yet
 
 - Code signing and notarisation (macOS Gatekeeper and Windows SmartScreen will warn about unsigned builds).

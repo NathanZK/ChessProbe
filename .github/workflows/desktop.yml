@@ -1,24 +1,20 @@
 name: Desktop
 
-# The desktop application (docs/architecture/desktop.md).
-#   - Every pull request that touches the shell runs its build, lint and unit tests.
-#   - Installers are built on request and for `desktop-v*` tags, one runner per platform, and uploaded as
-#     artifacts. They are unsigned: signing, notarisation and automatic updates are not set up yet.
-#   - Each packaged app is then started once (`npm run smoke`): it must come up, let its page reach the
-#     backend, exit 0 and leave no process behind.
-# Only the macOS (Apple silicon) build has been built, run and smoke-tested, and only by a person on a Mac,
-# not on a runner. The Windows and Linux entries, including the smoke step there, are configured but unproven.
+# Validation of the desktop application (docs/architecture/desktop.md) for a pull request into, and a push to,
+# `desktop/local-application`. It builds and publishes nothing: installers belong to desktop-installers.yml.
+#   - The workflow has no trigger path filter, so `Desktop Gate` always reports; `changes` decides what runs.
+#   - Shell: build, lint and unit tests.
+#   - Packaged app (macOS, Apple silicon): the unpacked app (no installers) is started once (`npm run smoke`: it must
+#     come up, let its page reach the backend, exit 0 and leave no process behind), then `npm run test:desktop`.
+# This file lives on the desktop branch only, so a pull request into `main` never runs it.
 'on':
   pull_request:
     branches:
-      - main
-    paths:
-      - 'desktop/**'
-      - '.github/workflows/desktop.yml'
+      - desktop/local-application
   workflow_dispatch:
   push:
-    tags:
-      - 'desktop-v*'
+    branches:
+      - desktop/local-application
 
 permissions:
   contents: read
@@ -28,8 +24,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      shell: ${{ steps.filter.outputs.shell }}
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shell:
+              - 'desktop/**'
+              - '.github/workflows/desktop.yml'
+            app:
+              - 'desktop/**'
+              - 'frontend/**'
+              - 'backend/**'
+              - 'API_CONTRACT.md'
+              - '.github/workflows/desktop.yml'
+
   shell:
     name: Shell build, lint and tests
+    needs: changes
+    if: ${{ needs.changes.outputs.shell == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -46,15 +67,11 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-  package:
-    name: Installer (${{ matrix.os }})
-    if: ${{ github.event_name != 'pull_request' }}
-    needs: shell
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, windows-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
+  packaged-app:
+    name: Packaged app (macOS arm64)
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -75,45 +92,42 @@ jobs:
           npm run build
         env:
           NEXT_PUBLIC_DESKTOP_MODE: 'true'
-      - name: Build the Java runtime, stage and package
+      - name: Build the Java runtime, stage and unpack the app
         working-directory: desktop
         run: |
           npm ci
           npm run runtime
           npm run stage
-          npm run package
+          npm run package:dir
         env:
           # Unsigned builds: never pick up a certificate that happens to be in the runner's keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      # `npm run package` leaves the unpacked app beside the installers (release/mac-arm64, win-unpacked,
-      # linux-unpacked); the smoke script starts that one.
       - name: Smoke-test the packaged app
-        if: ${{ runner.os != 'Linux' }}
         working-directory: desktop
         run: npm run smoke
-      - name: Smoke-test the packaged app (Linux, under a virtual display)
-        if: ${{ runner.os == 'Linux' }}
-        working-directory: desktop
+      - name: Run the packaged-app journeys
+        working-directory: frontend
+        run: npm run test:desktop
+
+  desktop-gate:
+    name: Desktop Gate
+    needs: [changes, shell, packaged-app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify every job that should have run did, and succeeded
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SHELL_FILTER: ${{ needs.changes.outputs.shell }}
+          SHELL_RESULT: ${{ needs.shell.result }}
+          APP_FILTER: ${{ needs.changes.outputs.app }}
+          APP_RESULT: ${{ needs.packaged-app.result }}
         run: |
-          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
-          xvfb-run -a npm run smoke
-      - name: Checksums
-        working-directory: desktop/release
-        shell: bash
-        run: |
-          for file in *.dmg *.zip *.exe *.AppImage; do
-            [ -f "$file" ] || continue
-            if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi
-          done > "checksums-${{ matrix.os }}.txt"
-          cat "checksums-${{ matrix.os }}.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chessprobe-desktop-${{ matrix.os }}
-          path: |
-            desktop/release/*.dmg
-            desktop/release/*.zip
-            desktop/release/*.exe
-            desktop/release/*.AppImage
-            desktop/release/checksums-*.txt
-          if-no-files-found: error
-          retention-days: 14
+          echo "changes=$CHANGES shell=$SHELL_FILTER/$SHELL_RESULT packaged-app=$APP_FILTER/$APP_RESULT"
+          [ "$CHANGES" = "success" ] || { echo "::error::Change detection did not succeed."; exit 1; }
+          check() { # name filter result: success when the filter is true, skipped when it is false, else fail
+            case "$2:$3" in true:success | false:skipped) ;; *) echo "::error::$1 was '$3' with filter '$2'."; exit 1 ;; esac
+          }
+          check shell "$SHELL_FILTER" "$SHELL_RESULT"
+          check packaged-app "$APP_FILTER" "$APP_RESULT"

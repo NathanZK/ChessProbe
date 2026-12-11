@@ -4,9 +4,11 @@ name: CI
   pull_request:
     branches:
       - main
+      - desktop/local-application
   push:
     branches:
       - main
+      - desktop/local-application
 
 permissions:
   contents: read
@@ -22,7 +24,8 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
-      docker: ${{ steps.filter.outputs.docker }}
+      # The backend image is a web artifact: never built for the desktop branch (docker job and CI Gate then expect 'skipped').
+      docker: ${{ (github.base_ref || github.ref_name) == 'main' && steps.filter.outputs.docker || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
