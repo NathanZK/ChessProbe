@@ -17,6 +17,8 @@ name: Docs
       - 'scripts/generate-docs.test.mjs'
       - 'scripts/build-docs-site.mjs'
       - 'scripts/verify-site*.mjs'
+      - 'scripts/website.test.mjs'
+      - 'website/**'
       # The demo's base-path handling (#986).
       - 'frontend/**'
       - '.github/workflows/docs.yml'
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs
+      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs scripts/website.test.mjs
       - run: node scripts/generate-docs.mjs
       - name: Fail when docs/generated is stale
         run: |
