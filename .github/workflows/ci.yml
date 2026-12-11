@@ -152,27 +152,58 @@ jobs:
           output=$(printf "uci\nquit\n" | timeout 15s docker run --rm -i --entrypoint stockfish chessprobe-backend:test)
           echo "$output"
           echo "$output" | grep -q "uciok"
+      # PUBLISHING IS PAUSED BY DEFAULT while the image's third-party licence compliance is resolved (#977).
+      # The image is built and smoke-tested on every run; it is pushed to Docker Hub only when the repository
+      # variable DOCKER_PUBLISH_ENABLED is 'true' (GitHub compares strings case-insensitively; unset = paused).
+      # To resume, once the image carries its licence texts, notices and source pointers and installs a pinned
+      # Stockfish: (1) the old Docker Hub token was revoked (owner-reported) and its GitHub secret deleted on
+      # 2026-12-11; DOCKERHUB_USERNAME is still stored. (2) Do NOT recreate DOCKERHUB_TOKEN as a repository secret:
+      # re-runs of older main runs (allowed for 30 days) use the old ungated workflow and would be able to push
+      # again. Instead move the login and push into a separate main-only job with `environment: docker-hub`
+      # (deployment branch policy main, a required reviewer) and store the new token as that environment's secret.
+      # (3) Then set the variable (`gh variable set DOCKER_PUBLISH_ENABLED --body true`); deleting it pauses again.
+      # Nothing here deletes or changes tags that are already on Docker Hub. The job also runs only when
+      # backend/** or this file changes, and its build context is backend/, so licence texts the image must
+      # carry have to be put inside that context.
       - name: Say why the image is not published
-        if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.fork || github.event_name != 'push') }}
+        if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.fork || github.event_name != 'push' || vars.DOCKER_PUBLISH_ENABLED != 'true') }}
+        env:
+          DOCKER_PUBLISH_ENABLED: ${{ vars.DOCKER_PUBLISH_ENABLED }}
         run: |
-          echo "Docker publish skipped on main: needs a non-fork repository (fork=${{ github.event.repository.fork }}) and a push event (event=${{ github.event_name }})." >> "$GITHUB_STEP_SUMMARY"
+          echo "Docker publish skipped on main: needs a non-fork repository (fork=${{ github.event.repository.fork }}), a push event (event=${{ github.event_name }}) and the repository variable DOCKER_PUBLISH_ENABLED set to true (DOCKER_PUBLISH_ENABLED='${DOCKER_PUBLISH_ENABLED}'). Publishing is paused until the image's licence compliance is resolved." >> "$GITHUB_STEP_SUMMARY"
       - name: Log in to Docker Hub
-        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Publish backend Docker image
-        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' }}
         run: |
           docker tag chessprobe-backend:test nathanzk/chessprobe-backend:sha-${{ github.sha }}
           docker tag chessprobe-backend:test nathanzk/chessprobe-backend:latest
           docker push nathanzk/chessprobe-backend:sha-${{ github.sha }}
           docker push nathanzk/chessprobe-backend:latest
 
+  # The repository's Python tests for the workflows themselves (publishing switches, the gate script). Cheap, so it
+  # runs on every pull request and push to main with no path filter: a change to any workflow or to these tests
+  # is therefore always validated, and the CI Gate below requires it to succeed.
+  workflow-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the test dependency
+        run: python -m pip install 'PyYAML==6.0.3'
+      - name: Run the workflow and gate tests
+        run: python -m unittest discover -s scripts/tests -t . -v
+
   ci-gate:
     name: CI Gate
-    needs: [changes, backend-lint, build, frontend, docker]
+    needs: [changes, backend-lint, build, frontend, docker, workflow-tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -188,5 +219,6 @@ jobs:
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           DOCKER_FILTER: ${{ needs.changes.outputs.docker }}
           DOCKER_RESULT: ${{ needs.docker.result }}
+          WORKFLOW_TESTS_RESULT: ${{ needs.workflow-tests.result }}
         run: ./scripts/ci_gate.sh
 

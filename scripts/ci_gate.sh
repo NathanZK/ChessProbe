@@ -6,10 +6,17 @@ echo "  changes:  result=${CHANGES_RESULT:-}"
 echo "  backend:  filter=${BACKEND_FILTER:-} result=${BACKEND_RESULT:-} lint=${BACKEND_LINT_RESULT:-}"
 echo "  frontend: filter=${FRONTEND_FILTER:-} result=${FRONTEND_RESULT:-}"
 echo "  docker:   filter=${DOCKER_FILTER:-} result=${DOCKER_RESULT:-}"
+echo "  workflow-tests: result=${WORKFLOW_TESTS_RESULT:-}"
 
 # 1. Fail closed if changes detection job did not succeed
 if [ "${CHANGES_RESULT:-}" != "success" ]; then
   echo "::error::Changes detection job did not succeed (status: '${CHANGES_RESULT:-}'). Blocking gate."
+  exit 1
+fi
+
+# 1b. The workflow tests run on every change, so anything but success (including missing) blocks
+if [ "${WORKFLOW_TESTS_RESULT:-}" != "success" ]; then
+  echo "::error::Workflow tests did not succeed (status: '${WORKFLOW_TESTS_RESULT:-}'). Blocking gate."
   exit 1
 fi
 

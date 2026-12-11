@@ -14,6 +14,8 @@ class CiGateTest(unittest.TestCase):
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             # Lint and tests share the backend filter; scenarios that don't name lint expect it to mirror tests.
             "BACKEND_LINT_RESULT": env_vars.get("BACKEND_RESULT", ""),
+            # The workflow tests run on every change; scenarios that don't name them expect them to pass.
+            "WORKFLOW_TESTS_RESULT": "success",
             **env_vars,
         }
         return subprocess.run(
@@ -245,6 +247,20 @@ class CiGateTest(unittest.TestCase):
             "DOCKER_RESULT": "success",
         })
         self.assertEqual(res.returncode, 1)
+
+
+    def _passing(self, **overrides):
+        base = {"CHANGES_RESULT": "success", "BACKEND_FILTER": "false", "BACKEND_RESULT": "skipped", "FRONTEND_FILTER": "false",
+                "FRONTEND_RESULT": "skipped", "DOCKER_FILTER": "false", "DOCKER_RESULT": "skipped"}
+        base.update(overrides)
+        return base
+
+    def test_workflow_tests_must_succeed(self):
+        for result in ("failure", "cancelled", "skipped", ""):
+            res = self.run_gate(self._passing(WORKFLOW_TESTS_RESULT=result))
+            self.assertEqual(res.returncode, 1, f"workflow-tests={result!r} must block: {res.stdout}")
+            self.assertIn("Workflow tests did not succeed", res.stdout)
+        self.assertEqual(self.run_gate(self._passing(WORKFLOW_TESTS_RESULT="success")).returncode, 0)
 
 
 if __name__ == "__main__":
