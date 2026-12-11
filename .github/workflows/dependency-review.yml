@@ -4,6 +4,7 @@ name: 'Dependency Review'
   pull_request:
     branches:
       - main
+      - desktop/local-application
 
 permissions:
   contents: read

@@ -4,9 +4,11 @@ name: Journey Tests
   pull_request:
     branches:
       - main
+      - desktop/local-application
   push:
     branches:
       - main
+      - desktop/local-application
 
 permissions:
   contents: read

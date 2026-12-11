@@ -4,9 +4,11 @@ name: 'CodeQL'
   push:
     branches:
       - main
+      - desktop/local-application
   pull_request:
     branches:
       - main
+      - desktop/local-application
   schedule:
     - cron: '30 1 * * 1'
 

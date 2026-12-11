@@ -281,6 +281,14 @@ no scheduled desktop runs. *Revisit when:* manual dispatch or a nightly desktop 
 
 ### Required workflows (changes on the desktop branch only)
 
+> **Superseded (2026-12-11, #989).** The design below, with installers built on every pull request, was replaced
+> by product-specific CI ([PR 999](https://github.com/NathanZK/ChessProbe/pull/999)). Pull requests and pushes on the
+> desktop branch run the shared checks, `Desktop` (shell tests; on macOS arm64 the unpacked app, smoke and
+> `test:desktop`; chosen by changed paths under a fail-closed `Desktop Gate`) and, for documentation changes, the
+> `Docs` build and link check. They build no Docker image, deploy no Pages site and build no installer. Installers
+> come only from a `desktop-v*` tag (`desktop-installers.yml`). The findings above are unchanged.
+
+
 | Situation | Runs | Required check |
 |---|---|---|
 | PR to `main` | as today; no desktop packaging or desktop journeys | unchanged |
