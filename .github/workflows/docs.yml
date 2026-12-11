@@ -16,6 +16,9 @@ name: Docs
       - 'scripts/generate-docs.mjs'
       - 'scripts/generate-docs.test.mjs'
       - 'scripts/build-docs-site.mjs'
+      - 'scripts/verify-site*.mjs'
+      # The demo's base-path handling (#986).
+      - 'frontend/**'
       - '.github/workflows/docs.yml'
   push:
     branches:
@@ -40,7 +43,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node --test scripts/generate-docs.test.mjs
+      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs
       - run: node scripts/generate-docs.mjs
       - name: Fail when docs/generated is stale
         run: |
@@ -67,7 +70,8 @@ jobs:
       contents: read
       pages: read # preflight: read the Pages configuration
     env:
-      PUBLISH: ${{ github.repository == 'NathanZK/ChessEcho' && github.ref == 'refs/heads/main' }}
+      # The fork guard reads the event payload, so it survives a rename of the repository.
+      PUBLISH: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,6 +82,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Regenerate source-derived docs
         run: node scripts/generate-docs.mjs
+      - name: Say why nothing is published
+        if: env.PUBLISH != 'true'
+        run: |
+          echo "Publishing skipped: needs a non-fork repository (fork=${{ github.event.repository.fork }}) and ref refs/heads/main (ref=${{ github.ref }})." >> "$GITHUB_STEP_SUMMARY"
+      # Pull requests and forks build under the repository's own path so the check below tests the real base path.
+      - name: Use the repository name as the base path
+        id: repo_base
+        if: env.PUBLISH != 'true'
+        run: echo "base_path=/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
       - name: Check GitHub Pages is set to deploy from Actions
         id: pages
         if: env.PUBLISH == 'true'
@@ -97,7 +110,7 @@ jobs:
           echo "base_path=$(jq -r .html_url <<<"$site" | sed -E 's#^https?://[^/]+##; s#/$##')" >> "$GITHUB_OUTPUT"
       - name: Stage site and check links and anchors
         env:
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path || steps.repo_base.outputs.base_path }}
         run: node scripts/build-docs-site.mjs --out=build/docs-site --baseurl="$BASE_PATH"
       - uses: actions/jekyll-build-pages@v1
         with:
@@ -109,13 +122,18 @@ jobs:
         working-directory: frontend
         env:
           NEXT_PUBLIC_DEMO_MODE: 'true'
-          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}/demo
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path || steps.repo_base.outputs.base_path }}/demo
         run: |
           npm ci
           npm run build
       - name: Add the demo to the site
         # Jekyll's output is owned by root.
         run: sudo cp -r frontend/out build/_site/demo
+      # Fails when a page or asset would 404 under the base path the site was built for (#986).
+      - name: Load the built site under its base path
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path || steps.repo_base.outputs.base_path }}
+        run: node scripts/verify-site.mjs --dir=build/_site --base="$BASE_PATH"
       - uses: actions/upload-pages-artifact@v5
         if: env.PUBLISH == 'true'
         with:
@@ -123,9 +141,10 @@ jobs:
 
   deploy:
     needs: site
-    if: github.repository == 'NathanZK/ChessEcho' && github.ref == 'refs/heads/main'
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read # checkout for the post-deploy check
       pages: write
       id-token: write
     environment:
@@ -134,9 +153,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # The CDN can lag the deployment by a few seconds.
+      - name: Load the deployed site
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            node scripts/verify-site.mjs --url="$PAGE_URL" && exit 0
+            sleep 15
+          done
+          exit 1
 
   sync-pr:
-    if: github.repository == 'NathanZK/ChessEcho' && github.ref == 'refs/heads/main'
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
