@@ -177,6 +177,8 @@ The `guard` job refuses the run, before anything is built, unless:
 - the commit is in `git rev-list --first-parent origin/desktop/local-application`. Plain ancestry is not used:
   after a sync from `main` every `main` commit is an ancestor of the desktop branch, but a merge brings it in as a
   second parent, so only the branch's own line of merges and commits is on the first-parent list;
+- the commit contains `desktop/package.json`. The first-parent history also holds the `main` history the branch was cut
+  from, which predates the desktop application, so history alone does not say a commit has it;
 - for a tag, the tag is `desktop-v` plus the version in `desktop/package.json` at that commit.
 
 No earlier check results are required: a merge commit has none of its own, because pull request checks run on the
