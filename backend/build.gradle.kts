@@ -127,6 +127,9 @@ pitest {
     pitestVersion.set("1.15.8")
     junit5PluginVersion.set("1.2.1")
     outputFormats.set(setOf("HTML", "XML"))
+    // The minion JVM does not inherit tasks.withType<Test> settings (the plugin has no environment option). Without this,
+    // Spring slice tests fail "without mutation" on the datasource password guard and PIT aborts once targetTests reaches them.
+    jvmArgs.set(listOf("-Dspring.datasource.password=test-only"))
     timestampedReports.set(false)
 
     val targetClassesProp = providers.gradleProperty("pitest.targetClasses").orNull?.takeIf { it.isNotBlank() }
@@ -167,6 +170,8 @@ pitest {
                 )
         }
 
+    val threadsProp = providers.gradleProperty("pitest.threads").orNull?.toIntOrNull()
+    if (threadsProp != null) threads.set(threadsProp)
     targetClasses.set(effectiveTargetClasses)
     targetTests.set(effectiveTargetTests)
     // The retrieval benchmark (#823) needs Stockfish and RB_* settings; a broad targetTests must not pick it up.

@@ -23,43 +23,21 @@ This document establishes the evidence-based mutation calibration procedure for 
 
 $$\text{Adjusted Score} = \begin{cases} 100.0\% & (\text{KILLED} + \text{SURVIVED} + \text{NO\_COVERAGE}) = 0 \\ \frac{\text{KILLED} + \text{TIMED\_OUT}_{\text{proven}}}{\text{KILLED} + \text{TIMED\_OUT}_{\text{proven}} + \text{SURVIVED} + \text{NO\_COVERAGE}} \times 100\% & \text{otherwise} \end{cases}$$
 
-- If any unproven `TIMED_OUT` or `UNRESOLVED_EXCLUSION` mutants exist, the evaluation fails immediately with exit code 1.
+- If any `UNRESOLVED_EXCLUSION` mutants exist, the evaluation fails immediately with exit code 1. An unproven `TIMED_OUT` mutant is scored as not detected (see Run Completeness and Timeout Policy), except in `--calibrate`, which rejects it.
 - `VERIFIED_EQUIVALENT` mutants are excluded prior to calculation and must be registered in `config/verified-equivalents.json`.
 
 ---
 
-## 3. High-Risk Targets & Mutator Selection
+## 3. Scope & Mutator Selection
 
-### Frontend (StrykerJS)
-- **Targets**:
-  - `src/utils/urlUtils.ts`
-  - `src/utils/chessGame.ts`
-  - `src/utils/positionImport.ts`
-  - `src/utils/decisionTimingComparison.ts`
-  - `src/hooks/useLineExploration.ts`
-- **Active Mutators**:
-  - `EqualityOperator`
-  - `ConditionalExpression`
-  - `BooleanLiteral`
-  - `BlockStatement`
-  - `ArrayDeclaration`
-  (Configured via `mutator.excludedMutations` in `frontend/stryker.config.mjs`).
+### Scope
+Which production files are mutated, excluded or deferred, and by which shard, is declared in `config/mutation-scope.json`; shard definitions and test selection are in `config/mutation-shards.json`. See [mutation-testing.md](../engineering/mutation-testing.md#5-scope-policy-and-boundaries) and [frontend-mutation-testing.md](../engineering/frontend-mutation-testing.md#5-scope-policy-and-boundaries).
 
-### Backend (Pitest)
-- **Target Classes**:
-  - `com.chessprobe.service.AdaptivePuzzleSchedulingPolicy*`
-  - `com.chessprobe.service.EvaluationLossPolicy*`
-- **Target Tests**:
-  - `com.chessprobe.service.AdaptivePuzzleSchedulingPolicyTest*`
-  - `com.chessprobe.service.EvaluationLossPolicyTest*`
-- **Active Mutator Groups**:
-  - `CONDITIONALS_BOUNDARY`
-  - `INCREMENTS`
-  - `INVERT_NEGS`
-  - `MATH`
-  - `NEGATE_CONDITIONALS`
-  - `RETURNS`
-  - `VOID_METHOD_CALLS`
+### Frontend (StrykerJS) mutators
+All Stryker mutators are active for logic code (`utils`, `hooks`, `services`). Presentation code (`components`, `app`) leaves out `StringLiteral` and `ObjectLiteral` (`MUTATION_TIER=presentation` in `frontend/stryker.config.mjs`). Unlike the earlier pilot configuration, `LogicalOperator`, `ArithmeticOperator`, `UnaryOperator`, `UpdateOperator`, `AssignmentOperator`, `MethodExpression`, `OptionalChaining`, `Regex` and `ArrowFunction` are active.
+
+### Backend (PIT) mutators
+`CONDITIONALS_BOUNDARY`, `INCREMENTS`, `INVERT_NEGS`, `MATH`, `NEGATE_CONDITIONALS`, `RETURNS` and `VOID_METHOD_CALLS`. `NON_VOID_METHOD_CALLS` is not enabled: on Kotlin it mostly mutates compiler-generated calls.
 
 ---
 
@@ -72,6 +50,13 @@ Excluding a mutant as `VERIFIED_EQUIVALENT` requires documented evidence contain
 3. Justification for why code cannot be refactored to eliminate the redundant syntax.
 
 All verified equivalents must be recorded in `config/verified-equivalents.json`. Any `Ignored` mutant lacking an entry in this ledger causes `scripts/eval-mutation-score.mjs` to reject the run with an `UNRESOLVED_EXCLUSION` failure.
+
+### Run Completeness and Timeout Policy (weekly evaluation)
+`scripts/eval-mutation-score.mjs` (single-run evaluation) and `scripts/mutation-drift.mjs` apply the same policy:
+- A run with zero evaluated mutants fails; it is never a score of 100 %.
+- Runner errors and never-run mutants (PIT `RUN_ERROR`, `MEMORY_ERROR`, `STARTED`, `NOT_STARTED`; Stryker `RuntimeError` and other statuses) are counted and fail the run above 2 % of the judged mutants.
+- A timeout without proof is scored as not detected and fails the run above 5 % of the judged mutants. Proven timeouts (below) count as detected.
+- `--calibrate` stays strict: it still rejects any unproven timeout.
 
 ### Timeout Proofs (Exact Mutant ID Matching)
 Counting a `TIMED_OUT` mutant as `TIMED_OUT_proven` requires an exact mutant-ID match:
@@ -109,5 +94,5 @@ node scripts/eval-mutation-score.mjs --calibrate \
 
 ### Provisional Bootstrap vs. Nightly Enforcement
 - Until 3 baseline campaigns are executed and calibrated, `config/mutation-thresholds.json` maintains `"status": "PROVISIONAL_BOOTSTRAP"`.
-- Nightly CI workflows execute with `--allow-provisional` to permit non-blocking quality runs during the bootstrap phase.
+- Nightly CI workflows execute with `--allow-provisional`. Provisional floors are reported but **not enforced**: they were placeholders for the two-class pilot, and a broad scope scores below them from the first run. The run still fails on every integrity problem (missing shard, zero mutants, runner errors, unproven timeouts, unclassified files). Calibrate real floors from three full runs of the broad scope with `--calibrate`.
 - Without `--allow-provisional` or explicit CLI overrides, `scripts/eval-mutation-score.mjs` rejects provisional configurations to prevent premature enforcement claims.

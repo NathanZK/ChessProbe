@@ -1,0 +1,128 @@
+{
+  "note": "Shards of the weekly mutation run. A backend shard mutates the files config/mutation-scope.json assigns to it and runs the unit and slice tests of its own subsystem (includeTests, matched against the test class name; unselectedTests are removed from every shard): PIT reruns every covering test for each surviving mutant, so end-to-end tests that touch every class make a shard unaffordable. Integration tests (Spring context or Postgres container) are never run under PIT.",
+  "backend": [
+    {
+      "id": "backend-service-import",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.*"
+      ]
+    },
+    {
+      "id": "backend-service-analysis",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.*"
+      ]
+    },
+    {
+      "id": "backend-service-training",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.*"
+      ]
+    },
+    {
+      "id": "backend-service-similarity",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.similarity.**"
+      ]
+    },
+    {
+      "id": "backend-service-clustering",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.clustering.**",
+        "com.chessprobe.service.continuation.**"
+      ]
+    },
+    {
+      "id": "backend-service-weakness",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.service.weakness.**",
+        "com.chessprobe.service.auth.**",
+        "com.chessprobe.resilience.**"
+      ]
+    },
+    {
+      "id": "backend-similarity",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.similarity.**"
+      ]
+    },
+    {
+      "id": "backend-edge",
+      "tiers": [
+        "unit",
+        "slice"
+      ],
+      "includeTests": [
+        "com.chessprobe.**"
+      ]
+    }
+  ],
+  "frontend": [
+    {
+      "id": "frontend-utils",
+      "tier": "logic"
+    },
+    {
+      "id": "frontend-hooks",
+      "tier": "logic"
+    },
+    {
+      "id": "frontend-services",
+      "tier": "logic"
+    },
+    {
+      "id": "frontend-components-a",
+      "tier": "presentation"
+    },
+    {
+      "id": "frontend-components-b",
+      "tier": "presentation"
+    },
+    {
+      "id": "frontend-components-c",
+      "tier": "presentation"
+    },
+    {
+      "id": "frontend-components-d",
+      "tier": "presentation"
+    }
+  ],
+  "unselectedTests": [
+    {
+      "glob": "com.chessprobe.benchmark.**",
+      "reason": "Retrieval benchmark tooling and its dataset tests: not production behaviour, and the benchmark task needs Stockfish and RB_* settings."
+    },
+    {
+      "glob": "com.chessprobe.concurrency.**",
+      "reason": "Thread-timing tests: under PIT's CPU contention they fail without any mutation (flaky), and each failure would count as a kill."
+    }
+  ]
+}
