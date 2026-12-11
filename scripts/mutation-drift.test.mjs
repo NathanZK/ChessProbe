@@ -1,7 +1,7 @@
 // Run with: node --test scripts/mutation-drift.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strykerSurvivors, pitestSurvivors, computeDrift, renderMarkdown } from './mutation-drift.mjs';
+import { strykerSurvivors, pitestSurvivors, computeDrift, renderMarkdown, strykerScope, pitestScope } from './mutation-drift.mjs';
 
 const stryker = (mutants) => JSON.stringify({ files: { 'src/utils/urlUtils.ts': { mutants } } });
 const sm = (id, status, line, replacement) => ({
@@ -88,4 +88,70 @@ test('markdown cells escape backslashes and pipes and stay on one line', () => {
   const current = { stacks: ['stryker'], survivors: strykerSurvivors(stryker([sm('1', 'Survived', 3, 'a\\|b\nc')])) };
   const md = renderMarkdown(computeDrift(current, { stacks: ['stryker'], survivors: [] }, []));
   assert.ok(md.includes('| a\\\\\\|b c |'));
+});
+
+test('scope table states scope, denominators, counts, score formula and exclusions per stack', () => {
+  const prod = new Map([
+    ['frontend/src/utils/urlUtils.ts', 100], ['frontend/src/utils/other.ts', 300],
+    ['backend/src/main/kotlin/com/chessprobe/service/Policy.kt', 40], ['backend/src/main/kotlin/com/chessprobe/Other.kt', 160],
+  ]);
+  const strykerJson = JSON.stringify({
+    framework: { version: '10.1.1' }, config: { mutator: { excludedMutations: ['Regex'] } },
+    files: { 'src/utils/urlUtils.ts': { mutants: [
+      { id: '1', status: 'Killed' }, { id: '2', status: 'Timeout' }, { id: '3', status: 'Survived' },
+      { id: '4', status: 'NoCoverage' }, { id: '5', status: 'Ignored', statusReason: 'Ignored because of excluded mutation' },
+    ] } },
+  });
+  const xml = `<mutations>${pit('KILLED', 1)}${pit('SURVIVED', 2)}`
+    + `<mutation status='KILLED'><sourceFile>Comparisons.kt</sourceFile><mutatedClass>com.chessprobe.service.Policy$1</mutatedClass></mutation></mutations>`;
+  const gradle = 'pitestVersion.set("1.15.8")\nmutators.set(setOf("MATH", "RETURNS",),)';
+  const f = strykerScope(strykerJson, prod);
+  const b = pitestScope(xml, gradle, prod);
+  assert.deepEqual([f.generated, f.ignored, f.killed, f.timedOut, f.survived, f.noCoverage], [5, 1, 1, 1, 1, 1]);
+  assert.equal(f.score, 50); // (1 + 1) / (1 + 1 + 1 + 1); the ignored mutant is not scored
+  assert.deepEqual([f.sourceLines, f.totalFiles, f.totalLines], [100, 2, 400]);
+  assert.deepEqual([b.version, b.files, b.generated, b.score], ['1.15.8', ['backend/src/main/kotlin/com/chessprobe/service/Policy.kt'], 3, 66.67]);
+  assert.deepEqual([b.sourceLines, b.totalFiles, b.totalLines], [40, 2, 200]);
+  const md = renderMarkdown(computeDrift({ stacks: ['stryker', 'pitest'], survivors: [], scopes: [f, b] }, null, []));
+  assert.match(md, /\| frontend \| StrykerJS 10\.1\.1 \| `src\/utils\/urlUtils\.ts` \| 1 of 2 \| 100 of 400 \| 5 \| 1 \| 1 \| 1 \| 1 \| 1 \| 50\.00 % = \(1 \+ 1\) \/ \(1 \+ 1 \+ 1 \+ 1\) \|/);
+  assert.match(md, /backend \| PIT 1\.15\.8 .* \| — \|/);
+  assert.match(md, /not the repository/);
+  assert.match(md, /- frontend: Regex \(1 mutants ignored\)/);
+  assert.match(md, /MATH, RETURNS/);
+});
+
+test('survivors are listed by file and line, with the change per stack and scope changes flagged', () => {
+  const sc = (files) => [{ stack: 'stryker', files }];
+  const cur = { stacks: ['stryker'], scopes: sc(['a.ts', 'b.ts']), survivors: strykerSurvivors(stryker([sm('1', 'Survived', 9, 'x'), sm('2', 'Survived', 3, 'y')])) };
+  const prev = { stacks: ['stryker'], scopes: sc(['a.ts']), survivors: strykerSurvivors(stryker([sm('1', 'Survived', 9, 'x')])) };
+  const drift = computeDrift(cur, prev, []);
+  assert.deepEqual(drift.scopeChanged, ['stryker']);
+  assert.deepEqual(drift.perStack, [{ stack: 'stryker', current: 2, baseline: 1, added: 1, killed: 0 }, { stack: 'pitest', current: null, baseline: null, added: 0, killed: 0 }]);
+  const md = renderMarkdown({ ...drift, scopes: [] });
+  assert.match(md, /\| stryker \| `src\/utils\/urlUtils\.ts` \| 2 \| 3, 9 \|/);
+  assert.match(md, /\| stryker \| 2 \| 1 \| 1 \| 0 \|/);
+  assert.match(md, /Scope changed since the baseline/);
+});
+
+test('PIT survivors are listed under their resolved file; inlined lines are labelled; missing stacks and files are visible', () => {
+  const prod = new Map([['backend/src/main/kotlin/com/chessprobe/service/Policy.kt', 90]]);
+  const mut = (cls, src, line) => `<mutation status='SURVIVED'><sourceFile>${src}</sourceFile><mutatedClass>${cls}</mutatedClass><mutatedMethod>m</mutatedMethod>`
+    + `<lineNumber>${line}</lineNumber><mutator>x.MathMutator</mutator><description>d${line}</description></mutation>`;
+  const xml = `<mutations>${mut('com.chessprobe.service.Policy', 'Policy.kt', 68)}${mut('com.chessprobe.service.Policy', 'Policy.kt', 99)}`
+    + `${mut('com.chessprobe.service.Policy$o$$inlined$thenBy$1', 'Comparisons.kt', 145)}${mut('com.chessprobe.service.Gone', 'Gone.kt', 3)}</mutations>`;
+  const scope = pitestScope(xml, '', prod);
+  assert.deepEqual(scope.files, ['backend/src/main/kotlin/com/chessprobe/service/Gone.kt', 'backend/src/main/kotlin/com/chessprobe/service/Policy.kt']);
+  assert.deepEqual(scope.notFound, ['backend/src/main/kotlin/com/chessprobe/service/Gone.kt']);
+  const current = { stacks: ['pitest'], scopes: [scope], survivors: pitestSurvivors(xml) };
+  const md = renderMarkdown(computeDrift(current, { stacks: ['pitest'], survivors: [] }, []));
+  assert.match(md, /\| pitest \| `com\/chessprobe\/service\/Policy\.kt` \| 2 \| 68, 99 \(inlined\) \|/);
+  assert.match(md, /\| pitest \| `com\/chessprobe\/service\/Comparisons\.kt` \(inlined code, not in scope\) \| 1 \| 145 \|/);
+  assert.match(md, /not found in production source.*Gone\.kt/);
+  assert.match(md, /\| frontend \| no report this run \|/);
+  assert.match(md, /\| stryker \| no report this run \|/);
+});
+
+test('a baseline written before scopes existed raises no scope-change flag', () => {
+  const cur = { stacks: ['stryker'], scopes: [{ stack: 'stryker', files: ['a.ts'] }], survivors: [] };
+  assert.deepEqual(computeDrift(cur, { stacks: ['stryker'], survivors: [] }, []).scopeChanged, []);
 });
