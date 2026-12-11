@@ -4,7 +4,6 @@ name: 'CodeQL'
   push:
     branches:
       - main
-      - desktop/local-application
   pull_request:
     branches:
       - main

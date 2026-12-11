@@ -1,27 +1,66 @@
 name: Desktop Release
 
-# A `desktop-v*` tag creates a DRAFT release; a person publishes it.
-# GitHub runs this file from the tagged commit whatever branch that commit is on and cannot filter a tag by
-# branch, so the `guard` job refuses anything that is not on the desktop branch's first-parent history. The guard
-# lives in this file and could be edited out on another branch: the settings that stop that are the
-# `desktop-release` environment (deployment tags `desktop-v*`, a required reviewer, all signing secrets) and a tag
-# ruleset on `desktop-v*` (docs/architecture/desktop.md, "Releasing").
-# The installer build (#894) goes between `dependencies` and `draft`; its artifacts are then attached below.
+# Started by hand from the desktop branch (Actions > Desktop Release > Run workflow, branch desktop/local-application):
+#   gh workflow run desktop-release.yml --ref desktop/local-application -f release=<40-character commit or desktop-v tag>
+# It validates the chosen commit itself, builds the chosen platforms' installers and uploads them as run artifacts
+# for inspection. It publishes nothing and creates no release.
+#   - `guard`: the commit must be on the desktop branch's first-parent history, a tag must equal the package version.
+#   - Validation: the checks of ci.yml, journey-tests.yml and desktop.yml, run unconditionally (no path filter).
+#   - `package`: installers, a smoke test of each packaged app and, on macOS, the packaged journeys.
+# Only the repository owner can run it: the jobs check out a chosen commit and run its build, which CodeQL
+# (actions/cache-poisoning) accepts only behind an actor check. No job uses a cache action either; a release run is
+# rare enough to build cold.
+# A pull request that edits this file runs only `lint`. That run also registers the workflow with GitHub, which
+# refuses to dispatch a workflow it has never seen when the file is not on the default branch.
 'on':
-  push:
-    tags:
-      - 'desktop-v*'
+  pull_request:
+    branches:
+      - desktop/local-application
+    paths:
+      - '.github/workflows/desktop-release.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Commit (40 characters) or desktop-v tag to release; must be on the desktop branch'
+        required: true
+        type: string
+      macos:
+        description: 'Build macOS (Apple silicon)'
+        type: boolean
+        default: true
+      windows:
+        description: 'Build Windows'
+        type: boolean
+        default: true
+      linux:
+        description: 'Build Linux'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  lint:
+    name: Lint this workflow
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color .github/workflows/desktop-release.yml
+
   guard:
     name: Guard
+    if: ${{ github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: read
+    outputs:
+      sha: ${{ steps.guard.outputs.sha }}
+      version: ${{ steps.guard.outputs.version }}
+      platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,37 +68,200 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node desktop/scripts/release-guard.mjs
+      - id: guard
+        run: node desktop/scripts/release-guard.mjs
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_REF: ${{ inputs.release }}
+      - id: platforms
+        env:
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX: ${{ inputs.linux }}
+        run: |
+          list=()
+          [ "$MACOS" = "true" ] && list+=('"macos-latest"')
+          [ "$WINDOWS" = "true" ] && list+=('"windows-latest"')
+          [ "$LINUX" = "true" ] && list+=('"ubuntu-22.04"')
+          [ "${#list[@]}" -gt 0 ] || { echo "::error::No platform selected."; exit 1; }
+          echo "platforms=[$(IFS=,; echo "${list[*]}")]" >> "$GITHUB_OUTPUT"
 
-  # The same check as `Desktop Gate` runs: a failing check means no draft.
-  dependencies:
-    name: Dependencies
+  backend:
+    name: Backend lint and tests
     needs: guard
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
+      - name: Check this is the commit the guard approved
+        env:
+          APPROVED: ${{ needs.guard.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$APPROVED"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - run: ./gradlew ktlintCheck
+      - run: ./gradlew detektMain detektTest
+      - run: ./gradlew test
+      - run: ./gradlew sqliteTest
+
+  frontend:
+    name: Frontend checks and journeys
+    needs: guard
+    if: ${{ github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
+      - name: Check this is the commit the guard approved
+        env:
+          APPROVED: ${{ needs.guard.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$APPROVED"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:journeys
+      - name: Build and walk the static demo
+        run: |
+          npm run build
+          npx playwright test -c demo/playwright.demo.config.ts
+        env:
+          NEXT_PUBLIC_DEMO_MODE: 'true'
+          NEXT_PUBLIC_BASE_PATH: /demo
+      - name: Build the desktop export
+        run: npm run build
+        env:
+          NEXT_PUBLIC_DESKTOP_MODE: 'true'
+
+  shell:
+    name: Shell build, lint, tests and dependency check
+    needs: guard
+    if: ${{ github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
+      - name: Check this is the commit the guard approved
+        env:
+          APPROVED: ${{ needs.guard.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$APPROVED"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm ci
-        working-directory: desktop
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
       - run: node desktop/scripts/check-dependencies.mjs
+        working-directory: .
 
-  draft:
-    name: Draft release
-    needs: dependencies
-    runs-on: ubuntu-latest
-    environment: desktop-release
-    permissions:
-      contents: write
+  package:
+    name: Installer (${{ matrix.os }})
+    needs: [guard, backend, frontend, shell]
+    if: ${{ github.actor == github.repository_owner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.guard.outputs.platforms) }}
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Create the draft release
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
+      - name: Check this is the commit the guard approved
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          APPROVED: ${{ needs.guard.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$APPROVED"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the backend jar
+        working-directory: backend
+        run: ./gradlew bootJar
+      - name: Build the desktop interface export
+        working-directory: frontend
         run: |
-          flags=(--draft --verify-tag --generate-notes --title "ChessProbe Desktop ${TAG#desktop-v}")
-          case "${TAG#desktop-v}" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          npm ci
+          npm run build
+        env:
+          NEXT_PUBLIC_DESKTOP_MODE: 'true'
+      - name: Build the Java runtime, stage and package
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run runtime
+          npm run stage
+          npm run package
+        env:
+          # Unsigned builds: never pick up a certificate that happens to be in the runner's keychain.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # `npm run package` leaves the unpacked app beside the installers (release/mac-arm64, win-unpacked,
+      # linux-unpacked); the smoke script starts that one.
+      - name: Smoke-test the packaged app
+        if: ${{ runner.os != 'Linux' }}
+        working-directory: desktop
+        run: npm run smoke
+      # Playwright needs the inspect arguments, which the release build turns off (docs/architecture/desktop.md).
+      # The journey build goes to its own folder so the installers and the app that was smoke-tested stay as built.
+      - name: Build the unpacked app for the journeys (macOS arm64)
+        if: ${{ runner.os == 'macOS' }}
+        working-directory: desktop
+        run: npm run package:journeys -- -c.directories.output=release-journeys
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Run the packaged-app journeys (macOS arm64)
+        if: ${{ runner.os == 'macOS' }}
+        working-directory: frontend
+        run: npm run test:desktop
+        env:
+          CHESSPROBE_DESKTOP_APP: ${{ github.workspace }}/desktop/release-journeys/mac-arm64/ChessProbe.app/Contents/MacOS/ChessProbe
+      - name: Smoke-test the packaged app (Linux, under a virtual display)
+        if: ${{ runner.os == 'Linux' }}
+        working-directory: desktop
+        run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          xvfb-run -a npm run smoke
+      - name: Checksums
+        working-directory: desktop/release
+        shell: bash
+        run: |
+          for file in *.dmg *.zip *.exe *.AppImage; do
+            [ -f "$file" ] || continue
+            if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi
+          done > "checksums-${{ matrix.os }}.txt"
+          cat "checksums-${{ matrix.os }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chessprobe-desktop-${{ needs.guard.outputs.version }}-${{ matrix.os }}
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release/*.exe
+            desktop/release/*.AppImage
+            desktop/release/checksums-*.txt
+          if-no-files-found: error
+          retention-days: 14

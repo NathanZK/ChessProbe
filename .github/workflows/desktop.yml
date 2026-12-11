@@ -1,7 +1,8 @@
 name: Desktop
 
-# Validation of the desktop application (docs/architecture/desktop.md) for a pull request into, and a push to,
-# `desktop/local-application`. It builds and publishes nothing: installers belong to desktop-installers.yml.
+# Validation of the desktop application (docs/architecture/desktop.md) for a pull request into
+# `desktop/local-application`. It builds and publishes nothing: installers belong to desktop-release.yml, which is
+# started by hand. There is no push-triggered run: the branch accepts pull requests only, administrators included.
 #   - The workflow has no trigger path filter, so `Desktop Gate` always reports; `changes` decides what runs.
 #   - Shell: build, lint and unit tests.
 #   - Packaged app (macOS, Apple silicon): the unpacked app (no installers) is started once (`npm run smoke`: it must
@@ -9,10 +10,6 @@ name: Desktop
 # This file lives on the desktop branch only, so a pull request into `main` never runs it.
 'on':
   pull_request:
-    branches:
-      - desktop/local-application
-  workflow_dispatch:
-  push:
     branches:
       - desktop/local-application
 

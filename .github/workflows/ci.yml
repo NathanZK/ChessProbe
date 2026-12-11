@@ -8,7 +8,6 @@ name: CI
   push:
     branches:
       - main
-      - desktop/local-application
 
 permissions:
   contents: read
