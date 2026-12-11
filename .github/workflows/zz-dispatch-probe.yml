@@ -1,5 +1,8 @@
 name: Dispatch Probe
 'on':
+  pull_request:
+    paths:
+      - '.github/workflows/zz-dispatch-probe.yml'
   workflow_dispatch:
 permissions: {}
 jobs:
