@@ -57,7 +57,7 @@ describe('BlinfoldVisualizationIntegration', () => {
   });
 
   describe('Notation exchange display', () => {
-    it('should display player and ChessEcho moves correctly', () => {
+    it('should display player and ChessProbe moves correctly', () => {
       let state = createBlinfoldGameState(initialFen);
 
       let result = applyPlayerMove(state, 'e4', state.currentFen) as BlindfoldGameState;
@@ -67,7 +67,7 @@ describe('BlinfoldVisualizationIntegration', () => {
 
       result = applyChessProbeMove(state, 'c5', state.currentFen) as BlindfoldGameState;
       state = result as BlindfoldGameState;
-      expect(state.lastChessEchoMove?.san).toBe('c5');
+      expect(state.lastChessProbeMove?.san).toBe('c5');
       expect(state.moveHistory.map((m) => m.san)).toEqual(['e4', 'c5']);
     });
 
@@ -84,23 +84,23 @@ describe('BlinfoldVisualizationIntegration', () => {
       state = result as BlindfoldGameState;
 
       expect(state.lastPlayerMove?.san).toBe('d4');
-      expect(state.lastChessEchoMove?.san).toBe('c5');
+      expect(state.lastChessProbeMove?.san).toBe('c5');
     });
 
     it('should accumulate notation history', () => {
       let state = createBlinfoldGameState(initialFen);
 
       const moves = [
-        { player: 'e4', chessecho: 'c5' },
-        { player: 'd4', chessecho: 'cxd4' },
-        { player: 'Nf3', chessecho: 'Nf6' },
+        { player: 'e4', chessprobe: 'c5' },
+        { player: 'd4', chessprobe: 'cxd4' },
+        { player: 'Nf3', chessprobe: 'Nf6' },
       ];
 
-      for (const { player, chessecho } of moves) {
+      for (const { player, chessprobe } of moves) {
         let result = applyPlayerMove(state, player, state.currentFen) as BlindfoldGameState;
         state = result as BlindfoldGameState;
 
-        result = applyChessProbeMove(state, chessecho, state.currentFen) as BlindfoldGameState;
+        result = applyChessProbeMove(state, chessprobe, state.currentFen) as BlindfoldGameState;
         state = result as BlindfoldGameState;
       }
 
@@ -210,13 +210,13 @@ describe('BlinfoldVisualizationIntegration', () => {
   });
 
   describe('Provider error handling', () => {
-    it('should handle null ChessEcho response', () => {
+    it('should handle null ChessProbe response', () => {
       let state = createBlinfoldGameState(initialFen);
 
       const result: BlindfoldGameState | { error: string } = applyPlayerMove(state, 'e4', state.currentFen);
       state = result as BlindfoldGameState;
 
-      state = { ...state, isLoading: false, isFailed: true, lastChessEchoMove: null };
+      state = { ...state, isLoading: false, isFailed: true, lastChessProbeMove: null };
       expect(state.isFailed).toBe(true);
 
       const reset = resetBlinfoldGame(state, initialFen);

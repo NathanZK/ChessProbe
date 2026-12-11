@@ -813,7 +813,7 @@ function PracticeSession({
         isExplorationActive={isExploring}
         onUnacceptableMove={lineExploration.handleUnacceptableMove}
         onUserExplorationMove={lineExploration.handleUserExplorationMove}
-        onChessProbeExplorationMove={lineExploration.handleChessEchoExplorationMove}
+        onChessProbeExplorationMove={lineExploration.handleChessProbeExplorationMove}
         alternativeContinuationToApply={lineExploration.alternativeContinuationToApply}
         onAlternativeContinuationApplied={() =>
           lineExploration.setAlternativeContinuationToApply(null)

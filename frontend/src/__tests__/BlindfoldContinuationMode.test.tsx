@@ -89,7 +89,7 @@ describe('BlinfoldContinuationMode', () => {
       expect((result as BlindfoldGameState).currentTurn).toBe('CHESSPROBE');
     });
 
-    it('should switch to PLAYER turn after ChessEcho move', () => {
+    it('should switch to PLAYER turn after ChessProbe move', () => {
       let result = applyPlayerMove(state, 'e4', state.currentFen) as BlindfoldGameState;
       const fen1 = (result as BlindfoldGameState).currentFen;
       
@@ -101,17 +101,17 @@ describe('BlinfoldContinuationMode', () => {
       let currentState = state;
 
       const moves = [
-        { player: 'e4', chessecho: 'c5' },
-        { player: 'd4', chessecho: 'cxd4' },
-        { player: 'Nf3', chessecho: 'Nf6' },
+        { player: 'e4', chessprobe: 'c5' },
+        { player: 'd4', chessprobe: 'cxd4' },
+        { player: 'Nf3', chessprobe: 'Nf6' },
       ];
 
-      for (const { player, chessecho } of moves) {
+      for (const { player, chessprobe } of moves) {
         let result = applyPlayerMove(currentState, player, currentState.currentFen) as BlindfoldGameState;
         expect((result as BlindfoldGameState).currentTurn).toBe('CHESSPROBE');
         currentState = result;
 
-        result = applyChessProbeMove(currentState, chessecho, currentState.currentFen) as BlindfoldGameState;
+        result = applyChessProbeMove(currentState, chessprobe, currentState.currentFen) as BlindfoldGameState;
         expect((result as BlindfoldGameState).currentTurn).toBe('PLAYER');
         currentState = result;
       }
@@ -262,11 +262,11 @@ describe('BlinfoldContinuationMode', () => {
       ];
 
       let moveCount = 0;
-      for (const [playerMove, chessechoMove] of movePairs) {
+      for (const [playerMove, chessprobeMove] of movePairs) {
         result = applyPlayerMove(result, playerMove, result.currentFen) as BlindfoldGameState;
         expect((result as BlindfoldGameState).moveCount).toBe(++moveCount);
 
-        result = applyChessProbeMove(result, chessechoMove, result.currentFen) as BlindfoldGameState;
+        result = applyChessProbeMove(result, chessprobeMove, result.currentFen) as BlindfoldGameState;
         expect((result as BlindfoldGameState).moveCount).toBe(++moveCount);
       }
 
@@ -276,14 +276,14 @@ describe('BlinfoldContinuationMode', () => {
   });
 
   describe('Provider failure handling', () => {
-    it('should handle null ChessEcho response', () => {
+    it('should handle null ChessProbe response', () => {
       let result = applyPlayerMove(state, 'e4', state.currentFen) as BlindfoldGameState;
 
       result = {
         ...result,
         isLoading: false,
         isFailed: true,
-        lastChessEchoMove: null,
+        lastChessProbeMove: null,
       };
 
       expect((result as BlindfoldGameState).isFailed).toBe(true);
@@ -326,7 +326,7 @@ describe('BlinfoldContinuationMode', () => {
       expect(createBlinfoldGameState(blackToMove, 'BLACK').currentTurn).toBe('PLAYER');
     });
 
-    it('gives ChessEcho the first turn when the other side is to move', () => {
+    it('gives ChessProbe the first turn when the other side is to move', () => {
       expect(createBlinfoldGameState(initialFen, 'BLACK').currentTurn).toBe('CHESSPROBE');
       expect(createBlinfoldGameState(blackToMove, 'WHITE').currentTurn).toBe('CHESSPROBE');
     });
@@ -375,7 +375,7 @@ describe('BlinfoldContinuationMode', () => {
       expect(result.winner).toBe('PLAYER');
     });
 
-    it('detects checkmate when ChessEcho delivers checkmate', () => {
+    it('detects checkmate when ChessProbe delivers checkmate', () => {
       const foolsMateFen = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2';
       const state = createBlinfoldGameState(foolsMateFen, 'WHITE');
       const result = applyChessProbeMove(state, 'Qh4#', foolsMateFen) as BlindfoldGameState;

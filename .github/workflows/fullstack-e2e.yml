@@ -73,7 +73,7 @@ jobs:
           # Run the image built above from this commit, never the published one.
           CHESSPROBE_IMAGE: chessprobe-backend:e2e
         run: |
-          docker compose -p chessecho-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
+          docker compose -p chessprobe-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
           timeout 60s bash -c 'until curl -s http://localhost:8080/api/me > /dev/null; do sleep 1; done'
 
       - name: Build Frontend Application
@@ -96,10 +96,10 @@ jobs:
 
       - name: Dump Docker Logs on Failure
         if: failure()
-        run: docker compose -p chessecho-e2e logs
+        run: docker compose -p chessprobe-e2e logs
 
       - name: Safe Isolated Teardown
         if: always()
         run: |
-          docker compose -p chessecho-e2e down -v
+          docker compose -p chessprobe-e2e down -v
           [ -n "$MOCK_PID" ] && kill $MOCK_PID || true

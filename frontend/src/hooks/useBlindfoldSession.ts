@@ -13,7 +13,7 @@ import {
 import { moveEvaluationService } from '@/services/continuationService';
 import { classifyEvaluationLoss, EVALUATION_LOSS_NAMES, evaluationLossName } from '@/utils/severityNames';
 
-export type RequestChessEchoMove = (fen: string) => Promise<string | null>;
+export type RequestChessProbeMove = (fen: string) => Promise<string | null>;
 
 export interface BlindfoldSession {
   state: BlindfoldGameState | null;
@@ -27,17 +27,17 @@ export interface BlindfoldSession {
   exit: () => void;
 }
 
-export function useBlindfoldSession(requestChessEchoMove: RequestChessEchoMove): BlindfoldSession {
+export function useBlindfoldSession(requestChessProbeMove: RequestChessProbeMove): BlindfoldSession {
   const [state, setState] = useState<BlindfoldGameState | null>(null);
   const [entry, setEntry] = useState<{ fen: string; playerColor: BlindfoldPlayerColor } | null>(null);
   const stateRef = useRef<BlindfoldGameState | null>(null);
   const entryRef = useRef(entry);
   // Incremented on start/reset/exit so replies from an earlier session are dropped.
   const sessionTokenRef = useRef(0);
-  const requestRef = useRef(requestChessEchoMove);
+  const requestRef = useRef(requestChessProbeMove);
 
   useLayoutEffect(() => {
-    requestRef.current = requestChessEchoMove;
+    requestRef.current = requestChessProbeMove;
   });
 
   const commit = useCallback((next: BlindfoldGameState | null) => {

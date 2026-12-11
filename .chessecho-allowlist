@@ -1,0 +1,12 @@
+# Intentional "chessecho" references after the rename to ChessProbe (#984).
+# Format: <kind><TAB><pattern><TAB><reason>. kind: path = file-path prefix, line = regex on a matching line.
+path	docs/engineering/audit/	Historical audit records describe com.chessecho.* packages and evidence as they were
+path	docs/archive/	Historical archive; rewriting it would no longer match what it records
+path	docs/decisions/	Historical decision records
+path	docs/testing/journey-findings.md	Historical journey findings
+path	docs/experiments/	Experiment report recorded against the old com.chessecho package paths
+path	.chessecho-allowlist	This file
+path	scripts/check-chessecho-refs.mjs	Checker for this allow-list
+line	chessecho_(username|active_job|active_account|puzzle_id|session_user|min_|discovery_job|similar|puzzle_color|weakness_color|analysis_|game_analysis_return|`)	Browser storage keys and the account-change event name are kept so saved page state survives; renaming needs a migration (see docs/architecture/frontend.md)
+line	ChessEcho/1\.0	Chess.com User-Agent token, tracked separately in #988
+line	com\.chessecho	Old package name cited by a historical test comment

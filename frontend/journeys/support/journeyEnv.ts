@@ -119,7 +119,7 @@ type Cluster = { clusterId: string; clusterType: 'STRUCTURAL' | 'DYNAMIC' };
 
 /** Artifact rows by status and termination reason, read through the compose stack; only for failure messages. */
 function continuationStates(): string {
-  const project = process.env.E2E_COMPOSE_PROJECT || 'chessecho-e2e';
+  const project = process.env.E2E_COMPOSE_PROJECT || 'chessprobe-e2e';
   try {
     return execSync(
       `docker compose -p ${project} exec -T postgres psql -U chessprobe -d chessprobe -At -c "select status, coalesce(termination_reason, '-'), left(coalesce(error_message, '-'), 120), count(*) from position_continuation_artifact group by 1, 2, 3"`

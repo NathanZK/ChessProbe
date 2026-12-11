@@ -1,5 +1,5 @@
 /**
- * Sound service for ChessEcho puzzle interactions.
+ * Sound service for ChessProbe puzzle interactions.
  * Provides preloaded audio playback, graceful failure handling,
  * and preference persistence in localStorage.
  */

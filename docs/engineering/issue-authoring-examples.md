@@ -1,9 +1,9 @@
 # Issue Authoring Examples and Traceability Guide
 
 This guide provides concrete before-and-after examples across three distinct issue categories:
-1. **Focused Bug Fix** (based on [#495](https://github.com/NathanZK/ChessEcho/issues/495))
-2. **Full-Stack / UI Feature** (based on [#90](https://github.com/NathanZK/ChessEcho/issues/90))
-3. **Research / Experiment** (based on [#526](https://github.com/NathanZK/ChessEcho/issues/526))
+1. **Focused Bug Fix** (based on [#495](https://github.com/NathanZK/ChessProbe/issues/495))
+2. **Full-Stack / UI Feature** (based on [#90](https://github.com/NathanZK/ChessProbe/issues/90))
+3. **Research / Experiment** (based on [#526](https://github.com/NathanZK/ChessProbe/issues/526))
 
 Each example demonstrates how to author clear, scanable issues with proportional detail while strictly preserving all functional behaviors, failure modes, constraints, edge cases, and verification requirements.
 
@@ -11,7 +11,7 @@ Each example demonstrates how to author clear, scanable issues with proportional
 
 ## 1. Focused Bug Fix: Stockfish Executable Path
 
-### Context & Original Issue ([#495](https://github.com/NathanZK/ChessEcho/issues/495))
+### Context & Original Issue ([#495](https://github.com/NathanZK/ChessProbe/issues/495))
 Original size: **2,512 characters (~330 words)**.
 Issue #495 was already well-scoped and concise. It demonstrates that under the revised template, focused bug fixes remain brief and direct without requiring synthetic expansion or bureaucratic overhead.
 
@@ -73,7 +73,7 @@ All Stockfish entry points launch the configured executable and surface launch f
 
 ## 2. Full-Stack / UI Feature: Line Exploration from Supplied Positions
 
-### Context & Original Issue ([#90](https://github.com/NathanZK/ChessEcho/issues/90))
+### Context & Original Issue ([#90](https://github.com/NathanZK/ChessProbe/issues/90))
 Original size: **6,425 characters (~870 words)**.
 Issue #90 contained strong functional requirements, but suffered from severe cognitive bloat because every single acceptance criterion repeated identical evidence boilerplate (*"On the reviewed revision..."*, *"Record revision and setup"*, and screenshot framing rules).
 
@@ -151,7 +151,7 @@ from the shared header shell, with move history preserved.
 
 ## 3. Research / Experiment: FEN Similarity Retrieval Effectiveness
 
-### Context & Original Issue ([#526](https://github.com/NathanZK/ChessEcho/issues/526))
+### Context & Original Issue ([#526](https://github.com/NathanZK/ChessProbe/issues/526))
 Original size: **10,293 characters (~1,400 words)**.
 Issue #526 was heavily congested because acceptance criteria embedded raw Python code blocks, specific PRNG seed numbers, serialization formatting rules (`json.dumps(..., separators=(',', ':'))`), and metric formulas.
 

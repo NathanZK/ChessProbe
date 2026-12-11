@@ -30,7 +30,7 @@ rl.on('line', (raw) => {
 
   if (line === 'uci') {
     console.log('id name Stockfish 16 (Deterministic Mock Double)');
-    console.log('id author ChessEcho Test Infrastructure');
+    console.log('id author ChessProbe Test Infrastructure');
     console.log('option name MultiPV type spin default 1 min 1 max 500');
     console.log('uciok');
   } else if (line === 'isready') {

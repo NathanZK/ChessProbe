@@ -2,7 +2,7 @@
 
 > Find not just what went wrong in a game — but what keeps going wrong across hundreds of them.
 
-![ChessProbe demo](docs/assets/chessEcho_demo.gif)
+![ChessProbe demo](docs/assets/chessProbe_demo.gif)
 
 **[Try the demo in your browser](https://nathanzk.github.io/ChessProbe/demo/)**: the real interface on sample data from made-up games, with no install and nothing to sign up for.
 
@@ -83,8 +83,8 @@ Every practice entry (the tabs above and the tools below) opens one practice vie
 ### 1. Clone
 
 ```bash
-git clone https://github.com/NathanZK/ChessEcho.git
-cd ChessEcho
+git clone https://github.com/NathanZK/ChessProbe.git
+cd ChessProbe
 ```
 
 ### 2. Install Stockfish
@@ -118,7 +118,7 @@ This starts a PostgreSQL 16 container (`chessprobe-postgres`) on port `5432` wit
 - User: `chessprobe`
 - Password: `chessprobe_pass`
 
-Data is persisted in a named Docker volume, `postgres_data` prefixed with the Compose project name (for a checkout in `ChessEcho/`, `chessecho_postgres_data`).
+Data is persisted in a named Docker volume, `postgres_data` prefixed with the Compose project name (for a checkout in `ChessProbe/`, `chessprobe_postgres_data`).
 
 ### 4. Start the Backend
 
@@ -485,10 +485,10 @@ CI=1 npm run test:journeys   # Playwright user journeys (mocked backend) on the 
 make app-build                       # local backend image, tagged chess-probe
 node scripts/test-double/server.js & # Chess.com test double on port 8085
 until curl -s http://localhost:8085/health > /dev/null; do sleep 0.5; done
-CHESSPROBE_IMAGE=chess-probe docker compose -p chessecho-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
+CHESSPROBE_IMAGE=chess-probe docker compose -p chessprobe-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d postgres app
 until curl -s http://localhost:8080/api/me > /dev/null; do sleep 1; done
 cd frontend && npm run build && npm run test:e2e:docker
-cd .. && docker compose -p chessecho-e2e down -v   # then stop the test double (kill %1)
+cd .. && docker compose -p chessprobe-e2e down -v   # then stop the test double (kill %1)
 ```
 
 ---
