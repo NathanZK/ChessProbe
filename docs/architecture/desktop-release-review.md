@@ -389,8 +389,8 @@ per-launch secret, owner-only data directory.
 | macOS signing and notarisation | none; bundle fails verification | **yes** (#895). Previews (#894) should at least be ad-hoc signed as a whole |
 | Windows signing | none; owner decision on route | decide (#895 allows shipping unsigned with a warning) |
 | Updater | none; without it, security fixes never reach users | **yes** (#895) |
-| Project licence | none in the repository | **yes** (#977) |
-| Application id | `io.github.chessprobe.desktop` implies a GitHub account `chessprobe`; it cannot change cheaply after release | **yes, decide** (not tracked) |
+| Project licence | none in the repository when reviewed; MIT chosen 2026-12-11 (#977), third-party notices still incomplete | **yes** (#977) |
+| Application id | `io.github.chessprobe.desktop` implied a GitHub account `chessprobe`; it cannot change cheaply after release. Changed to `io.github.nathanzk.chessprobe.desktop` on 2026-12-11 (#992) | decided (#992) |
 | Application icon | Electron default | **yes** (not tracked) |
 | Desktop CI, release guards, dependency watching | missing | **yes** (not tracked) |
 | Electron fuses | defaults; `runAsNode` lets the signed app run arbitrary scripts | recommended before signing. Do not disable inspect arguments without checking Playwright, which needs them |
@@ -403,9 +403,8 @@ per-launch secret, owner-only data directory.
 
 - **Stockfish (GPLv3):** separate process; licence text and source pointer ship. Attach the matching source
   archive to each release instead of relying on a third-party link. #977 covers the project-level reading.
-- **Java libraries (83):** mostly Apache-2.0, MIT, BSD, EDL. LGPL: Hibernate (3 jars). Dual EPL/LGPL: Logback.
-  EPL: AspectJ. No licence found in the cached POM: `chesslib`, `spring-boot-jarmode-tools`, `jaxb-runtime`;
-  check upstream. The notices file lists names only and says it is unaudited.
+- **Java libraries (83 when reviewed; 82 in the jar staged on 2026-12-11):** mostly Apache-2.0, MIT, BSD, EDL. LGPL: Hibernate (3 jars). Dual EPL/LGPL: Logback.
+  EPL: AspectJ. No licence in the cached POM: `chesslib` (Apache-2.0 upstream), `spring-boot-jarmode-tools` (Apache-2.0, file in the jar), `jaxb-runtime` (EDL-1.0 through its parent POM, file in the jar); a later review corrected this. The notices file lists names only and says it is unaudited.
 - **Frontend, missing from the notices:** React, Next.js, chess.js, react-chessboard, lucide, the Material
   Symbols font, and the sound files, whose origin is not recorded.
 - **Electron/Chromium:** both notice files ship. **OpenJDK:** `legal/` ships.

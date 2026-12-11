@@ -30,8 +30,7 @@ services:
     # on top to switch to the Chess.com test double and mock Stockfish.
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
-      CHESSPROBE_AUTH_COOKIE_SECURE: ${CHESSPROBE_AUTH_COOKIE_SECURE:-${CHESSECHO_AUTH_COOKIE_SECURE:-false}}
-      CHESSECHO_AUTH_COOKIE_SECURE: ${CHESSECHO_AUTH_COOKIE_SECURE:-false}
+      CHESSPROBE_AUTH_COOKIE_SECURE: ${CHESSPROBE_AUTH_COOKIE_SECURE:-false}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/chessprobe
       SPRING_DATASOURCE_USERNAME: chessprobe
       SPRING_DATASOURCE_PASSWORD: chessprobe_pass

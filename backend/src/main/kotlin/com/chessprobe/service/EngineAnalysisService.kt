@@ -82,7 +82,7 @@ class EngineAnalysisService(
      *
      * 3. Candidate Persistence & Weakness Tracking:
      *    Every evaluated candidate move MUST be persisted in [MoveEvaluation]. Severe blunders MUST NOT be
-     *    discarded based on evaluation loss because historical blunders are essential evidence for ChessEcho's
+     *    discarded based on evaluation loss because historical blunders are essential evidence for ChessProbe's
      *    weakness detection algorithm. `evalLossFromBest` is an objective numeric measurement, not a binary
      *    acceptable/unacceptable classification.
      *

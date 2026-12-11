@@ -3,6 +3,9 @@
 const config = {
   packageManager: 'npm',
   reporters: ['html', 'clear-text', 'progress', 'json'],
+  // The clear-text test listings (covering tests per mutant, all tests) bury the result in the CI log (#987);
+  // mutation.json and the HTML report still carry them.
+  clearTextReporter: { logTests: false, reportTests: false },
   testRunner: 'vitest',
   coverageAnalysis: 'perTest',
   // Mutants on hook lines that run every render are covered by ~200+ UI tests. Mutant runs share the CI

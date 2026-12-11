@@ -30,7 +30,7 @@ export interface BlindfoldGameState {
   notationInput: string;
   notationError: string | null;
   lastPlayerMove: BlindfoldPlayerMoveFeedback | null;
-  lastChessEchoMove: { san: string } | null;
+  lastChessProbeMove: { san: string } | null;
   moveCount: number;
   isLoading: boolean;
   isFailed: boolean;
@@ -87,7 +87,7 @@ function applyMove(
       notationInput: '',
       notationError: null,
       lastPlayerMove: turn === 'PLAYER' ? { san: move.san } : state.lastPlayerMove,
-      lastChessEchoMove: turn === 'CHESSPROBE' ? { san: move.san } : state.lastChessEchoMove,
+      lastChessProbeMove: turn === 'CHESSPROBE' ? { san: move.san } : state.lastChessProbeMove,
       moveCount: state.moveCount + 1,
       isFailed: false,
       isTerminal,
@@ -119,7 +119,7 @@ export function createBlinfoldGameState(
     notationInput: '',
     notationError: null,
     lastPlayerMove: null,
-    lastChessEchoMove: null,
+    lastChessProbeMove: null,
     moveCount: 0,
     isLoading: false,
     isFailed: false,

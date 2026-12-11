@@ -1,4 +1,4 @@
-# Detekt configuration for ChessEcho backend
+# Detekt configuration for ChessProbe backend
 # Pinned version: 1.23.7
 # buildUponDefaultConfig: false (only explicitly configured rules are active)
 

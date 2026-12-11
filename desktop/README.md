@@ -39,6 +39,7 @@ Staging also writes:
   `sf_19-a1f0e3bcc5a6927a`), or `custom-<first 16 hex digits of the file's SHA-256>` for a
   `CHESSPROBE_ENGINE_BINARY` build. The shell passes it on as `STOCKFISH_BUILD_ID`. It names the release
   rather than the file because signing the binary changes the file's hash without changing the engine.
+- `licenses/ChessProbe-LICENSE.txt`, a copy of the repository's `LICENSE` (staging fails without it).
 - `licenses/THIRD-PARTY-NOTICES.md`, with the names of the Java libraries inside the backend jar appended
   (read with the JDK's `jar` tool). Their licences have not been audited yet, and the file says so.
 

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 
 import { DEMO_MESSAGE, onDemoUnsupported } from './demoMode';
 
-const REPOSITORY = 'https://github.com/NathanZK/ChessEcho';
+const REPOSITORY = 'https://github.com/NathanZK/ChessProbe';
 
 /**
  * The static demo's notice (#890), on every page: the data is a made-up sample, and the full app is on GitHub. It

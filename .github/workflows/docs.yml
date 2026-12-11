@@ -18,6 +18,8 @@ name: Docs
       - 'scripts/generate-docs.test.mjs'
       - 'scripts/build-docs-site.mjs'
       - 'scripts/verify-site*.mjs'
+      - 'scripts/website.test.mjs'
+      - 'website/**'
       # The demo's base-path handling (#986).
       - 'frontend/**'
       - '.github/workflows/docs.yml'
@@ -44,7 +46,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs
+      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs scripts/website.test.mjs
       - run: node scripts/generate-docs.mjs
       - name: Fail when docs/generated is stale
         run: |
@@ -135,14 +137,32 @@ jobs:
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path || steps.repo_base.outputs.base_path }}
         run: node scripts/verify-site.mjs --dir=build/_site --base="$BASE_PATH"
+      # GITHUB PAGES PUBLICATION IS PAUSED BY DEFAULT while the site's third-party licence compliance is resolved
+      # (#977). The site is still built, checked and loaded above on every run; it is uploaded and deployed only
+      # when the repository variable PAGES_PUBLISH_ENABLED is 'true' (GitHub compares strings case-insensitively).
+      # To resume: Settings > Secrets and variables > Actions > Variables > New repository variable
+      # PAGES_PUBLISH_ENABLED = true, or `gh variable set PAGES_PUBLISH_ENABLED --body true`, then push to main or
+      # run this workflow on main. Deleting the variable pauses it again. This does not take down the site that is
+      # already published. A re-run of an older run (allowed for 30 days) uses the workflow as of that run's commit,
+      # not this file, so this switch cannot stop it. What does: the repository's `github-pages` environment (a
+      # setting, not part of this file) requires approval from the owner, NathanZK, before any job that uses it
+      # deploys, and every historical docs.yml version deploys through that environment. Resuming therefore also
+      # means approving the waiting deployment in the Actions run (the owner may approve their own). Keep that
+      # reviewer rule and the environment's `main`-only deployment branch policy when changing settings.
+      - name: Say that deployment is paused
+        if: env.PUBLISH == 'true' && vars.PAGES_PUBLISH_ENABLED != 'true'
+        env:
+          PAGES_PUBLISH_ENABLED: ${{ vars.PAGES_PUBLISH_ENABLED }}
+        run: |
+          echo "Pages deployment paused: set the repository variable PAGES_PUBLISH_ENABLED to true to publish (PAGES_PUBLISH_ENABLED='${PAGES_PUBLISH_ENABLED}'). The site was built and checked." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v5
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && vars.PAGES_PUBLISH_ENABLED == 'true'
         with:
           path: build/_site
 
   deploy:
     needs: site
-    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' && vars.PAGES_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout for the post-deploy check

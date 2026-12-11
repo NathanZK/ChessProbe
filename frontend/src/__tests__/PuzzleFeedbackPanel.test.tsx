@@ -171,10 +171,10 @@ describe('PuzzleFeedbackPanel Unit Tests', () => {
       const challengeTab = screen.getByRole('button', { name: 'Challenge Mode' });
       expect(challengeTab.className).toContain('bg-purple-600 text-white shadow-sm');
 
-      const chessechoTab = screen.getByRole('button', { name: 'vs ChessProbe' });
-      expect(chessechoTab.className).toContain('text-slate-400');
+      const chessprobeTab = screen.getByRole('button', { name: 'vs ChessProbe' });
+      expect(chessprobeTab.className).toContain('text-slate-400');
 
-      fireEvent.click(chessechoTab);
+      fireEvent.click(chessprobeTab);
       expect(onExplorationPlayModeChange).toHaveBeenCalledWith('CHESSPROBE');
     });
 

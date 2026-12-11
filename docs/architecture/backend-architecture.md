@@ -2,7 +2,7 @@
 
 This guide is the implementation-oriented entry point for ChessProbe's backend.
 It covers the controller-backed HTTP surface and the boundaries behind it; the
-frontend-to-API/UI path is tracked separately by [#424](https://github.com/NathanZK/ChessEcho/issues/424).
+frontend-to-API/UI path is tracked separately by [#424](https://github.com/NathanZK/ChessProbe/issues/424).
 The [API contract](../../API_CONTRACT.md) describes external behavior, while
 the linked subsystem documents below retain deeper domain detail.
 
