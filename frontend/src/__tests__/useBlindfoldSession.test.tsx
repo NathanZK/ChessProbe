@@ -30,7 +30,7 @@ describe('useBlindfoldSession', () => {
     expect(result.current.entryFen).toBeNull();
   });
 
-  it('starts on the player turn without requesting ChessEcho when the player is to move', () => {
+  it('starts on the player turn without requesting ChessProbe when the player is to move', () => {
     const request = vi.fn();
     const { result } = renderHook(() => useBlindfoldSession(request));
     act(() => result.current.start(WHITE_TO_MOVE, 'WHITE'));
@@ -40,18 +40,18 @@ describe('useBlindfoldSession', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('requests ChessEcho first when the other side is to move and applies its move', async () => {
+  it('requests ChessProbe first when the other side is to move and applies its move', async () => {
     const request = vi.fn().mockResolvedValue('e5');
     const { result } = renderHook(() => useBlindfoldSession(request));
     act(() => result.current.start(AFTER_E4, 'WHITE'));
     expect(request).toHaveBeenCalledWith(AFTER_E4);
     expect(result.current.state?.isLoading).toBe(true);
     await waitFor(() => expect(result.current.state?.currentTurn).toBe('PLAYER'));
-    expect(result.current.state?.lastChessEchoMove?.san).toBe('e5');
+    expect(result.current.state?.lastChessProbeMove?.san).toBe('e5');
     expect(result.current.state?.isLoading).toBe(false);
   });
 
-  it('requests ChessEcho again from the entry position on reset', async () => {
+  it('requests ChessProbe again from the entry position on reset', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce('e5')
       .mockResolvedValueOnce('Nc6')
@@ -74,7 +74,7 @@ describe('useBlindfoldSession', () => {
     act(() => result.current.start(WHITE_TO_MOVE, 'WHITE'));
     act(() => result.current.submitPlayerMove('e4'));
     expect(request).toHaveBeenCalledWith(AFTER_E4);
-    await waitFor(() => expect(result.current.state?.lastChessEchoMove?.san).toBe('e5'));
+    await waitFor(() => expect(result.current.state?.lastChessProbeMove?.san).toBe('e5'));
   });
 
   it('reports illegal player notation without changing the position', () => {
@@ -87,7 +87,7 @@ describe('useBlindfoldSession', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('ignores player moves on ChessEcho turn', () => {
+  it('ignores player moves on ChessProbe turn', () => {
     const pending = deferred<string | null>();
     const request = vi.fn().mockReturnValue(pending.promise);
     const { result } = renderHook(() => useBlindfoldSession(request));
@@ -102,7 +102,7 @@ describe('useBlindfoldSession', () => {
     ['a rejected request without Error object', () => Promise.reject('non-error'), 'ChessProbe request failed.'],
     ['a rejected request with Error', () => Promise.reject(new Error('network down')), 'network down'],
     ['an illegal move', () => Promise.resolve('Ke4'), /Illegal move/],
-  ])('fails the opening ChessEcho turn on %s', async (_label, impl, message) => {
+  ])('fails the opening ChessProbe turn on %s', async (_label, impl, message) => {
     const request = vi.fn().mockImplementation(impl);
     const { result } = renderHook(() => useBlindfoldSession(request));
     act(() => result.current.start(AFTER_E4, 'WHITE'));
@@ -123,7 +123,7 @@ describe('useBlindfoldSession', () => {
     expect(result.current.state?.isVisible).toBe(true);
   });
 
-  it('keeps the board revealed when a ChessEcho reply arrives after reveal', async () => {
+  it('keeps the board revealed when a ChessProbe reply arrives after reveal', async () => {
     const pending = deferred<string | null>();
     const { result } = renderHook(() => useBlindfoldSession(vi.fn().mockReturnValue(pending.promise)));
     act(() => result.current.start(AFTER_E4, 'WHITE'));
@@ -132,7 +132,7 @@ describe('useBlindfoldSession', () => {
       pending.resolve('e5');
       await pending.promise;
     });
-    expect(result.current.state?.lastChessEchoMove?.san).toBe('e5');
+    expect(result.current.state?.lastChessProbeMove?.san).toBe('e5');
     expect(result.current.state?.isVisible).toBe(true);
   });
 
@@ -140,7 +140,7 @@ describe('useBlindfoldSession', () => {
     ['exit', (s: ReturnType<typeof useBlindfoldSession>) => s.exit()],
     ['reset', (s: ReturnType<typeof useBlindfoldSession>) => s.reset()],
     ['restart', (s: ReturnType<typeof useBlindfoldSession>) => s.start(WHITE_TO_MOVE, 'WHITE')],
-  ])('drops a ChessEcho response that arrives after %s', async (_label, interrupt) => {
+  ])('drops a ChessProbe response that arrives after %s', async (_label, interrupt) => {
     const first = deferred<string | null>();
     const request = vi.fn()
       .mockReturnValueOnce(first.promise)
@@ -156,7 +156,7 @@ describe('useBlindfoldSession', () => {
     });
 
     expect(result.current.state).toEqual(before);
-    expect(result.current.state?.lastChessEchoMove ?? null).toBeNull();
+    expect(result.current.state?.lastChessProbeMove ?? null).toBeNull();
   });
 
   describe('Reversible visibility & hide/toggle controls', () => {
@@ -180,7 +180,7 @@ describe('useBlindfoldSession', () => {
   });
 
   describe('Terminal state handling', () => {
-    it('suppresses ChessEcho continuation request when player delivers checkmate', () => {
+    it('suppresses ChessProbe continuation request when player delivers checkmate', () => {
       const request = vi.fn();
       const foolsMateFen = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2';
       const { result } = renderHook(() => useBlindfoldSession(request));
@@ -273,7 +273,7 @@ describe('useBlindfoldSession', () => {
 
       // The computer reply arrives, but lastPlayerMove feedbackText must still be preserved
       await waitFor(() => {
-        expect(result.current.state?.lastChessEchoMove?.san).toBe('e5');
+        expect(result.current.state?.lastChessProbeMove?.san).toBe('e5');
         expect(result.current.state?.lastPlayerMove?.feedbackText).toBe('Best move!');
       });
     });

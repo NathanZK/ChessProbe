@@ -9,7 +9,7 @@ describe('DemoNotice', () => {
   it('says the page shows sample data and links to the repository', () => {
     render(<DemoNotice />);
     expect(screen.getByRole('note')).toHaveTextContent(/sample data/i);
-    expect(screen.getByRole('link', { name: /github/i })).toHaveAttribute('href', 'https://github.com/NathanZK/ChessEcho');
+    expect(screen.getByRole('link', { name: /github/i })).toHaveAttribute('href', 'https://github.com/NathanZK/ChessProbe');
   });
 
   it('explains an action the demo cannot do, and Back returns to the page', async () => {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  * unpublished docs) are rewritten to GitHub URLs. A relative link to a missing path, or a `#anchor`
  * that matches no heading of a published Markdown file, fails the build.
  *
- * Usage: node scripts/build-docs-site.mjs [--out=build/docs-site] [--baseurl=/ChessEcho]
+ * Usage: node scripts/build-docs-site.mjs [--out=build/docs-site] [--baseurl=/ChessProbe]
  *   [--source-url=https://github.com/<owner>/<repo>/blob/<ref>]
  */
 
@@ -26,7 +26,7 @@ const EXCLUDED = [
   'docs/experiments',
   'docs/engineering/audit',
   'docs/architecture/graphify',
-  'docs/assets/chessEcho_demo.gif',
+  'docs/assets/chessProbe_demo.gif',
 ];
 
 const CONFIG = `title: ChessProbe documentation
@@ -245,7 +245,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_SHA } = process.env;
   const sourceUrl =
     arg('source-url') ??
-    (GITHUB_REPOSITORY ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}` : 'https://github.com/NathanZK/ChessEcho/blob/main');
+    (GITHUB_REPOSITORY ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}` : 'https://github.com/NathanZK/ChessProbe/blob/main');
   const out = path.resolve(arg('out') ?? path.join(REPO_ROOT, 'build/docs-site'));
   const broken = buildSite({ out, sourceUrl, baseurl: arg('baseurl') ?? '' });
   if (broken.length) {

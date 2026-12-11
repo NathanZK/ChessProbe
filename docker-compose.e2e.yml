@@ -11,9 +11,9 @@
 services:
   postgres:
     # Own names, so the stack can run beside a developer's own (docker-compose.yml names them chessprobe-*).
-    container_name: chessecho-e2e-postgres
+    container_name: chessprobe-e2e-postgres
   app:
-    container_name: chessecho-e2e-app
+    container_name: chessprobe-e2e-app
     volumes:
       - ./scripts/test-double:/app/scripts/test-double:ro
     environment:
@@ -21,4 +21,4 @@ services:
       STOCKFISH_REQUIRE_MOCK: "true"
       CHESS_PUBAPI_BASE_URL: http://host.docker.internal:8085
       CHESS_PUBAPI_USERNAME: e2e_agent
-      CHESS_PUBAPI_CONTACT: e2e@chessecho.local
+      CHESS_PUBAPI_CONTACT: e2e@chessprobe.local

@@ -223,7 +223,7 @@ describe('PGN Parsing & Move Attribution Properties (positionImport.ts)', () => 
     const pgnArb = fc.constantFrom(...BENCHMARK_PGNS);
     const headerArb = fc.constantFrom(
       '',
-      '[Event "Casual Game"]\n[Site "ChessEcho"]\n\n',
+      '[Event "Casual Game"]\n[Site "ChessProbe"]\n\n',
       '[Event "FIDE Grand Prix"]\n[White "Player1"]\n[Black "Player2"]\n[Result "*"]\n\n',
     );
 

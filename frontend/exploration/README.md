@@ -15,7 +15,7 @@ PROFILE=controls exploration/run.sh my-run route-import-4001
 ```
 
 `run.sh` takes a run id and one or more lane ids (`lanes.ts`). For every lane it deletes and recreates the disposable
-`chessecho-e2e` compose project (fresh database, Chess.com test double, depth-capped Stockfish), starts the test double
+`chessprobe-e2e` compose project (fresh database, Chess.com test double, depth-capped Stockfish), starts the test double
 if it is not running, and refuses to start if port 3000 (or 8080/5432 outside that project) belongs to something else.
 
 - `PROFILE=controls|default`: Gremlins' clicker aimed at visible enabled controls, or at any pixel. Default `controls`.

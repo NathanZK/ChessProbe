@@ -178,7 +178,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
 
   it('3. White exploration move updates EvalBar using backend evalCp', async () => {
     // After Bb5 (White), Black plays a6 (simulated via continuation or user), then White plays Ba4
-    // 1st: ChessEcho responds with a6
+    // 1st: ChessProbe responds with a6
     console.log("MOCKING SECOND FETCH"); vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue({
       fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
       requestedMode: 'ENGINE',
@@ -219,7 +219,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
 
-    // ChessEcho makes move a6 (board is now White to move)
+    // ChessProbe makes move a6 (board is now White to move)
     await waitFor(() => expect(screen.getByText('Your turn — explore a move.')).toBeInTheDocument());
 
     // Play White move Ba4 in exploration
@@ -261,8 +261,8 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     });
   });
 
-  it('5. ChessEcho ENGINE continuation move updates EvalBar using candidate evalCp', async () => {
-    // ChessEcho responding as Black: candidate evalCp = -50 (Black is down 0.50 -> White is +0.50)
+  it('5. ChessProbe ENGINE continuation move updates EvalBar using candidate evalCp', async () => {
+    // ChessProbe responding as Black: candidate evalCp = -50 (Black is down 0.50 -> White is +0.50)
     console.log("MOCKING SECOND FETCH"); vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue({
       fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
       requestedMode: 'ENGINE',
@@ -322,7 +322,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
 
-    // Initially ChessEcho plays selected candidate a6 (+0.50)
+    // Initially ChessProbe plays selected candidate a6 (+0.50)
     await waitFor(() => {
       expect(screen.getByText('+0.50')).toBeInTheDocument();
       expect(screen.getByText('Nf6')).toBeInTheDocument();
@@ -369,7 +369,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
   });
 
   it('8. Exploration Undo and Redo restore prior and subsequent evaluations accurately', async () => {
-    // 1st: ChessEcho plays a6 (+0.50)
+    // 1st: ChessProbe plays a6 (+0.50)
     console.log("MOCKING SECOND FETCH"); vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue({
       fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
       requestedMode: 'ENGINE',
@@ -406,7 +406,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
 
-    // ChessEcho plays a6 -> +0.50
+    // ChessProbe plays a6 -> +0.50
     await waitFor(() => {
       expect(screen.getByText('+0.50')).toBeInTheDocument();
       expect(screen.getByText('Your turn — explore a move.')).toBeInTheDocument();
@@ -559,7 +559,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     // 1. Can select Challenge Mode
     fireEvent.click(screen.getByRole('button', { name: /Challenge Mode/i }));
 
-    // 2. Does not trigger ChessEcho response (user is to move)
+    // 2. Does not trigger ChessProbe response (user is to move)
     await waitFor(() => {
       expect(screen.getByText(/Challenge Mode — find a strong candidate move/i)).toBeInTheDocument();
     });

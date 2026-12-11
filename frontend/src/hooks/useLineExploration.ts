@@ -19,7 +19,7 @@ import type { ChallengeSubmissionResult } from '@/components/PuzzleFeedbackPanel
 
 const REPLY_HOLD_MS = 600;
 
-const chessEchoSelectionPolicy = createStochasticSelectionPolicy();
+const chessProbeSelectionPolicy = createStochasticSelectionPolicy();
 const deterministicSelectionPolicy = createDeterministicSelectionPolicy();
 
 export type PuzzleFeedbackState = {
@@ -123,7 +123,7 @@ export function useLineExploration({
   }, [currentBoardFen, activePuzzle]);
 
   const continuationSelectionPolicy = explorationPlayMode === 'CHESSPROBE'
-    ? chessEchoSelectionPolicy
+    ? chessProbeSelectionPolicy
     : deterministicSelectionPolicy;
   const continuation = usePuzzleContinuation(
     requestedContinuationFen,
@@ -131,7 +131,7 @@ export function useLineExploration({
     continuationSelectionPolicy
   );
 
-  // Synchronize candidate staging when ChessEcho turn is active
+  // Synchronize candidate staging when ChessProbe turn is active
   const [trackedStaging, setTrackedStaging] = useState({
     isExplorationActive,
     explorationPlayMode,
@@ -356,7 +356,7 @@ export function useLineExploration({
     }
   };
 
-  const handleChessEchoExplorationMove = () => {
+  const handleChessProbeExplorationMove = () => {
     setRequestedContinuationFen(undefined);
   };
 
@@ -756,7 +756,7 @@ export function useLineExploration({
     handleAlternativeSelected,
     handleContinuationApplied,
     handleUserExplorationMove,
-    handleChessEchoExplorationMove,
+    handleChessProbeExplorationMove,
     handleEnterExploration,
     handleExitExploration,
     handleUnacceptableMove,

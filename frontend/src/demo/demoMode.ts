@@ -1,7 +1,7 @@
 /** True in the static demo build (#890): every request is answered from recorded data in the page, never a server. */
 export const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-/** The path the demo export is served under, such as `/ChessEcho/demo`; empty in the normal build. */
+/** The path the demo export is served under, such as `/ChessProbe/demo`; empty in the normal build. */
 export const BASE_PATH = isDemo ? (process.env.NEXT_PUBLIC_BASE_PATH ?? '') : '';
 
 /** A root-relative URL that Next does not prefix itself (plain `<a>`, `new Audio`), under the base path. */

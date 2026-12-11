@@ -73,7 +73,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     vi.clearAllMocks();
   });
 
-  it('1. Normal exploration: enter exploration -> ChessEcho makes 1 move -> USER_TURN', () => {
+  it('1. Normal exploration: enter exploration -> ChessProbe makes 1 move -> USER_TURN', () => {
     const handleEnterExploration = vi.fn();
     const handleExitExploration = vi.fn();
 
@@ -114,7 +114,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     expect(screen.getByText('That move is outside the acceptable range.')).toBeInTheDocument();
   });
 
-  it('3. Undo after ChessEcho response maintains correct board history and position', async () => {
+  it('3. Undo after ChessProbe response maintains correct board history and position', async () => {
     const handleFenChange = vi.fn();
     const handleMoveAttempt = vi.fn();
     const rerenderBox: { fn?: (ui: React.ReactElement) => void } = {};
@@ -207,7 +207,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     expect(handleExitExploration).toHaveBeenCalledTimes(1);
   });
 
-  it('5. Strict turn-based ownership: ChessEcho moves do not recursively trigger continuations', async () => {
+  it('5. Strict turn-based ownership: ChessProbe moves do not recursively trigger continuations', async () => {
     vi.mocked(api.evaluateMove).mockResolvedValue({
       fen: 'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4',
       move: 'Ba4',
@@ -301,7 +301,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     // 1. Enter exploration
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
 
-    // 2. ChessEcho makes one move
+    // 2. ChessProbe makes one move
     await waitFor(() => {
       expect(api.fetchPuzzleContinuation).toHaveBeenCalledTimes(1);
     });
@@ -320,7 +320,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
       );
     });
 
-    // 6. Verify exactly one additional ChessEcho move occurs
+    // 6. Verify exactly one additional ChessProbe move occurs
     await waitFor(() => {
       expect(api.fetchPuzzleContinuation).toHaveBeenCalledTimes(2);
     });
@@ -575,7 +575,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
       terminationReason: 'QUIET_STOP',
     };
 
-    // Mode isolation: BOTH_SIDES does not render ChessEcho played card
+    // Mode isolation: BOTH_SIDES does not render ChessProbe played card
     const { rerender } = render(
       <PuzzleFeedbackPanel
         puzzle={mockPuzzle}

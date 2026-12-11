@@ -72,13 +72,13 @@ export const NotationExchangeUI: React.FC<NotationExchangeUIProps> = ({
           {state.notationError.startsWith('Illegal move') ? 'Illegal move. Check your visualization.' : state.notationError}
         </p>
       )}
-      {state.lastChessEchoMove?.san && (
+      {state.lastChessProbeMove?.san && (
         <div
           data-testid="blindfold-computer-reply-text"
           className="mt-2 rounded-lg border border-slate-700 bg-slate-800/60 p-2 text-caption font-medium text-slate-200"
         >
           <span className="font-bold text-slate-400">ChessProbe played:</span>{' '}
-          <span data-mono className="font-bold text-white">{state.lastChessEchoMove.san}</span>
+          <span data-mono className="font-bold text-white">{state.lastChessProbeMove.san}</span>
         </div>
       )}
       {state.lastPlayerMove?.feedbackText && (

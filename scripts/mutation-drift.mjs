@@ -118,7 +118,7 @@ export function renderMarkdown(drift) {
     '## Surviving mutant drift',
     '',
     `Unkilled mutants this run (survived or no coverage): ${drift.totalSurvivors} (${drift.unauditedSurvivors} not in the verified-equivalents ledger). ` +
-      'Persistent tracking: [#550](https://github.com/NathanZK/ChessEcho/issues/550).',
+      'Persistent tracking: [#550](https://github.com/NathanZK/ChessProbe/issues/550).',
     '',
   ];
   if (!drift.hasBaseline) {

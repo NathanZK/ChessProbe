@@ -299,7 +299,7 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
     }
   }
 
-  // Apply alternative continuation candidate (replaces the current ChessEcho move)
+  // Apply alternative continuation candidate (replaces the current ChessProbe move)
   const [trackedAlternative, setTrackedAlternative] = useState<{ value: typeof alternativeContinuationToApply } | null>(null);
   if (!trackedAlternative || trackedAlternative.value !== alternativeContinuationToApply) {
     setTrackedAlternative({ value: alternativeContinuationToApply });

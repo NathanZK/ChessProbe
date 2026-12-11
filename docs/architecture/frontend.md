@@ -9,7 +9,7 @@ and Similar Positions; below 1280 px wide one navigation menu holds them all.
 route via active tab state, URL hash, and browser store recovery.
 The [README architecture overview](../../README.md#architecture) links this
 guide; backend processing is covered by issue
-[#425](https://github.com/NathanZK/ChessEcho/issues/425).
+[#425](https://github.com/NathanZK/ChessProbe/issues/425).
 
 For server-side identity, session behavior, and shared imported account data
 vs. user-scoped training history, see
@@ -80,6 +80,8 @@ Browser storage is display and recovery context, not proof of identity:
 | Puzzle ID and weakness | Restore the practised queue item after a reload. | The puzzle response and current in-memory interaction determine the rendered board; persisted values do not grant access. |
 | Session user marker | Detect a changed authenticated owner and clear account-scoped browser context. | The user ID from `GET /api/me`; the marker itself is not authentication. |
 | Guest analysis and discovery tokens (`sessionStorage`) | Let a guest follow the analysis or cluster build it started. | The server checks the token on each read. |
+
+Storage keys keep their `chessecho_` prefix after the rename to ChessProbe. Renaming them without a migration would discard every existing browser's saved page state, and the app is not yet deployed, so no migration is written; `.chessecho-allowlist` records the exception and `node scripts/check-chessecho-refs.mjs` (run from the repository root) checks it.
 
 When bootstrap identifies a different authenticated user, or returns
 unauthenticated after a previous authenticated identity, selected account,
