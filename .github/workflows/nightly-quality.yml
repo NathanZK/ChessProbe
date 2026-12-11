@@ -1,21 +1,26 @@
 name: Nightly Hardening & Mutation Quality
 
-# Weekly mutation testing (#822). Never runs on pull requests.
+# Weekly mutation testing (#822) over the production scope declared in config/mutation-scope.json, split into the
+# shards of config/mutation-shards.json. Never runs on pull requests.
 on:
   schedule:
     - cron: '0 2 * * 0' # Sunday 02:00 UTC
   workflow_dispatch:
     inputs:
+      shards:
+        description: 'Shard ids to run, comma-separated (see config/mutation-shards.json). Blank = every shard. Any value makes the run partial.'
+        required: false
+        default: ''
       backend_target_classes:
-        description: 'PIT target classes, comma-separated (e.g. com.chessprobe.service.MyPolicy*). Requires backend_target_tests. Blank = defaults.'
+        description: 'Custom PIT target classes, comma-separated (e.g. com.chessprobe.service.MyPolicy). Requires backend_target_tests. Makes the run partial.'
         required: false
         default: ''
       backend_target_tests:
-        description: 'PIT target tests, comma-separated (e.g. com.chessprobe.service.MyPolicyTest*). Requires backend_target_classes. Blank = defaults.'
+        description: 'Custom PIT target tests, comma-separated (e.g. com.chessprobe.service.MyPolicyTest). Requires backend_target_classes.'
         required: false
         default: ''
       frontend_mutate:
-        description: 'Stryker --mutate scope, comma-separated paths/globs relative to frontend/ (e.g. src/utils/urlUtils.ts). Blank = defaults.'
+        description: 'Custom Stryker --mutate scope, comma-separated paths/globs relative to frontend/ (e.g. src/utils/urlUtils.ts). Makes the run partial.'
         required: false
         default: ''
 
@@ -26,13 +31,127 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  frontend-quality:
+  # Decides which shards this run must contain. The report job holds the run to that list, so a shard that never
+  # starts, times out or is cancelled makes the run incomplete instead of making it smaller.
+  plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-    defaults:
-      run:
+    outputs:
+      backend: ${{ steps.matrix.outputs.backend }}
+      frontend: ${{ steps.matrix.outputs.frontend }}
+      expected: ${{ steps.matrix.outputs.expected }}
+      partial: ${{ steps.matrix.outputs.partial }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check that no unit or slice test is left out of every shard
+        run: node scripts/mutation-plan.mjs check-tests
+      - name: Plan the shard matrix
+        id: matrix
+        env:
+          SHARDS: ${{ inputs.shards }}
+          CUSTOM_CLASSES: ${{ inputs.backend_target_classes }}
+          CUSTOM_TESTS: ${{ inputs.backend_target_tests }}
+          CUSTOM_MUTATE: ${{ inputs.frontend_mutate }}
+        run: node scripts/mutation-plan.mjs matrix | tee -a "$GITHUB_OUTPUT"
+
+  hardening-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Run domain property tests
         working-directory: frontend
+        run: |
+          npm ci
+          npm test -- src/__tests__/domainProperties.test.ts
+      - name: Run backend property tests
+        working-directory: backend
+        run: ./gradlew test --tests "com.chessprobe.service.EvaluationLossPolicyPropertyTest"
+
+  backend-shard:
+    needs: plan
+    if: needs.plan.outputs.backend != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.backend) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Run PIT for the shard
+        working-directory: backend
+        env:
+          SHARD: ${{ matrix.shard }}
+          CUSTOM_CLASSES: ${{ inputs.backend_target_classes }}
+          CUSTOM_TESTS: ${{ inputs.backend_target_tests }}
+        run: |
+          echo "START=$(date +%s)" >> "$GITHUB_ENV"
+          if [ "$SHARD" = custom-backend ]; then
+            args=("-Ppitest.targetClasses=$CUSTOM_CLASSES" "-Ppitest.targetTests=$CUSTOM_TESTS")
+          else
+            # Through a file: a failing planner must fail the step, not leave `args` empty and run the default pilot classes.
+            node ../scripts/mutation-plan.mjs gradle-args backend "$SHARD" > "$RUNNER_TEMP/pit-args.txt"
+            mapfile -t args < "$RUNNER_TEMP/pit-args.txt"
+          fi
+          # The runner has 4 vCPUs. No Docker or Postgres is needed: Spring-context and Postgres tests are never selected.
+          ./gradlew pitest -Ppitest.threads=4 "${args[@]}"
+      - name: Record the shard result
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p shard-out
+          cp backend/build/reports/pitest/mutations.xml shard-out/ 2>/dev/null || true
+          node scripts/mutation-plan.mjs shard-meta "$SHARD" "$STATUS" "$(( ($(date +%s) - ${START:-$(date +%s)}) / 60 ))" > shard-out/shard.json
+      - name: Archive the shard report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-out/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  frontend-shard:
+    needs: plan
+    if: needs.plan.outputs.frontend != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.frontend) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,91 +160,47 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
+        working-directory: frontend
         run: npm ci
-      - name: Run domain property tests
-        run: npm test -- src/__tests__/domainProperties.test.ts
-      - name: Run targeted Stryker mutation tests
+      - name: Run Stryker for the shard
+        working-directory: frontend
         env:
-          FRONTEND_MUTATE: ${{ inputs.frontend_mutate }}
+          SHARD: ${{ matrix.shard }}
+          CUSTOM_MUTATE: ${{ inputs.frontend_mutate }}
         run: |
-          if [ -n "$FRONTEND_MUTATE" ]; then
-            npm run test:mutation -- --mutate="$FRONTEND_MUTATE"
+          echo "START=$(date +%s)" >> "$GITHUB_ENV"
+          if [ "$SHARD" = custom-frontend ]; then
+            files="$CUSTOM_MUTATE"; tier=logic
           else
-            npm run test:mutation
+            files=$(node ../scripts/mutation-plan.mjs files frontend "$SHARD")
+            tier=$(node ../scripts/mutation-plan.mjs tier frontend "$SHARD")
           fi
-      - name: Archive frontend mutation report
+          MUTATION_TIER="$tier" npm run test:mutation -- --mutate="$files" --reporters json,clear-text,progress
+      - name: Record the shard result
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-mutation-report
-          path: frontend/reports/mutation/
-          if-no-files-found: ignore
-          retention-days: 90
-
-  backend-quality:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-      - name: Run backend property tests
-        run: ./gradlew test --tests "com.chessprobe.service.EvaluationLossPolicyPropertyTest"
-      - name: Run targeted Pitest mutation tests
         env:
-          PIT_TARGET_CLASSES: ${{ inputs.backend_target_classes }}
-          PIT_TARGET_TESTS: ${{ inputs.backend_target_tests }}
-        # build.gradle.kts rejects a classes/tests pair where only one side is supplied.
+          SHARD: ${{ matrix.shard }}
+          STATUS: ${{ job.status }}
         run: |
-          args=()
-          [ -n "$PIT_TARGET_CLASSES" ] && args+=("-Ppitest.targetClasses=$PIT_TARGET_CLASSES")
-          [ -n "$PIT_TARGET_TESTS" ] && args+=("-Ppitest.targetTests=$PIT_TARGET_TESTS")
-          ./gradlew pitest "${args[@]}"
-      - name: Archive backend mutation report
+          mkdir -p shard-out
+          cp frontend/reports/mutation/mutation.json shard-out/ 2>/dev/null || true
+          node scripts/mutation-plan.mjs shard-meta "$SHARD" "$STATUS" "$(( ($(date +%s) - ${START:-$(date +%s)}) / 60 ))" > shard-out/shard.json
+      - name: Archive the shard report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-mutation-report
-          path: backend/build/reports/pitest/
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-out/
           if-no-files-found: ignore
-          retention-days: 90
+          retention-days: 30
 
-  evaluate-thresholds:
-    needs: [frontend-quality, backend-quality]
-    if: always()
+  # One verdict for the run: every expected shard present and successful, the merged reports scored against the
+  # thresholds, and survivor drift against the last complete scheduled baseline.
+  report:
+    needs: [plan, backend-shard, frontend-shard]
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Download frontend mutation report
-        uses: actions/download-artifact@v4
-        with:
-          name: frontend-mutation-report
-          path: frontend/reports/mutation/
-      - name: Download backend mutation report
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-mutation-report
-          path: backend/build/reports/pitest/
-      - name: Evaluate mutation scores against calibrated thresholds
-        run: node scripts/eval-mutation-score.mjs --stryker=frontend/reports/mutation/mutation.json --pitest=backend/build/reports/pitest/mutations.xml --config=config/mutation-thresholds.json --ledger=config/verified-equivalents.json --allow-provisional
-
-  survivor-drift:
-    needs: [frontend-quality, backend-quality]
-    if: always()
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read # list previous runs and download their survivor artifact
@@ -134,23 +209,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Download frontend mutation report
+      - name: Download the shard reports
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: frontend-mutation-report
-          path: frontend/reports/mutation/
-      - name: Download backend mutation report
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: backend-mutation-report
-          path: backend/build/reports/pitest/
+          pattern: mutation-shard-*
+          path: shards
+      - name: Merge the shards and check that every expected shard is present
+        id: aggregate
+        env:
+          EXPECTED: ${{ needs.plan.outputs.expected }}
+          PARTIAL: ${{ needs.plan.outputs.partial }}
+        run: |
+          partial=""
+          [ "$PARTIAL" = "true" ] && partial="--partial"
+          status=0
+          node scripts/mutation-aggregate.mjs $partial --in=shards --expected="$EXPECTED" --out=merged || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Evaluate mutation scores against thresholds
+        id: evaluate
+        # A partial run has no complete pair of reports to score.
+        if: needs.plan.outputs.partial != 'true'
+        run: |
+          status=0
+          node scripts/eval-mutation-score.mjs --stryker=merged/frontend/mutation.json --pitest=merged/backend/mutations.xml --config=config/mutation-thresholds.json --ledger=config/verified-equivalents.json --allow-provisional || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
       - name: Download previous survivor baseline
         env:
           GH_TOKEN: ${{ github.token }}
-        # Baselines come only from full-scope scheduled runs on main; filtered dispatch runs would skew the diff.
-        # A run counts once its survivor artifact exists, even if the threshold gate failed.
+        # Baselines come only from complete scheduled runs on main; filtered dispatch runs would skew the diff.
+        # A run counts once its survivor artifact exists, which only a complete, trustworthy run uploads.
         run: |
           mkdir -p baseline
           for id in $(gh run list --workflow nightly-quality.yml --branch main --event schedule --status completed \
@@ -162,28 +250,48 @@ jobs:
           done
       - name: Compute surviving mutant drift
         id: drift
+        env:
+          PARTIAL: ${{ needs.plan.outputs.partial }}
         run: |
-          node scripts/mutation-drift.mjs \
-            --stryker=frontend/reports/mutation/mutation.json \
-            --pitest=backend/build/reports/pitest/mutations.xml \
+          partial=""
+          [ "$PARTIAL" = "true" ] && partial="--partial"
+          status=0
+          node scripts/mutation-drift.mjs $partial \
+            --aggregate=merged/aggregate.json \
+            --stryker=merged/frontend/mutation.json \
+            --pitest=merged/backend/mutations.xml \
             --ledger=config/verified-equivalents.json \
             --baseline=baseline/survivors.json \
-            --out-dir=drift
-          cat drift/drift.md >> "$GITHUB_STEP_SUMMARY"
-          # Only a run with both stacks' reports may become a baseline, or a crashed stack would skip its drift next week.
-          echo "complete=$(node -p "require('./drift/survivors.json').stacks.length === 2")" >> "$GITHUB_OUTPUT"
+            --out-dir=drift > /dev/null || status=$?
+          if [ -f drift/drift.md ]; then cat drift/drift.md >> "$GITHUB_STEP_SUMMARY"; fi
+          # Only a complete, trustworthy, full run may become a baseline, or a crashed shard would skip its drift next week.
+          echo "complete=$(node -p "require('./drift/drift.json').complete" 2>/dev/null || echo false)" >> "$GITHUB_OUTPUT"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
       - name: Upload survivor list (next run's baseline)
-        if: steps.drift.outputs.complete == 'true'
+        if: always() && steps.drift.outputs.complete == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mutation-survivors
           path: drift/survivors.json
           retention-days: 90
-      - name: Upload drift report
+      - name: Upload merged reports and drift report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-drift-report
+          name: mutation-run-report
           path: |
+            merged/
             drift/drift.json
             drift/drift.md
+          if-no-files-found: ignore
           retention-days: 90
+      - name: Fail the run when it is incomplete or below the floors
+        if: always()
+        env:
+          AGGREGATE: ${{ steps.aggregate.outputs.status }}
+          EVALUATE: ${{ steps.evaluate.outputs.status }}
+          DRIFT: ${{ steps.drift.outputs.status }}
+          SHARD_JOBS: ${{ needs.backend-shard.result }} ${{ needs.frontend-shard.result }}
+        run: |
+          echo "aggregate=$AGGREGATE evaluate=${EVALUATE:-skipped} drift=$DRIFT shard jobs: $SHARD_JOBS"
+          [ "${AGGREGATE:-1}" = "0" ] && [ "${EVALUATE:-0}" = "0" ] && [ "${DRIFT:-1}" = "0" ] && ! echo "$SHARD_JOBS" | grep -qE 'failure|cancelled'

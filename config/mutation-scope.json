@@ -1,0 +1,1175 @@
+{
+  "note": "Scope of the weekly mutation run. Every production file (backend/src/main/kotlin, frontend/src without tests) must match a rule; the first matching rule wins. Statuses: measured = mutated by the scheduled run; excluded = never mutated, with the reason; deferred = not measured yet. The run fails on a file that matches no rule, on a measured file that produced no mutants, and on a mutated file that is not measured here.",
+  "rules": [
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/PositionSimilarityConfig.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "expectNoMutants": true,
+      "reason": "Spring configuration whose behaviour is declarative wiring (security DSL, resource handlers): PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/SessionSecurityConfig.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "expectNoMutants": true,
+      "reason": "Spring configuration whose behaviour is declarative wiring (security DSL, resource handlers): PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/SessionWebConfig.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "expectNoMutants": true,
+      "reason": "Spring configuration whose behaviour is declarative wiring (security DSL, resource handlers): PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/AccountConnection.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/CommunityPatternClassification.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/ContinuationMode.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/DecisionSeverity.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/EvaluationLossSeverity.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/GamePhase.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/ImportFailureReason.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/PlayerColor.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/PracticalOutcome.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/SimilarityRetrievalMode.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/continuation/TerminationReason.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectNoMutants": true,
+      "reason": "Enum, sealed type or plain value class without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/auth/DevIdentityProvider.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/auth",
+      "expectNoMutants": true,
+      "reason": "Interface or exception types without logic: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/auth/IdentityProviderAdapter.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/auth",
+      "expectNoMutants": true,
+      "reason": "Interface or exception types without logic: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/auth/LocalAuthExceptions.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/auth",
+      "expectNoMutants": true,
+      "reason": "Interface or exception types without logic: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/similarity/PositionTokenExtractor.kt",
+      "status": "measured",
+      "shard": "backend-similarity",
+      "subsystem": "similarity/core",
+      "expectNoMutants": true,
+      "reason": "Constants-only object without function bodies: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/web/CsrfException.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "web",
+      "expectNoMutants": true,
+      "reason": "Exception type or annotation without logic: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/web/OptionalAuthenticatedPrincipal.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "web",
+      "expectNoMutants": true,
+      "reason": "Exception type or annotation without logic: PIT generates no mutants."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/AppConfig.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "expectUnreached": true,
+      "reason": "Configuration reached by no unit or slice test; only the application-context tests exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/StringToTimeControlConverter.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "expectUnreached": true,
+      "reason": "Configuration reached by no unit or slice test; only the application-context tests exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/controller/AnalysisController.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "controller",
+      "expectUnreached": true,
+      "reason": "Controller reached by no unit or slice test; its tests are Spring-context or Postgres integration tests, which no mutation shard runs."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/controller/DevSessionController.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "controller",
+      "expectUnreached": true,
+      "reason": "Controller reached by no unit or slice test; its tests are Spring-context or Postgres integration tests, which no mutation shard runs."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/controller/PracticeProgressController.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "controller",
+      "expectUnreached": true,
+      "reason": "Controller reached by no unit or slice test; its tests are Spring-context or Postgres integration tests, which no mutation shard runs."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/controller/ProgressController.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "controller",
+      "expectUnreached": true,
+      "reason": "Controller reached by no unit or slice test; its tests are Spring-context or Postgres integration tests, which no mutation shard runs."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/AccountAnalysis.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/ArchiveDerivedProcessing.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/LocalCredential.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/UserPositionStats.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/AccountAnalysisDtos.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/AccountAssociationRequest.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/ContinuationResponse.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/PositionOccurrencesResponse.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/PracticeProgressDtos.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/PuzzleResponse.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "expectUnreached": true,
+      "reason": "Persistence or transport class reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/AccountAnalysisService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/AccountOwnershipService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ChessComExceptions.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameAnalysisService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GuestAnalysisTokens.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ImportJobStatusService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PositionOccurrenceService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PracticedPositionProgressService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/UserPositionStatsBatchService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/auth/LocalCredentialService.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/auth",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/weakness/ClusterProgressService.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/weakness",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/weakness/ClusterPuzzleService.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/weakness",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/weakness/RecurringWeaknessQueryService.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/weakness",
+      "expectUnreached": true,
+      "reason": "Service logic reached by no unit or slice test; only Postgres-backed integration tests (or no test) exercise it, and starting a container per PIT minion is not affordable."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/AccountAnalysisQueue.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/AdaptivePuzzleSchedulingPolicy.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ChessComClient.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/DecisionTimingPolicy.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/DerivedProcessingCoordinator.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/EngineAnalysisOrchestrator.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/EngineAnalysisService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/EvaluationLossPolicy.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/FullPvAnalysisResult.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameImportService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameOutcomeNormalizer.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameParserService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameReviewReader.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/GameService.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ImportFailureClassifier.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/LongDecisionService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/MonthImportCoordinator.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/MoveEvaluationService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ObjectiveWeaknessAnalyzer.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/OccurrenceFilter.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PgnHeaderTagReader.kt",
+      "status": "measured",
+      "shard": "backend-service-import",
+      "subsystem": "service/import",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PracticalEvidenceService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ProgressService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/ProgressSummaryRules.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PuzzleSchedulingEventDispatcher.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/PuzzleSubmissionService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/StockfishExecutableResolver.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/StockfishService.kt",
+      "status": "measured",
+      "shard": "backend-service-analysis",
+      "subsystem": "service/analysis",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/TrainingAttemptService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/WeaknessCalculationService.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/WeaknessEvaluationLoss.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/WeaknessPriorityPolicy.kt",
+      "status": "measured",
+      "shard": "backend-service-training",
+      "subsystem": "service/training",
+      "reason": "Service logic measured by the unit tests of the service package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/config/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "config",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/controller/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "controller",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/clustering/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/domain/continuation/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "domain",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/dto/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "dto",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/auth/*.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/auth",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/clustering/*.kt",
+      "status": "measured",
+      "shard": "backend-service-clustering",
+      "subsystem": "service/clustering",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/continuation/*.kt",
+      "status": "measured",
+      "shard": "backend-service-clustering",
+      "subsystem": "service/continuation",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/similarity/*.kt",
+      "status": "measured",
+      "shard": "backend-service-similarity",
+      "subsystem": "service/similarity",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/service/weakness/*.kt",
+      "status": "measured",
+      "shard": "backend-service-weakness",
+      "subsystem": "service/weakness",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/similarity/*.kt",
+      "status": "measured",
+      "shard": "backend-similarity",
+      "subsystem": "similarity/core",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/similarity/clustering/*.kt",
+      "status": "measured",
+      "shard": "backend-similarity",
+      "subsystem": "similarity/clustering",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/web/*.kt",
+      "status": "measured",
+      "shard": "backend-edge",
+      "subsystem": "web",
+      "reason": "Production logic measured by the unit and slice tests of its own package."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/repository/**",
+      "status": "excluded",
+      "reason": "Spring Data interfaces whose behaviour is SQL and JPQL in @Query strings; PIT cannot mutate query strings, so a score here would be false confidence. Their behaviour is covered by the Postgres integration tests, which no mutation shard runs."
+    },
+    {
+      "glob": "backend/src/main/kotlin/com/chessprobe/ChessProbeApplication.kt",
+      "status": "excluded",
+      "reason": "Application bootstrap, no logic."
+    },
+    {
+      "glob": "frontend/src/demo/data/**",
+      "status": "excluded",
+      "reason": "Recorded demo fixture data (a data import, no logic)."
+    },
+    {
+      "glob": "frontend/src/utils/**",
+      "status": "measured",
+      "shard": "frontend-utils",
+      "subsystem": "utils",
+      "reason": "Logic code measured by the Vitest suites that import it, with every Stryker mutator on."
+    },
+    {
+      "glob": "frontend/src/demo/**",
+      "status": "measured",
+      "shard": "frontend-utils",
+      "subsystem": "demo",
+      "reason": "Logic code measured by the Vitest suites that import it, with every Stryker mutator on."
+    },
+    {
+      "glob": "frontend/src/types/**",
+      "status": "measured",
+      "shard": "frontend-utils",
+      "subsystem": "types",
+      "reason": "Logic code measured by the Vitest suites that import it, with every Stryker mutator on."
+    },
+    {
+      "glob": "frontend/src/hooks/**",
+      "status": "measured",
+      "shard": "frontend-hooks",
+      "subsystem": "hooks",
+      "reason": "Logic code measured by the Vitest suites that import it, with every Stryker mutator on."
+    },
+    {
+      "glob": "frontend/src/services/**",
+      "status": "measured",
+      "shard": "frontend-services",
+      "subsystem": "services",
+      "reason": "Logic code measured by the Vitest suites that import it, with every Stryker mutator on."
+    },
+    {
+      "glob": "frontend/src/components/AccountMenu.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/AnalyzeGamesControl.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/AuthAlert.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/AuthCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/BoardCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/BoardCardGrid.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/BoardControls.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ChessBoardArea.tsx",
+      "status": "measured",
+      "shard": "frontend-components-a",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ChessBoardView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ClusterVariationsModal.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/EvalBar.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExactPositionCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExactPositionFilterBar.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExactPositionGames.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExactPositionView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExplorePositionModal.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ExternalGameLink.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisFilterBar.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisMoveDetail.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisMovesPanel.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisPage.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisPliesList.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisSimilar.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisStatusBanner.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/GameAnalysisView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/Header.tsx",
+      "status": "measured",
+      "shard": "frontend-components-b",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/HeaderAccountStatus.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/HistoricalGamesModal.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ImportGamesView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-b",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/LineExplorationWorkbench.tsx",
+      "status": "measured",
+      "shard": "frontend-components-b",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/LongDecisionBoardCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-c",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/LongDecisionsView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/MonthPicker.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/MyGamesList.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/NotationExchangeUI.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/OccurrenceList.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PageContainer.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PositionCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PositionInput.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PositionProgressChart.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PositionProgressView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-b",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PracticePuzzlesView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-a",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PracticeWorkspace.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/ProgressView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-b",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PuzzleFeedbackPanel.tsx",
+      "status": "measured",
+      "shard": "frontend-components-a",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/PuzzleFilterBar.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/SectionHeader.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/SimilarPositionsView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/SimilarPrefsLine.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/SimilarResults.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/StatusBanner.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/StructuralAlphaControl.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/WeaknessClusterCard.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/WeaknessLibraryView.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/WeaknessesList.tsx",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/boardPresentation.ts",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/components/progressReports.ts",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "components",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    },
+    {
+      "glob": "frontend/src/app/**",
+      "status": "measured",
+      "shard": "frontend-components-d",
+      "subsystem": "app",
+      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+    }
+  ]
+}
