@@ -159,14 +159,18 @@ jobs:
           output=$(printf "uci\nquit\n" | timeout 15s docker run --rm -i --entrypoint stockfish chessprobe-backend:test)
           echo "$output"
           echo "$output" | grep -q "uciok"
+      - name: Say why the image is not published
+        if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.fork || github.event_name != 'push') }}
+        run: |
+          echo "Docker publish skipped on main: needs a non-fork repository (fork=${{ github.event.repository.fork }}) and a push event (event=${{ github.event_name }})." >> "$GITHUB_STEP_SUMMARY"
       - name: Log in to Docker Hub
-        if: github.repository == 'NathanZK/ChessEcho' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Publish backend Docker image
-        if: github.repository == 'NathanZK/ChessEcho' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           docker tag chessprobe-backend:test nathanzk/chessprobe-backend:sha-${{ github.sha }}
           docker tag chessprobe-backend:test nathanzk/chessprobe-backend:latest
