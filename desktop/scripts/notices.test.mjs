@@ -1,0 +1,555 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { crc32, deflateRawSync } from 'node:zlib';
+import { checkExport, checkNpmInventory, listSourceMapPackages, productionClosure } from './npm-inventory.mjs';
+import { generateNotices, licenceProblem, metadataLicences, splitJarName, stockfishNotice } from './notices.mjs';
+import { readWoff2Names } from './woff2.mjs';
+import { readZip } from './zip.mjs';
+
+const root = join(import.meta.dirname, '..');
+const textsDir = join(root, 'licenses', 'texts');
+const policyFile = JSON.parse(readFileSync(join(root, 'licenses', 'policy.json'), 'utf8'));
+const realLock = JSON.parse(readFileSync(join(root, '..', 'frontend', 'package-lock.json'), 'utf8')).packages;
+
+/** A ZIP built by hand: stored entries (as Spring Boot stores nested jars) or deflated ones; `tamper` can corrupt a field. */
+function zip(files, { deflated = new Set(), crcs = {}, names = {} } = {}) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const plain = Buffer.isBuffer(content) ? content : Buffer.from(content);
+    const method = deflated.has(name) ? 8 : 0;
+    const data = method === 8 ? deflateRawSync(plain) : plain;
+    const nameBytes = Buffer.from(names[name] ?? name);
+    const crc = crcs[name] ?? crc32(plain);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(plain.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(method, 10);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(data.length, 20);
+    head.writeUInt32LE(plain.length, 24);
+    head.writeUInt16LE(nameBytes.length, 28);
+    head.writeUInt32LE(offset, 42);
+    central.push(Buffer.concat([head, nameBytes]));
+    parts.push(local, nameBytes, data);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(central.length, 8);
+  end.writeUInt16LE(central.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, directory, end]);
+}
+
+/**
+ * A staged backend jar, a frontend with a lockfile and installed packages, and a policy. `lock` and `ui` override the defaults.
+ * By default every listed package is a production dependency of the root and is installed with `licence`.
+ */
+function fixture({ jars, npm = {}, policy, lock, manifest }) {
+  const dir = mkdtempSync(join(tmpdir(), 'notices-'));
+  const outer = { 'META-INF/MANIFEST.MF': manifest ?? 'Manifest-Version: 1.0\nSpring-Boot-Version: 9.9.9\n' };
+  for (const [file, entries] of Object.entries(jars)) outer[`BOOT-INF/lib/${file}`] = zip(entries);
+  const backendJar = join(dir, 'backend.jar');
+  writeFileSync(backendJar, zip(outer));
+  const frontendDir = join(dir, 'frontend');
+  mkdirSync(frontendDir, { recursive: true });
+  const packages = { '': { dependencies: {}, devDependencies: {} } };
+  for (const [name, pkg] of Object.entries(npm)) {
+    const d = join(frontendDir, 'node_modules', name);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'package.json'), JSON.stringify({ name, version: pkg.version }));
+    if (pkg.licence) writeFileSync(join(d, 'LICENSE'), pkg.licence);
+    for (const c of pkg.compiled ?? []) mkdirSync(join(d, 'dist', 'compiled', c), { recursive: true });
+    packages[`node_modules/${name}`] = { version: pkg.version, license: pkg.lockLicense ?? 'MIT' };
+    packages[''][pkg.dev ? 'devDependencies' : 'dependencies'][name] = pkg.version;
+  }
+  writeFileSync(join(frontendDir, 'package-lock.json'), JSON.stringify({ packages: lock ?? packages }));
+  const full = { jars: {}, npm: {}, npmExcluded: [], embedded: [], fonts: [], pending: [], assets: [], components: [], acknowledgedOverlaps: [], acknowledgedGaps: [], ...policy };
+  return { backendJar, frontendDir, dir, policy: full, textsDir };
+}
+const entry = (extra = {}) => ({ group: 'org.test', spdx: 'MIT', evidence: 'artifact', ...extra });
+
+test('jar file names split into artifact and version', () => {
+  assert.deepEqual(splitJarName('hibernate-core-6.5.3.Final.jar'), { artifact: 'hibernate-core', version: '6.5.3.Final' });
+  assert.deepEqual(splitJarName('jakarta.annotation-api-2.1.1.jar'), { artifact: 'jakarta.annotation-api', version: '2.1.1' });
+  assert.deepEqual(splitJarName('log4j-to-slf4j-2.25.5.jar'), { artifact: 'log4j-to-slf4j', version: '2.25.5' });
+  assert.throws(() => splitJarName('noversion.jar'));
+});
+
+// ---- the ZIP reader ------------------------------------------------------------------------------------------------
+test('the ZIP reader returns the content of stored and deflated entries, and refuses ZIP64', () => {
+  const archive = readZip(zip({ 'a/stored.txt': 'hello stored', 'b/packed.txt': 'compressed text '.repeat(40) }, { deflated: new Set(['b/packed.txt']) }));
+  assert.deepEqual(archive.names(), ['a/stored.txt', 'b/packed.txt']);
+  assert.equal(archive.read('a/stored.txt').toString(), 'hello stored');
+  assert.equal(archive.read('b/packed.txt').toString(), 'compressed text '.repeat(40));
+  const big = zip({ 'x.txt': 'x' });
+  big.writeUInt16LE(0xffff, big.length - 22 + 10);
+  assert.throws(() => readZip(big), /ZIP64/);
+});
+
+test('the ZIP reader refuses unsafe entry names, duplicates, a wrong CRC and an unknown method', () => {
+  for (const bad of ['../evil.txt', '/abs.txt', 'a/../../b.txt', 'a\\b.txt', 'C:/x.txt']) {
+    assert.throws(() => readZip(zip({ placeholder: 'x' }, { names: { placeholder: bad } })), /unsafe archive entry name/, bad);
+  }
+  assert.throws(() => readZip(zip({ one: 'x', two: 'y' }, { names: { two: 'one' } })), /duplicate archive entry/);
+  assert.throws(() => readZip(zip({ 'a.txt': 'abc' }, { crcs: { 'a.txt': 123 } })).read('a.txt'), /CRC-32/);
+  const odd = zip({ 'a.txt': 'abc' });
+  odd.writeUInt16LE(99, odd.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 10);
+  assert.throws(() => readZip(odd).read('a.txt'), /unsupported ZIP compression method 99/);
+  assert.throws(() => readZip(Buffer.from('not a zip')), /not a ZIP file/);
+});
+
+// ---- Java libraries -------------------------------------------------------------------------------------------------
+test('a licence file inside a jar is reproduced as the jar ships it, and a NOTICE with it', () => {
+  const f = fixture({ jars: { 'alpha-1.0.jar': { 'META-INF/LICENSE': 'ALPHA LICENCE TEXT\nCopyright Alpha Authors', 'META-INF/NOTICE': 'Alpha notice line', 'a/A.class': 'x' } }, policy: { jars: { 'alpha-1.0.jar': entry({ group: 'org.alpha', spdx: 'BSD-3-Clause' }) } } });
+  const { text, problems } = generateNotices(f);
+  assert.deepEqual(problems, []);
+  assert.match(text, /### alpha 1\.0/);
+  assert.match(text, /ALPHA LICENCE TEXT\n {4}Copyright Alpha Authors/);
+  assert.match(text, /Alpha notice line/);
+  assert.match(text, /https:\/\/repo1\.maven\.org\/maven2\/org\/alpha\/alpha\/1\.0\//);
+});
+
+test('adversarial: a new unlisted jar, a changed version and a stale policy entry all fail', () => {
+  const unlisted = fixture({ jars: { 'known-1.0.jar': { LICENSE: 'K' }, 'brandnew-1.0.jar': { LICENSE: 'N' } }, policy: { jars: { 'known-1.0.jar': entry() } } });
+  assert.match(generateNotices(unlisted).problems.join('\n'), /Java library brandnew-1\.0\.jar ships but is not in licenses\/policy\.json/);
+  const bumped = fixture({ jars: { 'known-1.1.jar': { LICENSE: 'K' } }, policy: { jars: { 'known-1.0.jar': entry() } } });
+  const text = generateNotices(bumped).problems.join('\n');
+  assert.match(text, /known-1\.1\.jar ships but is not in licenses\/policy\.json/);
+  assert.match(text, /lists known-1\.0\.jar, which no longer ships/);
+});
+
+test('adversarial: a library with no licence text at all fails unless it is acknowledged', () => {
+  const f = fixture({ jars: { 'gamma-3.0.jar': { 'g/G.class': 'x' } }, policy: { jars: { 'gamma-3.0.jar': entry({ spdx: 'MIT', evidence: 'published POM' }) } } });
+  const r = generateNotices(f);
+  assert.deepEqual(r.gaps, ['gamma 3.0 (MIT)']);
+  assert.match(r.problems.join('\n'), /gamma 3\.0 \(MIT\) has no licence text/);
+  assert.match(r.text, /Licence text: NOT BUNDLED/);
+  const ok = fixture({ jars: { 'gamma-3.0.jar': { 'g/G.class': 'x' } }, policy: { jars: { 'gamma-3.0.jar': entry() } }, });
+  ok.policy.acknowledgedGaps = ['gamma 3.0 (MIT)'];
+  assert.deepEqual(generateNotices(ok).problems, []);
+});
+
+test('a library with no licence text of its own gets the standard text of its licence, or an upstream text file', () => {
+  const f = fixture({ jars: { 'beta-2.0.jar': { 'b/B.class': 'x' }, 'epsilon-1.0.jar': { 'e/E.class': 'x' } }, policy: { jars: { 'beta-2.0.jar': entry({ spdx: 'Apache-2.0', evidence: 'published POM' }), 'epsilon-1.0.jar': entry({ evidence: 'upstream', textFile: 'MIT-webjars-locator-lite-1.1.3.txt' }) } } });
+  const { text, problems } = generateNotices(f);
+  assert.deepEqual(problems, []);
+  assert.match(text, /### beta 2\.0[\s\S]*standard text of the licence; the jar carries no copyright notice of its own/);
+  assert.match(text, /Apache License\n {4}Version 2\.0, January 2004/);
+  assert.match(text, /Copyright \(c\) 2013 James Ward/);
+  const missing = fixture({ jars: { 'zeta-1.0.jar': {} }, policy: { jars: { 'zeta-1.0.jar': entry({ textFile: 'nope.txt' }) } } });
+  assert.match(generateNotices(missing).problems.join(), /nope\.txt is missing/);
+});
+
+test('adversarial: an unknown, absent or unreviewed licence is never turned into a permissive one', () => {
+  for (const spdx of [undefined, '', 'UNKNOWN', 'NOASSERTION', 'Proprietary', 'GPL-3.0-only', 'AGPL-3.0-or-later', 'MIT AND SSPL-1.0']) {
+    const f = fixture({ jars: { 'x-1.jar': { LICENSE: 'T' } }, policy: { jars: { 'x-1.jar': { group: 'g', spdx, evidence: 'artifact' } } } });
+    assert.match(generateNotices(f).problems.join('\n'), /x-1\.jar: (no licence is recorded|".+" is not a licence the project has reviewed)/, String(spdx));
+  }
+  assert.equal(licenceProblem('MIT'), undefined);
+  assert.equal(licenceProblem('EPL-2.0 OR LGPL-2.1-only'), undefined);
+  assert.equal(licenceProblem('EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0'), undefined);
+  assert.equal(licenceProblem('EPL-2.0 AND BSD-3-Clause AND Apache-1.1'), undefined);
+  assert.match(licenceProblem('GPL-2.0-only'), /not a licence the project has reviewed/);
+});
+
+test('adversarial: two versions of one library cannot both be described', () => {
+  const f = fixture({ jars: { 'dup-1.0.jar': { LICENSE: 'A' }, 'dup-2.0.jar': { LICENSE: 'B' } }, policy: { jars: { 'dup-1.0.jar': entry(), 'dup-2.0.jar': entry() } } });
+  assert.match(generateNotices(f).problems.join('\n'), /two versions of dup ship \(dup-1\.0\.jar, dup-2\.0\.jar\)/);
+});
+
+test('adversarial: embedded or shaded code (classes in two jars) must be acknowledged, and an acknowledgement must still be true', () => {
+  const jars = { 'host-1.0.jar': { LICENSE: 'H', 'it/x/Shaded.class': 'a' }, 'lib-1.0.jar': { LICENSE: 'L', 'it/x/Shaded.class': 'a' } };
+  const f = fixture({ jars, policy: { jars: { 'host-1.0.jar': entry(), 'lib-1.0.jar': entry() } } });
+  assert.match(generateNotices(f).problems.join('\n'), /1 classes are defined in both host-1\.0\.jar \+ lib-1\.0\.jar: embedded or shaded code/);
+  f.policy.jars['host-1.0.jar'].embeds = [{ prefix: 'it/x/', name: 'shaded-lib', spdx: 'MIT', note: 'compiled in' }];
+  f.policy.acknowledgedOverlaps = [{ jars: ['lib-1.0.jar', 'host-1.0.jar'], reason: 'r' }];
+  const ok = generateNotices(f);
+  assert.deepEqual(ok.problems, []);
+  assert.match(ok.text, /Embedded code: shaded-lib \(MIT\); compiled in/);
+  f.policy.jars['host-1.0.jar'].embeds = [{ prefix: 'it/gone/', name: 'gone', spdx: 'MIT', note: 'n' }];
+  assert.match(generateNotices(f).problems.join('\n'), /says it embeds gone \(it\/gone\/\) but no such classes/);
+  const stale = fixture({ jars: { 'solo-1.0.jar': { LICENSE: 'S' } }, policy: { jars: { 'solo-1.0.jar': entry() }, acknowledgedOverlaps: [{ jars: ['a-1.jar', 'b-1.jar'], reason: 'r' }] } });
+  assert.match(generateNotices(stale).problems.join('\n'), /acknowledgedOverlaps lists a-1\.jar \+ b-1\.jar, which no longer overlap/);
+});
+
+test('the Spring Boot loader at the root of the archive must be the version the policy reviewed', () => {
+  const classes = { 'org/springframework/boot/loader/launch/JarLauncher.class': 'x' };
+  const base = { jars: { 'k-1.jar': { LICENSE: 'K' } }, policy: { jars: { 'k-1.jar': entry() }, components: [{ name: 'Spring Boot loader', prefix: 'org/springframework/boot/loader/', manifestVersion: 'Spring-Boot-Version', version: '9.9.9', spdx: 'Apache-2.0', text: 'Apache-2.0', source: 'https://example.test', evidence: 'upstream', note: 'n' }] } };
+  const outerWith = (manifest) => {
+    const f = fixture({ ...base, manifest });
+    const outer = readZip(readFileSync(f.backendJar));
+    const entries = Object.fromEntries(outer.names().map((n) => [n, outer.read(n)]));
+    writeFileSync(f.backendJar, zip({ ...entries, ...classes }));
+    return f;
+  };
+  const ok = generateNotices(outerWith('Spring-Boot-Version: 9.9.9\n'));
+  assert.deepEqual(ok.problems, []);
+  assert.match(ok.text, /### Spring Boot loader 9\.9\.9/);
+  assert.match(generateNotices(outerWith('Spring-Boot-Version: 9.9.10\n')).problems.join(), /is 9\.9\.10 in the backend archive but the policy reviewed 9\.9\.9/);
+  assert.match(generateNotices(fixture(base)).problems.join(), /no classes under org\/springframework\/boot\/loader\//);
+});
+
+test('adversarial: code in the backend archive that is neither ChessProbe\'s own nor a listed component fails', () => {
+  const f = fixture({ jars: { 'k-1.jar': { LICENSE: 'K' } }, policy: { jars: { 'k-1.jar': entry() }, originalClassRoots: ['com/mine/'] } });
+  const outer = readZip(readFileSync(f.backendJar));
+  const entries = Object.fromEntries(outer.names().map((n) => [n, outer.read(n)]));
+  writeFileSync(f.backendJar, zip({ ...entries, 'BOOT-INF/classes/com/mine/A.class': 'x', 'BOOT-INF/classes/org/vendored/B.class': 'x', 'org/loader/C.class': 'x' }));
+  const problems = generateNotices(f).problems.join('\n');
+  assert.match(problems, /1 file\(s\) like BOOT-INF\/classes\/org\/vendored\/B\.class are in BOOT-INF\/classes but not under a ChessProbe root/);
+  assert.match(problems, /1 file\(s\) like org\/loader\/C\.class are at the root of the backend archive but not covered by a component/);
+  assert.equal(problems.includes('com/mine/A.class'), false);
+});
+
+test('a licence text kept in a file that is not valid UTF-8 keeps its characters', () => {
+  const latin1 = Buffer.from('Copyright (c) Jos\xe9 Mu\xf1oz\nLicense text', 'latin1');
+  const f = fixture({ jars: { 'enc-1.jar': { 'META-INF/LICENSE': latin1 } }, policy: { jars: { 'enc-1.jar': entry() } } });
+  const { text } = generateNotices(f);
+  assert.match(text, /Copyright \(c\) José Muñoz/);
+  assert.equal(text.includes('\uFFFD'), false);
+});
+
+test('a dual-licensed library keeps both options and records no election the project has not made', () => {
+  const f = fixture({ jars: { 'delta-1.0.jar': { 'd/D.class': 'x' } }, policy: { jars: { 'delta-1.0.jar': entry({ spdx: 'EPL-2.0 OR LGPL-2.1-only', evidence: 'upstream', election: null }) } } });
+  assert.match(generateNotices(f).text, /Licence: EPL-2\.0 OR LGPL-2\.1-only \(the project has not yet chosen among these options, see issue #1026\)/);
+});
+
+test('licence files at the jar root or under licenses/ are found, and a NOTICE is never taken for the licence text', () => {
+  const f = fixture({ jars: { 'root-1.jar': { LICENSE: 'ROOT LICENCE', 'NOTICE.txt': 'ROOT NOTICE' }, 'dir-1.jar': { 'licenses/LICENSE-EPL-2.0.txt': 'DIR LICENCE' }, 'only-notice-1.jar': { 'META-INF/NOTICE': 'ONLY NOTICE' } }, policy: { jars: { 'root-1.jar': entry(), 'dir-1.jar': entry(), 'only-notice-1.jar': entry() } } });
+  const { text, gaps } = generateNotices(f);
+  assert.match(text, /ROOT LICENCE/);
+  assert.match(text, /ROOT NOTICE/);
+  assert.match(text, /DIR LICENCE/);
+  assert.deepEqual(gaps, ['only-notice 1 (MIT)']);
+});
+
+test('a licence text shared by several libraries is titled by all of them, written once and output is deterministic', () => {
+  const make = () => fixture({ jars: { 'b-1.jar': { 'META-INF/LICENSE': 'SHARED' }, 'a-1.jar': { 'META-INF/LICENSE': 'SHARED\n' } }, policy: { jars: { 'a-1.jar': entry(), 'b-1.jar': entry() } } });
+  const one = generateNotices(make());
+  assert.match(one.text, /### T1: Licence text as shipped inside: a 1, b 1/);
+  assert.equal(one.texts.length, 1);
+  assert.equal(one.text.split('SHARED').length - 1, 1);
+  assert.equal(generateNotices(make()).text, one.text);
+});
+
+// ---- npm and the interface ------------------------------------------------------------------------------------------
+test('the production closure follows dependencies, optional and peer dependencies as Node resolves them', () => {
+  const lock = {
+    '': { dependencies: { app: '1' } },
+    'node_modules/app': { version: '1', dependencies: { shared: '1', 'nested-only': '1' }, optionalDependencies: { native: '1' }, peerDependencies: { peer: '1' } },
+    'node_modules/shared': { version: '1' },
+    'node_modules/native': { version: '1', optional: true },
+    'node_modules/peer': { version: '1' },
+    'node_modules/app/node_modules/nested-only': { version: '1', dependencies: { shared: '1' } },
+    'node_modules/devonly': { version: '1', dev: true },
+  };
+  assert.deepEqual([...productionClosure(lock).values()].map((p) => p.name).sort(), ['app', 'native', 'nested-only', 'peer', 'shared']);
+});
+
+test('adversarial: a newly shipped npm package, a changed version, a stale entry and an unknown licence all fail', () => {
+  const lock = { '': { dependencies: { app: '1', other: '1' } }, 'node_modules/app': { version: '2.0.0', license: 'MIT', dependencies: { extra: '1' } }, 'node_modules/other': { version: '1.0.0', license: 'GPL-3.0-only' }, 'node_modules/extra': { version: '1.0.0', license: 'MIT' } };
+  const policy = { npm: { app: { version: '1.0.0', spdx: 'MIT' }, gone: { version: '1.0.0', spdx: 'MIT' }, other: { version: '1.0.0', spdx: 'MIT' } }, npmExcluded: [] };
+  const problems = checkNpmInventory({ packages: lock, policy }).join('\n');
+  assert.match(problems, /npm package extra 1\.0\.0 .* is a production dependency but is neither listed as shipped nor covered by an exclusion rule/);
+  assert.match(problems, /npm package app 2\.0\.0 \(node_modules\/app\) is in the production closure but the policy reviewed 1\.0\.0/);
+  assert.match(problems, /gone is listed as shipped but is not a production dependency/);
+  assert.match(problems, /npm package other \(node_modules\/other\): package-lock\.json says GPL-3\.0-only but the policy says MIT/);
+});
+
+test('npm exclusions need a reason and evidence, apply to named packages and must not go stale', () => {
+  const lock = { '': { dependencies: { app: '1' } }, 'node_modules/app': { version: '1', license: 'MIT', optionalDependencies: { '@img/a': '1', '@img/b': '1' } }, 'node_modules/@img/a': { version: '1', license: 'Apache-2.0' }, 'node_modules/@img/b': { version: '1', license: 'LGPL-3.0-or-later' } };
+  const policy = { npm: { app: { version: '1', spdx: 'MIT' } }, npmExcluded: [{ match: '@img/*', reason: 'r', evidence: 'e' }] };
+  assert.deepEqual(checkNpmInventory({ packages: lock, policy }), []);
+  assert.match(checkNpmInventory({ packages: lock, policy: { ...policy, npmExcluded: [{ match: '@img/*' }] } }).join(), /needs a reason and its evidence/);
+  assert.match(checkNpmInventory({ packages: lock, policy: { ...policy, npmExcluded: [...policy.npmExcluded, { match: 'ghost', reason: 'r', evidence: 'e' }] } }).join(), /ghost matches no production dependency any more/);
+});
+
+test('adversarial: a build tool whose output ships is checked against the lockfile but is not a production dependency', () => {
+  const lock = { '': { dependencies: {} }, 'node_modules/tw': { version: '4.0.0', license: 'MIT', dev: true } };
+  assert.deepEqual(checkNpmInventory({ packages: lock, policy: { npm: { tw: { version: '4.0.0', spdx: 'MIT', buildTool: true } }, npmExcluded: [] } }), []);
+  assert.match(checkNpmInventory({ packages: lock, policy: { npm: { tw: { version: '3.0.0', spdx: 'MIT', buildTool: true } }, npmExcluded: [] } }).join(), /build tool tw is 4\.0\.0 in package-lock\.json but the policy reviewed 3\.0\.0/);
+});
+
+test('the interface export: native binaries, undeclared assets, banners naming unknown packages and fonts are checked', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-'));
+  const put = (rel, content) => { mkdirSync(join(dir, rel.split('/').slice(0, -1).join('/') || '.'), { recursive: true }); writeFileSync(join(dir, rel), content); };
+  const policy = { npm: { tailwindcss: { version: '1' } }, embedded: [], fonts: [], assets: [{ pattern: 'sounds/*.wav', status: 'pending', issue: 1 }, { pattern: 'extra.svg', status: 'pending', issue: 1, optional: true }] };
+  put('index.html', '<html/>');
+  put('a.js', 'console.log(1)');
+  put('s.css', '/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */a{}');
+  put('sounds/move.wav', 'RIFF');
+  assert.deepEqual(checkExport({ uiDir: dir, policy }), []);
+  put('mystery.png', 'x');
+  put('addon.node', 'x');
+  put('engine.wasm', 'x');
+  put('b.js', '/*! sneaky-lib v1.0.0 | MIT License */var a=1');
+  put('c.js', '/** @license Copyright (c) Somebody */var a=2');
+  const problems = checkExport({ uiDir: dir, policy }).join('\n');
+  assert.match(problems, /mystery\.png: an asset of type \.png ships/);
+  assert.match(problems, /addon\.node: a native or WebAssembly binary ships/);
+  assert.match(problems, /engine\.wasm: a native or WebAssembly binary ships/);
+  assert.match(problems, /b\.js: a licence or copyright comment names no package/);
+  assert.match(problems, /c\.js: a licence or copyright comment names no package/);
+  const stale = checkExport({ uiDir: dir, policy: { ...policy, assets: [...policy.assets, { pattern: 'gone/*.mp3', status: 'pending', issue: 1 }] } }).join('\n');
+  assert.match(stale, /asset rule gone\/\*\.mp3 matches no shipped file/);
+  assert.match(checkExport({ uiDir: join(dir, 'nowhere'), policy }).join(), /does not exist/);
+});
+
+const shippedFont = join(root, 'build', 'stage', 'ui', '_next', 'static', 'media');
+test('a WOFF2 font is identified by the family, version and copyright in its name table; the shipped fonts match the policy', { skip: !existsSync(shippedFont) ? 'no staged interface' : false }, async () => {
+  const { readdirSync } = await import('node:fs');
+  const files = readdirSync(shippedFont).filter((f) => f.endsWith('.woff2'));
+  assert.ok(files.length > 0);
+  const families = new Set();
+  for (const f of files) {
+    const names = readWoff2Names(readFileSync(join(shippedFont, f)));
+    const font = policyFile.fonts.find((p) => p.family === names.family);
+    assert.ok(font, `${f}: ${names.family} not in the policy`);
+    assert.ok(names.version.startsWith(font.versionPrefix), `${f}: ${names.version}`);
+    assert.equal(names.copyright, font.copyrightInFont, f);
+    families.add(names.family);
+  }
+  assert.deepEqual([...families].sort(), policyFile.fonts.map((f) => f.family).sort());
+  assert.throws(() => readWoff2Names(Buffer.from('not a font')), /not a WOFF2 font/);
+});
+
+test('source maps name the packages and vendored modules a build used', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'maps-'));
+  writeFileSync(join(dir, 'a.js.map'), JSON.stringify({ sources: ['webpack://x/node_modules/react/index.js', 'webpack://x/node_modules/@dnd-kit/core/dist/x.js', 'webpack://x/node_modules/next/dist/compiled/process/browser.js', 'webpack://x/src/own.ts'] }));
+  assert.deepEqual(listSourceMapPackages(dir), ['@dnd-kit/core', 'next', 'next/dist/compiled/process', 'react']);
+});
+
+test('adversarial: licence files with unusual names or paths are all read (FastDoubleParser-LICENSE, META-INF/licenses/ASM)', () => {
+  const f = fixture({ jars: { 'multi-1.jar': { 'META-INF/LICENSE': 'MAIN', 'META-INF/Third-LICENSE': 'THIRD PARTY MIT', 'META-INF/licenses/ASM': 'ASM BSD', 'META-INF/NOTICE': 'N' } }, policy: { jars: { 'multi-1.jar': entry() } } });
+  const { text, problems } = generateNotices(f);
+  assert.deepEqual(problems, []);
+  for (const wanted of ['MAIN', 'THIRD PARTY MIT', 'ASM BSD']) assert.ok(text.includes(wanted), wanted);
+  const big = fixture({ jars: { 'big-1.jar': { 'META-INF/LICENSE': 'x'.repeat(400_000) } }, policy: { jars: { 'big-1.jar': entry() } } });
+  assert.match(generateNotices(big).problems.join('\n'), /META-INF\/LICENSE looks like a licence file but is empty or larger than/);
+});
+
+test('adversarial: the policy is compared with the licence the jar itself declares', () => {
+  const pom = (name) => `<project><licenses><license><name>${name}</name></license></licenses></project>`;
+  const jar = (name) => ({ LICENSE: 'L', 'META-INF/maven/g/a/pom.xml': pom(name) });
+  const wrong = fixture({ jars: { 'a-1.jar': jar('The Apache Software License, Version 2.0') }, policy: { jars: { 'a-1.jar': entry({ spdx: 'MIT' }) } } });
+  assert.match(generateNotices(wrong).problems.join('\n'), /the jar's own metadata names Apache-2\.0 but the policy says MIT/);
+  const right = fixture({ jars: { 'a-1.jar': jar('The Apache Software License, Version 2.0') }, policy: { jars: { 'a-1.jar': entry({ spdx: 'Apache-2.0 AND MIT' }) } } });
+  assert.deepEqual(generateNotices(right).problems, []);
+  const lgpl = fixture({ jars: { 'h-1.jar': jar('GNU Lesser General Public License v2.1 or later') }, policy: { jars: { 'h-1.jar': entry({ spdx: 'Apache-2.0' }) } } });
+  assert.match(generateNotices(lgpl).problems.join('\n'), /metadata names LGPL-2\.1 but the policy says Apache-2\.0/);
+  const z = readZip(zip({ 'META-INF/MANIFEST.MF': 'Bundle-License: https://www.eclipse.org/legal/epl-2.0\n', 'META-INF/maven/x/y/pom.xml': pom('Eclipse Distribution License - v 1.0') }));
+  assert.deepEqual([...metadataLicences(z, (n) => z.read(n).toString())].sort(), ['BSD-3-Clause', 'EPL-2.0']);
+});
+
+test('adversarial: two copies of one npm package at different versions are both checked', () => {
+  const lock = { '': { dependencies: { lib: '1' } }, 'node_modules/lib': { version: '1.0.0', license: 'MIT', dependencies: { child: '1' } }, 'node_modules/child': { version: '1.0.0', license: 'MIT', dependencies: { lib: '2' } }, 'node_modules/child/node_modules/lib': { version: '2.0.0', license: 'GPL-3.0-only' } };
+  const problems = checkNpmInventory({ packages: lock, policy: { npm: { lib: { version: '1.0.0', spdx: 'MIT' }, child: { version: '1.0.0', spdx: 'MIT' } }, npmExcluded: [] } }).join('\n');
+  assert.match(problems, /npm package lib 2\.0\.0 \(node_modules\/child\/node_modules\/lib\) is in the production closure but the policy reviewed 1\.0\.0/);
+  assert.match(problems, /lib \(node_modules\/child\/node_modules\/lib\): package-lock\.json says GPL-3\.0-only but the policy says MIT/);
+});
+
+test('adversarial: a Next.js upgrade that changes its vendored modules stops staging until reviewed', () => {
+  const next = { version: '16.0.0', licence: 'NEXT', compiled: ['process', 'react', 'brand-new'] };
+  const policy = { jars: { 'a-1.jar': entry() }, npm: { next: { version: '16.0.0', spdx: 'MIT' } }, nextCompiled: { version: '16.0.0', dirs: ['process', 'react'] } };
+  const f = fixture({ jars: { 'a-1.jar': { LICENSE: 'A' } }, npm: { next }, policy });
+  assert.match(generateNotices(f).problems.join('\n'), /next\/dist\/compiled changed \(next 16\.0\.0, reviewed 16\.0\.0; added: brand-new; removed: none\)/);
+  f.policy.nextCompiled.dirs = ['brand-new', 'process', 'react'];
+  assert.deepEqual(generateNotices(f).problems, []);
+  f.policy.nextCompiled.version = '15.0.0';
+  assert.match(generateNotices(f).problems.join('\n'), /next 16\.0\.0, reviewed 15\.0\.0/);
+});
+
+test('generateNotices scans the interface export it is given, and refuses a pending asset the notices would not mention', () => {
+  const ui = mkdtempSync(join(tmpdir(), 'ui-'));
+  writeFileSync(join(ui, 'mystery.png'), 'x');
+  const f = fixture({ jars: { 'a-1.jar': { LICENSE: 'A' } }, policy: { jars: { 'a-1.jar': entry() } } });
+  assert.match(generateNotices({ ...f, uiDir: ui }).problems.join('\n'), /mystery\.png: an asset of type \.png ships/);
+  assert.deepEqual(generateNotices(f).problems, []);
+  const pending = fixture({ jars: { 'a-1.jar': { LICENSE: 'A' } }, policy: { jars: { 'a-1.jar': entry() }, assets: [{ pattern: '*.png', status: 'pending', issue: 77 }], pending: [] } });
+  assert.match(generateNotices(pending).problems.join('\n'), /asset rule \*\.png is pending on issue #77 but no entry of pending names it/);
+});
+
+test('every licence entry is checked: npm packages, embedded components and the archive root', () => {
+  const f = fixture({ jars: { 'a-1.jar': { LICENSE: 'A' } }, npm: { pkg: { version: '1.0.0', licence: 'P' } }, policy: { jars: { 'a-1.jar': entry() }, npm: { pkg: { version: '1.0.0', spdx: 'Proprietary' } }, embedded: [{ name: 'vend', version: '1', spdx: 'Weird-1.0', textFile: 'MIT-core-js-3.38.1.txt', note: 'n' }] } });
+  const problems = generateNotices(f).problems.join('\n');
+  assert.match(problems, /npm package pkg: "Proprietary" is not a licence the project has reviewed/);
+  assert.match(problems, /embedded component vend: "Weird-1.0" is not a licence the project has reviewed/);
+});
+
+test('a licence that is only copyleft is refused, and a copyleft option needs a reviewed alternative', () => {
+  assert.match(licenceProblem('GPL-2.0-only WITH Classpath-exception-2.0'), /every alternative is copyleft/);
+  assert.equal(licenceProblem('EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0'), undefined);
+});
+
+test('the ZIP reader refuses a local header with another name than the directory, and an encrypted entry', () => {
+  const a = zip({ 'a.txt': 'abc' });
+  a.write('b', 30);
+  assert.throws(() => readZip(a).read('a.txt'), /another name in its local header/);
+  const enc = zip({ 'a.txt': 'abc' });
+  enc.writeUInt16LE(1, 6);
+  assert.throws(() => readZip(enc).read('a.txt'), /is encrypted/);
+});
+
+test('adversarial: a licence a jar declares that no rule recognises, or that the policy does not list, fails', () => {
+  const manifest = (name) => ({ LICENSE: 'L', 'META-INF/MANIFEST.MF': `Manifest-Version: 1.0\nBundle-License: ${name}\n` });
+  const run = (name, spdx = 'Apache-2.0') => generateNotices(fixture({ jars: { 'a-1.jar': manifest(name) }, policy: { jars: { 'a-1.jar': entry({ spdx }) } } })).problems.join('\n');
+  assert.match(run('Strange Custom Licence'), /declares the licence "Strange Custom Licence", which no rule in notices\.mjs recognises/);
+  for (const [name, token] of [['GNU General Public License, version 2', 'GPL-unspecified'], ['CDDL-1.1', 'CDDL-1.1'], ['EPL-1.0', 'EPL-1.0'], ['MPL 2.0', 'MPL-2.0'], ['BSD-style', 'BSD-unspecified'], ['Apache Software License, Version 1.1', 'Apache-1.1'], ['LGPL v3', 'LGPL-3.0']]) {
+    assert.match(run(name), new RegExp(`metadata names ${token} but the policy says Apache-2\\.0`), name);
+  }
+  assert.equal(run('The Apache Software License, Version 2.0'), '');
+  assert.equal(run('GNU Lesser General Public License v2.1 or later', 'LGPL-2.1-or-later'), '');
+});
+
+test('a dual-licensed library whose election is still open gets the standard text of each option; an archive with no libraries fails', () => {
+  const f = fixture({ jars: { 'dual-1.jar': { LICENSE: 'OWN' } }, policy: { jars: { 'dual-1.jar': entry({ spdx: 'EPL-2.0 OR LGPL-2.1-only', evidence: 'upstream', election: null }) } } });
+  const { text } = generateNotices(f);
+  assert.match(text, /Licence text of the option EPL-2\.0: T\d+ \(standard text\)/);
+  assert.match(text, /Licence text of the option LGPL-2\.1: T\d+ \(standard text\)/);
+  assert.match(generateNotices(fixture({ jars: {}, policy: { jars: {} } })).problems.join('\n'), /has no BOOT-INF\/lib\/\*\.jar entries/);
+});
+
+// ---- the reviewed policy --------------------------------------------------------------------------------------------
+test('the reviewed policy is well formed and covers the whole production closure of the frontend lockfile', () => {
+  for (const [file, e] of Object.entries(policyFile.jars)) {
+    assert.match(file, /^.+-\d.*\.jar$/, file);
+    assert.equal(licenceProblem(e.spdx), undefined, `${file}: ${e.spdx}`);
+    assert.ok(e.group, file);
+    assert.ok(['artifact', 'published POM', 'upstream'].includes(e.evidence), `${file}: evidence`);
+    // A choice between licences is the owner's: an election may only be recorded as an explicit decision, never guessed.
+    if (/\bOR\b/.test(e.spdx)) assert.strictEqual(e.election, null, `${file}: dual-licensed: the election is the owner's (#1026); it stays null until decided`);
+  }
+  assert.deepEqual(checkNpmInventory({ packages: realLock, policy: policyFile }), []);
+  for (const e of policyFile.embedded) assert.equal(licenceProblem(e.spdx), undefined, e.name);
+  assert.ok(policyFile.pending.every((p) => Number.isInteger(p.issue)));
+  assert.ok(policyFile.jars['networkanalysis-1.3.0.jar'].embeds.some((e) => e.name === 'fastutil'), 'the fastutil classes embedded in networkanalysis must stay recorded');
+  assert.ok(policyFile.embedded.some((e) => /whatwg-fetch/.test(e.name)) && policyFile.embedded.some((e) => /object-assign/.test(e.name)), 'the polyfills chunk packages must stay listed');
+});
+
+test('the hand-written notices name every LGPL library of the policy at the version it ships', () => {
+  const template = readFileSync(join(root, 'licenses', 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  const lgpl = Object.entries(policyFile.jars).filter(([, e]) => e.spdx === 'LGPL-2.1-or-later');
+  assert.equal(lgpl.length, 3);
+  for (const [file] of lgpl) {
+    const { artifact, version } = splitJarName(file);
+    assert.ok(template.includes(`\`${artifact}\` ${version}`), `${file} is not named in THIRD-PARTY-NOTICES.md`);
+  }
+});
+
+test('the Stockfish details follow engine.lock.json, and say so plainly for a custom engine', () => {
+  const lock = JSON.parse(readFileSync(join(root, 'engine.lock.json'), 'utf8'));
+  assert.equal(policyFile.stockfish.tag, lock.tag, 'licenses/policy.json describes another Stockfish tag than engine.lock.json');
+  const official = stockfishNotice({ policy: policyFile, lock, custom: false });
+  assert.match(official, new RegExp(`commit \\\`${policyFile.stockfish.commit}\\\``));
+  assert.match(official, new RegExp(policyFile.stockfish.network.sha256));
+  for (const asset of Object.values(lock.assets)) assert.ok(official.includes(asset.sha256), asset.name);
+  assert.match(official, /does not modify Stockfish/);
+  const custom = stockfishNotice({ policy: policyFile, lock, custom: true });
+  assert.match(custom, /supplied by whoever built it/);
+  assert.equal(custom.includes('official release asset'), false);
+  assert.throws(() => stockfishNotice({ policy: { stockfish: { ...policyFile.stockfish, tag: 'sf_20' } }, lock, custom: false }), /pins sf_19/);
+});
+
+test('an npm package must be installed at the reviewed version and carry a licence file', () => {
+  const lib = { jars: { 'a-1.0.jar': entry() } };
+  const policy = (npm) => ({ ...lib, npm });
+  const ok = fixture({ jars: { 'a-1.0.jar': { LICENSE: 'A' } }, npm: { left: { version: '1.0.0', licence: 'MIT\nCopyright Left' }, bare: { version: '1.0.0' } }, policy: policy({ left: { version: '1.0.0', spdx: 'MIT' }, bare: { version: '1.0.0', spdx: 'MIT' } }) });
+  assert.deepEqual(generateNotices(ok).problems, ['npm package bare has no licence file']);
+  const moved = fixture({ jars: { 'a-1.0.jar': { LICENSE: 'A' } }, npm: { left: { version: '1.0.1', licence: 'MIT' } }, policy: policy({ left: { version: '1.0.0', spdx: 'MIT' } }) });
+  assert.match(generateNotices(moved).problems.join('\n'), /npm package left is 1\.0\.1 .*policy reviewed 1\.0\.0/);
+  const missing = fixture({ jars: { 'a-1.0.jar': { LICENSE: 'A' } }, npm: {}, lock: { '': { dependencies: { left: '1' } }, 'node_modules/left': { version: '1.0.0', license: 'MIT' } }, policy: policy({ left: { version: '1.0.0', spdx: 'MIT' } }) });
+  assert.match(generateNotices(missing).problems.join('\n'), /npm package left is in the policy but not installed/);
+});
+
+test('an embedded component needs its licence text', () => {
+  const dummy = { 'a-1.jar': { 'META-INF/LICENSE': 'A' } };
+  const policy = { jars: { 'a-1.jar': entry() }, npm: { host: { version: '1.0.0', spdx: 'MIT' } }, embedded: [{ name: 'vendored', version: '1', spdx: 'MIT', textPath: 'host/LICENSE', note: 'n' }, { name: 'filed', version: '2', spdx: 'MIT', textFile: 'MIT-core-js-3.38.1.txt', note: 'n' }] };
+  const missing = fixture({ jars: dummy, npm: { host: { version: '1.0.0' } }, policy });
+  assert.match(generateNotices(missing).problems.join('\n'), /embedded component vendored: its licence text \(host\/LICENSE\) was not found/);
+  const ok = fixture({ jars: dummy, npm: { host: { version: '1.0.0', licence: 'HOST LICENCE' } }, policy });
+  const r = generateNotices(ok);
+  assert.deepEqual(r.problems, []);
+  assert.match(r.text, /### vendored 1/);
+  assert.match(r.text, /HOST LICENCE/);
+  assert.match(r.text, /Denis Pushkarev/);
+});
+
+// Runs on a real staged package (after `npm run backend` and `npm run stage`); skipped when there is none.
+const staged = join(root, 'build', 'stage', 'backend', 'chessprobe-backend.jar');
+const frontendDir = join(root, '..', 'frontend');
+const uiDir = join(root, 'build', 'stage', 'ui');
+const realSkip = !existsSync(staged) || !existsSync(join(frontendDir, 'node_modules')) || !existsSync(uiDir) ? 'no staged package or frontend/node_modules' : false;
+test('the generated notices for the real staged package are complete and keep third-party licences intact', { skip: realSkip && !process.env.CHESSPROBE_REQUIRE_STAGED }, () => {
+  assert.equal(realSkip, false, 'CHESSPROBE_REQUIRE_STAGED is set (the packaged-app CI jobs), so the real staged package must exist: npm run stage runs first');
+  const { text, problems, shipped, texts } = generateNotices({ backendJar: staged, frontendDir, uiDir, policy: policyFile, textsDir });
+  assert.deepEqual(problems, []);
+  assert.equal(shipped.length, Object.keys(policyFile.jars).length);
+  for (const file of shipped) {
+    const { artifact, version } = splitJarName(file);
+    assert.ok(text.includes(`### ${artifact} ${version}`), `${file} missing`);
+  }
+  // Every referenced licence text exists in the appendix.
+  for (const ref of new Set(text.match(/\bT\d+\b/g))) assert.ok(texts.some((t) => t.id === ref), `${ref} referenced but not in the appendix`);
+  // The three Hibernate libraries are LGPL and the LGPL text is present.
+  assert.match(text, /### hibernate-core 6\.5\.3\.Final[\s\S]*?Licence: LGPL-2\.1-or-later/);
+  assert.match(text, /GNU LESSER GENERAL PUBLIC LICENSE\n\s+Version 2\.1/);
+  // Third-party sections never carry the project's own copyright line.
+  assert.equal(text.includes('Copyright (c) 2026 ChessProbe contributors'), false, 'the MIT notice of the project must not replace or appear inside third-party notices');
+  // What ships in the interface and at the root of the archive is covered.
+  for (const wanted of ['### tailwindcss 4.3.3', '### process (browser polyfill vendored inside Next.js)', '### path-to-regexp (vendored inside Next.js)', '### React and React DOM (canary build vendored inside Next.js)', '### core-js (polyfills vendored inside Next.js)', '### Spring Boot loader', '### Plus Jakarta Sans', '### JetBrains Mono', '### Material Symbols Outlined']) {
+    assert.ok(text.includes(wanted), wanted);
+  }
+  assert.match(text, /Copyright \(c\) 2014-2024 Denis Pushkarev/);
+  assert.match(text, /NOTICE \(META-INF\/NOTICE\.md\)/);
+  assert.match(text, /This product includes the following softwares developed by David Crawshaw/);
+  assert.match(text, /Embedded code: fastutil/);
+  // Items still being resolved are named, not hidden.
+  assert.match(text, /## Not yet resolved[\s\S]*Chess piece artwork[\s\S]*Sound files[\s\S]*Kotlin standard library/);
+  // Dual-licensed libraries record no election.
+  assert.match(text, /logback-classic[\s\S]*?not yet chosen among these options/);
+  // The font checks bite on the real fonts.
+  const mutated = structuredClone(policyFile);
+  mutated.fonts[0].versionPrefix = 'Version 0.1';
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: mutated, textsDir }).problems.join('\n'), /is Version .* but the policy reviewed Version 0\.1/);
+  const noFont = structuredClone(policyFile);
+  noFont.fonts = noFont.fonts.filter((f) => f.family !== 'JetBrains Mono');
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: noFont, textsDir }).problems.join('\n'), /font family "JetBrains Mono" is not in licenses\/policy\.json/);
+  const noEmbeds = structuredClone(policyFile);
+  delete noEmbeds.jars['networkanalysis-1.3.0.jar'].embeds;
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: noEmbeds, textsDir }).problems.join('\n'), /acknowledgedOverlaps fastutil-core-8\.5\.12\.jar \+ networkanalysis-1\.3\.0\.jar needs an embeds record/);
+  const wrongLicence = structuredClone(policyFile);
+  wrongLicence.jars['checker-qual-3.55.1.jar'].spdx = 'Apache-2.0';
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: wrongLicence, textsDir }).problems.join('\n'), /checker-qual-3\.55\.1\.jar: the jar's own metadata names MIT but the policy says Apache-2\.0/);
+  const copyright = structuredClone(policyFile);
+  copyright.fonts[0].copyrightInFont = 'Copyright 1999 Someone Else';
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: copyright, textsDir }).problems.join('\n'), /carries the copyright .* but the policy reviewed "Copyright 1999 Someone Else"/);
+  const phantom = structuredClone(policyFile);
+  phantom.fonts.push({ ...phantom.fonts[0], family: 'Phantom Sans', name: 'Phantom Sans', copyrightInFont: 'x', versionPrefix: 'x' });
+  assert.match(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: phantom, textsDir }).problems.join('\n'), /font Phantom Sans is in licenses\/policy\.json but no shipped font file carries that family/);
+  // Deterministic: the same inputs give the same file.
+  assert.equal(generateNotices({ backendJar: staged, frontendDir, uiDir, policy: policyFile, textsDir }).text, text);
+});
+
+test('the files the Help menu requires are exactly the ones staging writes into licenses/', async () => {
+  const { REQUIRED_NOTICES } = await import('../dist/src/menu.js');
+  const stage = readFileSync(join(root, 'scripts', 'stage.mjs'), 'utf8');
+  for (const file of REQUIRED_NOTICES) assert.ok(stage.includes(`'${file}'`), `${file} is required by Help > Licences but not written by stage.mjs`);
+  const builder = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).build;
+  assert.ok(builder.extraResources.some((r) => r.from === 'build/stage/licenses' && r.to === 'licenses'), 'the licenses folder is not copied to Resources/licenses');
+});

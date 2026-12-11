@@ -1,9 +1,9 @@
 // Assembles build/stage/ (backend jar, UI, engine, licences) for packaging. The Java runtime is built
 // separately by build-runtime.mjs because it only changes with the JDK.
-import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { fetchEngine } from './fetch-engine.mjs';
+import { generateNotices, stockfishNotice } from './notices.mjs';
 
 const root = join(import.meta.dirname, '..');
 const stage = join(root, 'build', 'stage');
@@ -30,21 +30,15 @@ if (jars.length !== 1) fail(`expected exactly one backend jar in backend/build/l
 const ui = join(root, '..', 'frontend', 'out');
 if (!existsSync(join(ui, 'index.html'))) fail('frontend/out/index.html not found. Build the frontend desktop export first.');
 
-// Checked before anything is staged: the notices list the libraries inside the jar, which needs the JDK's jar tool.
-const jarTool = join(process.env.JAVA_HOME ?? '', 'bin', process.platform === 'win32' ? 'jar.exe' : 'jar');
-if (!existsSync(jarTool)) fail('no "jar" tool under JAVA_HOME. Point JAVA_HOME at a JDK 21 or newer, as for "npm run runtime".');
+// Checked before anything is staged: the notices are generated from the interface's installed npm packages.
+const frontend = join(root, '..', 'frontend');
+if (!existsSync(join(frontend, 'node_modules'))) fail('frontend/node_modules not found. Run "npm ci" in frontend/ first; the third-party notices are generated from the installed packages.');
 // ChessProbe's own licence (MIT) must travel with every copy of the application.
 const projectLicense = join(root, '..', 'LICENSE');
 if (!existsSync(projectLicense)) fail('LICENSE not found at the repository root; the package must carry the project licence.');
 
 const stagedJar = join(emptyDir('backend'), 'chessprobe-backend.jar');
 copyFileSync(join(libs, jars[0]), stagedJar);
-const libraries = execFileSync(jarTool, ['tf', stagedJar], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  .split(/\r?\n/)
-  .filter((entry) => /^BOOT-INF\/lib\/[^/]+\.jar$/.test(entry))
-  .map((entry) => basename(entry))
-  .sort();
-if (libraries.length === 0) fail(`${jars[0]} has no BOOT-INF/lib/*.jar entries; it is not the Spring Boot jar that bootJar builds.`);
 cpSync(ui, emptyDir('ui'), { recursive: true });
 
 let engine;
@@ -55,17 +49,15 @@ try {
 }
 
 const licenses = emptyDir('licenses');
-const notices =
-  readFileSync(join(root, 'licenses', 'THIRD-PARTY-NOTICES.md'), 'utf8').replace('{{STOCKFISH_BUILD}}', engine) +
-  `
-## Java libraries inside the backend archive
-
-The ${libraries.length} libraries below are bundled, unmodified, inside \`backend/chessprobe-backend.jar\` (under
-\`BOOT-INF/lib/\`). Each ships its own licence inside its jar where its project provides one. A complete licence
-audit of these libraries has not been done yet.
-
-${libraries.map((name) => `- \`${name}\``).join('\n')}
-`;
+const policy = JSON.parse(readFileSync(join(root, 'licenses', 'policy.json'), 'utf8'));
+const generated = generateNotices({ backendJar: stagedJar, frontendDir: frontend, uiDir: join(stage, 'ui'), policy, textsDir: join(root, 'licenses', 'texts') });
+if (generated.problems.length > 0) fail(`the third-party notices cannot be generated:\n  - ${generated.problems.join('\n  - ')}`);
+const lock = JSON.parse(readFileSync(join(root, 'engine.lock.json'), 'utf8'));
+const custom = readFileSync(join(stage, 'engine', 'build-id.txt'), 'utf8').startsWith('custom-');
+const head = readFileSync(join(root, 'licenses', 'THIRD-PARTY-NOTICES.md'), 'utf8')
+  .replace('{{STOCKFISH_BUILD}}', engine)
+  .replace('{{STOCKFISH_DETAILS}}', stockfishNotice({ policy, lock, custom }));
+const notices = `${head}\n${generated.text}\n`;
 writeFileSync(join(licenses, 'THIRD-PARTY-NOTICES.md'), notices);
 copyFileSync(join(root, 'licenses', 'Copying.txt'), join(licenses, 'Copying.txt'));
 copyFileSync(projectLicense, join(licenses, 'ChessProbe-LICENSE.txt'));

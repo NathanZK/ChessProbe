@@ -219,6 +219,11 @@ jobs:
         env:
           # Unsigned builds: never pick up a certificate that happens to be in the runner's keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check the generated third-party notices of the staged package
+        working-directory: desktop
+        run: node --test scripts/notices.test.mjs
+        env:
+          CHESSPROBE_REQUIRE_STAGED: '1'
       # `npm run package` leaves the unpacked app beside the installers (release/mac-arm64, win-unpacked,
       # linux-unpacked); the smoke script starts that one.
       - name: Smoke-test the packaged app

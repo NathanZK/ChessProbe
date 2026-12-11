@@ -116,6 +116,13 @@ jobs:
         env:
           # Unsigned builds: never pick up a certificate that happens to be in the runner's keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # The real staged package: every library covered, third-party texts intact, no election made for the owner.
+      - name: Check the generated third-party notices of the staged package
+        working-directory: desktop
+        run: node --test scripts/notices.test.mjs
+        env:
+          # The tests that need a staged package must run here, not be skipped.
+          CHESSPROBE_REQUIRE_STAGED: '1'
       - name: Smoke-test the packaged app
         working-directory: desktop
         run: npm run smoke

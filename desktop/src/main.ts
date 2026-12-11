@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { type Backend, backendEnv, LAUNCH_COOKIE, LOG_FILE, rotateLog, startBackend } from './backend';
 import { isAppUrl, isExternalAllowed } from './links';
+import { helpMenu, licencesDir } from './menu';
 import { dataDirFor, readEngineBuildId, resolveResources } from './paths';
 import { choosePort } from './port';
 
@@ -209,6 +210,14 @@ if (!app.requestSingleInstanceLock()) {
       { role: 'editMenu' },
       viewMenu,
       { role: 'windowMenu' },
+      helpMenu(
+        () => licencesDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, stageDir: join(app.getAppPath(), 'build', 'stage') }),
+        (path) => shell.openPath(path),
+        (message) => {
+          log(message);
+          dialog.showErrorBox('Licences and Notices', message);
+        },
+      ),
     ]),
   );
   app.on('second-instance', () => {
