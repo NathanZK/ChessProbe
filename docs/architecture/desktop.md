@@ -148,9 +148,9 @@ A desktop install holds the user's only copy of their data, so `DesktopMigration
 Prerequisites: JDK 21 and Node 22.
 
 ```bash
-cd backend && ./gradlew bootJar
+cd desktop && npm ci && npm run backend
 cd frontend && npm ci && NEXT_PUBLIC_DESKTOP_MODE=true npm run build
-cd desktop && npm ci && npm run runtime && npm run stage && npm run package
+cd desktop && npm run runtime && npm run stage && npm run package
 ```
 
 `npm run stage` collects the jar, the exported interface, the Java runtime, the engine and the licence notices
@@ -164,7 +164,7 @@ SPRING_PROFILES_ACTIVE=desktop \
 CHESSPROBE_DESKTOP_DATA_DIR=/tmp/chessprobe-dev \
 CHESSPROBE_DESKTOP_LAUNCH_SECRET=$(openssl rand -hex 32) \
 CHESSPROBE_DESKTOP_UI_DIR=$PWD/frontend/out \
-java -jar backend/build/libs/chessprobe-0.0.1-SNAPSHOT.jar
+java -jar backend/build/libs/chessprobe-<version>.jar
 ```
 
 A browser then needs the `CHESSPROBE_LAUNCH` cookie set to the same secret for `/api` to answer.
@@ -177,7 +177,7 @@ Tests:
 | The database-backed integration tests on SQLite | `cd backend && ./gradlew sqliteTest` |
 | The shell | `cd desktop && npm test` |
 | The packaged application starts and stops cleanly | `cd desktop && npm run smoke` |
-| The user journeys in the packaged application, with the real engine | `cd frontend && npm run test:desktop` |
+| The user journeys in the packaged application, with the real engine | `cd desktop && npm run package:journeys`, then `cd frontend && npm run test:desktop` (it overwrites the unpacked app in `desktop/release`; run `npm run package` again before smoke-testing a release build) |
 
 The journey suite (`frontend/journeys/desktop`) drives the packaged application's own window: first launch,
 import, My Games, the Weakness Library, practice, line exploration, decision timing, similar positions,
@@ -201,6 +201,87 @@ desktop branch only.
 
 `main` reaches the desktop branch by a sync pull request, which runs the same checks and is merged with a **merge
 commit**, never squashed or rebased, so that ancestry is kept and conflicts are not repeated.
+
+## Identity, version and hardening of the packaged app
+
+### Application identifier
+
+`io.github.chessprobe.desktop` (`desktop/package.json`, `build.appId`). It is the macOS `CFBundleIdentifier`
+and the Windows installer's app id; electron-builder reads a single `appId`, so those two cannot disagree.
+The Linux executable is named separately by `linux.executableName` (`chessprobe`) in the same file.
+
+The owner chose to keep this value. It reads as the GitHub account `chessprobe`, which no one has registered
+(checked 2026-12-11: GitHub's API answers 404 for it), so it is only a name the project controls once the
+owner registers that account or organisation. Until then a third party could take it. That registration must
+happen before the first signed release (#895); if it cannot, change the identifier first.
+
+**The identifier must not change after the first signed release.** The operating systems and the updater
+treat a different identifier as a different application: notarisation records and Gatekeeper approvals do
+not carry over, the macOS permission and preference records are filed under the old one, a Windows install
+would not be recognised as an upgrade of the old one, and the update channel would not find the existing
+installs. The data directory is derived from the product name, not the identifier, so the user's data stays
+where it was; what is lost is the link between the install and the operating system's records of it.
+
+### One version
+
+`desktop/package.json` `version` is the only place the desktop version is written by hand.
+
+- `npm run backend` (in `desktop/`) builds the jar with `./gradlew bootJar -PdesktopVersion=<that version>`.
+  Without the property the backend keeps `0.0.1-SNAPSHOT`, so the web build and the Docker image are
+  unchanged.
+- `npm run stage` refuses a jar whose name does not carry that version.
+- That one value is then the installer file name and `CFBundleShortVersionString` / the Windows version
+  resource (electron-builder), the shell log line `backend <version> ready`, `GET /api/desktop/status`, the jar
+  manifest's `Implementation-Version`, and the `ChessProbe/<version>` product token in the Chess.com
+  `User-Agent`.
+- A release tag is `desktop-v<version>` and must equal `desktop/package.json`'s version; raise the version in
+  `package.json`, commit, then tag.
+
+### Electron fuses
+
+Fuses are flipped in the Electron binary at package time (`build.electronFuses` in `desktop/package.json`),
+before any signing step, because changing them afterwards would invalidate the signature.
+
+| Fuse | Release | Why |
+|---|---|---|
+| `runAsNode` | off | Otherwise `ELECTRON_RUN_AS_NODE=1` turns the signed executable into a Node interpreter for any script |
+| `enableNodeOptionsEnvironmentVariable` | off | `NODE_OPTIONS` could inject code into the signed process |
+| `enableNodeCliInspectArguments` | off | `--inspect` would open a debugger port into the signed process |
+| `enableEmbeddedAsarIntegrityValidation` | on | `app.asar` is checked against the hash recorded at build time, so the shell's code cannot be swapped |
+| `onlyLoadAppFromAsar` | on | The shell cannot be replaced by an unpacked `app/` folder |
+| `resetAdHocDarwinSignature` (a build option, not a fuse) | on | Flipping fuses invalidates the signature, and an unsigned arm64 app with an invalid one is killed at launch; signing in #895 replaces it anyway |
+
+The remaining fuses keep Electron's defaults and are not yet decided: `enableCookieEncryption` (off),
+`loadBrowserProcessSpecificV8Snapshot` (off), `grantFileProtocolExtraPrivileges` (on, probably unneeded as the
+interface is served over http).
+
+The journey suite drives the app through Playwright's Electron driver, which needs the inspect arguments. It
+therefore runs against the unpacked app made by `npm run package:journeys`, which differs from the release build
+in that one fuse only (`enableNodeCliInspectArguments` on). `npm run package`, `npm run smoke` and the release
+workflow use the release set. Inspect the result with `npx @electron/fuses read --app <path to the app>`.
+
+Other platforms' fuse behaviour is not claimed until built (#894).
+
+## Chess.com identification
+
+Every Chess.com request carries `User-Agent: ChessProbe/<version> (username: <name>; contact: <contact>)`,
+built in `ChessComClient`. `<version>` is the running jar's version (`dev` when not run from a jar).
+
+| Build | `<name>` and `<contact>` | Example header |
+|---|---|---|
+| Web | Required, no defaults: `CHESS_PUBAPI_USERNAME`, `CHESS_PUBAPI_CONTACT`. The first Chess.com call fails until the operator sets both | `ChessProbe/0.0.1-SNAPSHOT (username: my_operator; contact: ops@example.org)` |
+| Desktop | Defaults in `application-desktop.yml`: `chessprobe-desktop` and `https://github.com/NathanZK/ChessProbe`; the same variables override them | `ChessProbe/0.1.0 (username: chessprobe-desktop; contact: https://github.com/NathanZK/ChessProbe)` |
+
+The desktop example was captured on 2026-12-11 from the packaged 0.1.0 backend (`desktop` profile, `CHESS_PUBAPI_BASE_URL`
+pointed at a local capture server, connecting an account); the headers were User-Agent, Accept and Connection only.
+
+The desktop contact is the project's repository, which the project controls and which does not expose any
+person's email or Chess.com account. Every install shares it, so Chess.com cannot tell installs apart; that is
+a known limit, recorded here rather than papered over with a personal address. Whether a repository URL
+satisfies Chess.com's "contact information" is not confirmed with Chess.com.
+
+How the client measures up against Chess.com's published rules is in
+[`chesscom-api-rules.md`](chesscom-api-rules.md).
 
 ## Not included yet
 

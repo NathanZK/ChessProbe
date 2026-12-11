@@ -44,5 +44,6 @@ chessprobe:
 
 chess:
   pubapi:
+    # Project-controlled, not personal: no developer email or Chess.com account may be defaulted here (see docs/architecture/desktop.md).
     user-agent-username: ${CHESS_PUBAPI_USERNAME:chessprobe-desktop}
-    contact: ${CHESS_PUBAPI_CONTACT:https://github.com/NathanZK/ChessEcho}
+    contact: ${CHESS_PUBAPI_CONTACT:https://github.com/NathanZK/ChessProbe}

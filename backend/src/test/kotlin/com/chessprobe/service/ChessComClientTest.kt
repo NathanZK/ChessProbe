@@ -76,7 +76,7 @@ class ChessComClientTest {
         verify(restClientBuilder).defaultHeader(captorKey.capture(), captorValue.capture())
 
         assertEquals(HttpHeaders.USER_AGENT, captorKey.firstValue)
-        assertEquals("ChessEcho/1.0 (username: test-user; contact: test@example.com)", captorValue.firstValue)
+        assertEquals("ChessProbe/dev (username: test-user; contact: test@example.com)", captorValue.firstValue)
     }
 
     @Test

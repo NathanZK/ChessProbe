@@ -14,10 +14,12 @@
     "lint": "eslint src test scripts --max-warnings 0",
     "test": "tsc && node --test \"dist/test/*.test.js\"",
     "start": "tsc && electron .",
+    "backend": "node scripts/build-backend.mjs",
     "runtime": "node scripts/build-runtime.mjs",
     "stage": "node scripts/stage.mjs",
     "smoke": "node scripts/smoke.mjs",
     "package": "tsc && electron-builder --publish never",
+    "package:journeys": "tsc && electron-builder --dir --publish never -c.mac.identity=null -c.electronFuses.enableNodeCliInspectArguments=true",
     "package:dir": "tsc && electron-builder --dir --publish never -c.mac.identity=null"
   },
   "devDependencies": {
@@ -32,6 +34,14 @@
     "appId": "io.github.chessprobe.desktop",
     "productName": "ChessProbe",
     "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
