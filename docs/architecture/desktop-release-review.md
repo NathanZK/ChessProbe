@@ -286,7 +286,8 @@ no scheduled desktop runs. *Revisit when:* manual dispatch or a nightly desktop 
 > desktop branch run the shared checks, `Desktop` (shell tests; on macOS arm64 the unpacked app, smoke and
 > `test:desktop`; chosen by changed paths under a fail-closed `Desktop Gate`) and, for documentation changes, the
 > `Docs` build and link check. They build no Docker image, deploy no Pages site and build no installer. Installers
-> come only from a `desktop-v*` tag (`desktop-installers.yml`). The findings above are unchanged.
+> come only from a manually started `desktop-release.yml` run. There are no push-triggered desktop runs. The
+> findings above are unchanged.
 
 
 | Situation | Runs | Required check |
@@ -323,6 +324,13 @@ publishes nothing. GitHub's alerts will not cover the desktop branch, so add to 
 All packaged results so far are macOS arm64, unpacked, run by hand.
 
 ## 8. Release and publishing
+
+> **Superseded in part (2026-12-11, #989, #990).** Releases are started by hand with `workflow_dispatch` from the
+> desktop branch, not by a `desktop-v*` tag push; the tag lifecycle, the tag-triggered guards and the
+> "manual dispatch needs a file on `main`" objection below no longer apply. A workflow that exists on the desktop
+> branch only can be dispatched once a pull request run has registered it. The guard keeps the first-parent and
+> version checks and no longer reads check results (a merge commit has none). Installers are uploaded as artifacts
+> and nothing is published. The current procedure is in `docs/architecture/desktop.md`, "Releasing".
 
 ### Lifecycle
 

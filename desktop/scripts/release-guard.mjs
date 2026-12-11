@@ -1,52 +1,57 @@
-// First job of desktop-release.yml: refuses a `desktop-v*` tag before anything is built or any secret is used.
-// A tag push runs the workflow file of the tagged commit whatever branch that commit is on, so these checks
-// are not enough on their own: the `desktop-release` environment and the tag ruleset are what a workflow edit
-// cannot remove (docs/architecture/desktop-release-review.md, section 8).
+// First job of desktop-release.yml: refuses a release before anything is built or any secret is used.
+// The release is started by hand (`workflow_dispatch`) from the desktop branch; `RELEASE_REF` names the commit or
+// the `desktop-v*` tag to release. These checks live in the workflow's own file, so they are not enough on their
+// own: the branch protection (pull requests only, administrators included) is what stops an edited guard from
+// reaching the desktop branch (docs/architecture/desktop.md, "Releasing").
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const DESKTOP_BRANCH = 'desktop/local-application';
-export const REQUIRED_CHECKS = ['CI Gate', 'Journey Gate', 'Desktop Gate'];
+const COMMIT = /^[0-9a-f]{40}$/;
+const TAG = /^desktop-v[0-9A-Za-z.+-]+$/;
 
 /**
- * `firstParent` is the commits of `git rev-list --first-parent origin/desktop/local-application`. Plain
- * ancestry is not used: after a sync every `main` commit is an ancestor of the desktop branch, but a merge
- * brings it in as a second parent, so only the branch's own line of merges and commits is on this list.
- * `checkRuns` is the check runs GitHub holds for the commit.
+ * `ref` is the 40-character commit or the tag the person chose, `sha` what it resolves to, `isTag` whether it names
+ * a tag, `workflowRef` the ref the run was started from. `firstParent` is the commits of
+ * `git rev-list --first-parent origin/desktop/local-application`. Plain ancestry is not used: after a sync every
+ * `main` commit is an ancestor of the desktop branch, but a merge brings it in as a second parent, so only the
+ * branch's own line of merges and commits is on this list.
+ * No check results are read: a merge commit has none of its own. The release run validates the commit itself.
  */
-export function evaluate({ tag, sha, version, firstParent, checkRuns }) {
+export function evaluate({ ref, sha, isTag, version, firstParent, workflowRef }) {
   const failures = [];
+  if (workflowRef !== `refs/heads/${DESKTOP_BRANCH}`) failures.push(`the run was started from ${workflowRef}, not ${DESKTOP_BRANCH}`);
+  if (!COMMIT.test(ref) && !TAG.test(ref)) failures.push(`"${ref}" is neither a 40-character commit nor a desktop-v* tag`);
+  if (!sha) return [...failures, `"${ref}" does not name a commit`];
   if (!firstParent.includes(sha)) failures.push(`commit ${sha} is not on the first-parent history of ${DESKTOP_BRANCH}`);
-  if (tag !== `desktop-v${version}`) failures.push(`tag ${tag} does not match desktop/package.json version ${version} (expected desktop-v${version})`);
-  for (const name of REQUIRED_CHECKS) {
-    const runs = checkRuns.filter((run) => run.name === name);
-    if (!runs.some((run) => run.conclusion === 'success')) failures.push(`required check "${name}" did not succeed for ${sha}`);
-  }
+  if (isTag && ref !== `desktop-v${version}`) failures.push(`tag ${ref} does not match desktop/package.json version ${version} (expected desktop-v${version})`);
   return failures;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { GITHUB_REF_NAME: tag, GITHUB_SHA: sha, GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token } = process.env;
-  const root = join(import.meta.dirname, '..');
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const { RELEASE_REF: ref = '', GITHUB_REF: workflowRef } = process.env;
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+  const tryGit = (...args) => { try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
   git('fetch', '--no-tags', 'origin', `+refs/heads/${DESKTOP_BRANCH}:refs/remotes/origin/${DESKTOP_BRANCH}`);
-  const response = await fetch(`https://api.github.com/repos/${repository}/commits/${sha}/check-runs?per_page=100`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
-  });
-  if (!response.ok) throw new Error(`reading the check runs failed: ${response.status}`);
+  const isTag = TAG.test(ref);
+  if (isTag) tryGit('fetch', '--no-tags', 'origin', `+refs/tags/${ref}:refs/tags/${ref}`);
+  const safe = COMMIT.test(ref) || isTag;
+  const sha = safe ? tryGit('rev-parse', '--verify', '--quiet', `${ref}^{commit}`) : '';
+  const version = sha ? JSON.parse(tryGit('show', `${sha}:desktop/package.json`) || '{}').version : undefined;
   const failures = evaluate({
-    tag,
+    ref,
     sha,
-    version: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version,
+    isTag,
+    version,
     firstParent: git('rev-list', '--first-parent', `origin/${DESKTOP_BRANCH}`).split('\n'),
-    checkRuns: (await response.json()).check_runs,
+    workflowRef,
   });
   const lines = failures.length
-    ? [`### Release refused for ${tag}`, ...failures.map((failure) => `- ${failure}`)]
-    : [`### Release guard passed for ${tag}`, `- ${sha} is on the first-parent history of ${DESKTOP_BRANCH}`, `- required checks succeeded: ${REQUIRED_CHECKS.join(', ')}`];
+    ? [`### Release refused for ${ref}`, ...failures.map((failure) => `- ${failure}`)]
+    : [`### Release guard passed for ${ref}`, `- ${sha} is on the first-parent history of ${DESKTOP_BRANCH}`, `- version ${version}`];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
+  if (!failures.length && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\nversion=${version}\n`);
   process.exit(failures.length ? 1 : 0);
 }

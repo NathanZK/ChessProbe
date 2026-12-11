@@ -159,39 +159,55 @@ under `desktop/build/stage`; `npm run package` produces the installer for the cu
 
 ## Releasing
 
-A `desktop-vX.Y.Z` tag (previews `desktop-vX.Y.Z-preview.N`) runs `.github/workflows/desktop-release.yml`: a
-guard, the dependency check, then a **draft** release that a person publishes. The installer build (#894) is
-added between the check and the draft.
+A release is started by hand, never by a tag or a push. From the desktop branch:
 
-The guard refuses the tag, before any build or secret use, unless:
+```bash
+gh workflow run desktop-release.yml --ref desktop/local-application -f release=<40-character commit or desktop-vX.Y.Z tag> \
+  -f macos=true -f windows=true -f linux=true
+```
 
-- the tagged commit is in `git rev-list --first-parent origin/desktop/local-application`. Plain ancestry is
-  not used: after a sync from `main` every `main` commit is an ancestor of the desktop branch, but a merge
-  brings it in as a second parent, so only the branch's own line is on the first-parent list;
-- the tag is `desktop-v` plus the version in `desktop/package.json`;
-- `CI Gate`, `Journey Gate` and `Desktop Gate` succeeded for the commit.
+(or Actions > Desktop Release > Run workflow, with branch `desktop/local-application`). The run validates that
+commit, builds the chosen platforms' installers and uploads them as artifacts for inspection. It publishes nothing
+and creates no release or tag: a person creates the release from the artifacts when they decide to.
 
-The guard is in the tagged workflow file, so a branch can edit it out. What stops that build from being
-signed or published is repository settings, set by the owner:
+The `guard` job refuses the run, before anything is built, unless:
 
-- an environment `desktop-release`, limited to `desktop-v*` tags, with a required reviewer, holding every
-  signing secret; the draft job is its only user. The approval shows the tag and commit; check that they are
-  the desktop branch's;
-- a tag ruleset on `desktop-v*` that restricts creating, moving and deleting them. Never move or delete a
-  published tag.
+- the run was started from `desktop/local-application`, by the repository owner (every job checks `github.actor`);
+- `release` is a 40-character commit or a `desktop-v*` tag (a branch name is refused);
+- the commit is in `git rev-list --first-parent origin/desktop/local-application`. Plain ancestry is not used:
+  after a sync from `main` every `main` commit is an ancestor of the desktop branch, but a merge brings it in as a
+  second parent, so only the branch's own line of merges and commits is on the first-parent list;
+- for a tag, the tag is `desktop-v` plus the version in `desktop/package.json` at that commit.
+
+No earlier check results are required: a merge commit has none of its own, because pull request checks run on the
+pull request head. The release run therefore validates the commit itself, with no path filters: backend lint and
+tests (including `sqliteTest`), frontend lint, type check, unit tests, web journeys, static demo walk and desktop
+export, the shell build, lint and tests, and the dependency check. Only then does each selected platform build its
+installer, smoke-test the packaged app and, on macOS, run `npm run test:desktop`. The commands repeat the ones in
+`ci.yml`, `journey-tests.yml` and `desktop.yml` on purpose, so that no workflow shared with `main` has to be
+callable from here.
+
+The guard is in a workflow file, so an edited copy could skip it. What prevents that is the branch protection on
+`desktop/local-application`: changes arrive by pull request only, with `CI Gate`, `Journey Gate` and `Desktop Gate`
+required, branches up to date and administrators included. Signing and publishing (#895) will add an environment
+with a required reviewer; nothing here uses a secret. Never move or delete a tag that a published release uses.
+
+The workflow runs on a pull request only when the pull request edits its own file, and then only lints it. That run
+is also what makes the workflow dispatchable: GitHub will not dispatch a workflow it has never seen when the file
+is not on the default branch, and the desktop files stay off `main`.
 
 ## Dependency watch
 
 GitHub's alerts, Dependabot and scheduled scans read only the default branch, which has no `desktop/`
 files. `desktop/scripts/check-dependencies.mjs` therefore runs as the `dependencies` job of `desktop.yml`, on
-every pull request into and push to the desktop branch (`Desktop Gate` requires it; it has no path filter),
-and again in the release, where a failing check yields no draft. It fails
+every pull request into the desktop branch (`Desktop Gate` requires it; it has no path filter), and again in the
+release run, where a failure stops the build. It fails
 on a high or critical advisory in a production dependency, on any advisory against the pinned Electron, and
 on an Electron major outside the newest three (the majors the Electron project supports). Build-tool
 advisories are listed in the job summary without failing it.
 
-Between pushes and pull requests nothing runs. To hear of an Electron advisory, watch security alerts on `electron/electron`;
-otherwise the next pull request or release finds it.
+Between pull requests and releases nothing runs. To hear of an Electron advisory, watch security alerts on
+`electron/electron`; otherwise the next pull request or release finds it.
 
 To run the desktop backend without the shell, for development:
 
@@ -220,20 +236,21 @@ import, My Games, the Weakness Library, practice, line exploration, decision tim
 explore a position, exact-position analysis and progress, then a restart on the same data, a second copy, a
 shell killed during analysis and during an import, an import with no network, and a missing engine.
 
-### Pull requests and pushes on `desktop/local-application`
+### Pull requests on `desktop/local-application`
 
-A pull request into the desktop branch, and a push to it, run `CI` (backend and frontend checks, including
-`sqliteTest`), `Journey Tests`, `CodeQL`, `Dependency Review` and `Desktop`. `Desktop` runs the shell build, lint and
-tests and, on macOS arm64, builds the unpacked app (no installers), smoke-tests it and runs `npm run test:desktop`.
-It has no trigger path filter: a `changes` job picks what runs and `Desktop Gate` always reports, failing when a job
-that should have run was skipped. The branch protection should require `CI Gate`, `Journey Gate` and `Desktop Gate`;
-that setting is the owner's. A pull request into the desktop branch that changes documentation also runs the `Docs`
-build and link check, which deploys nothing.
+A pull request into the desktop branch runs `CI` (backend and frontend checks, including `sqliteTest`),
+`Journey Tests`, `CodeQL`, `Dependency Review` and `Desktop`. `Desktop` runs the shell build, lint and tests, the
+dependency check and, on macOS arm64, builds the unpacked app (no installers), smoke-tests it and runs
+`npm run test:desktop`. It has no trigger path filter: a `changes` job picks what runs and `Desktop Gate` always
+reports, failing when a job that should have run was skipped. `CI Gate`, `Journey Gate` and `Desktop Gate` are
+required by the branch protection, which also requires pull requests, up-to-date branches and applies to
+administrators, so nothing reaches the branch without them and no push-triggered run exists. A pull request that
+changes documentation also runs the `Docs` build and link check, which deploys nothing.
 
-The desktop branch builds no web artifact and no installer. The Docker image (built only for `main`, published only by
-a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`; installers are built only by a
-`desktop-v*` tag, in `desktop-installers.yml`. Pull requests into `main` do not run `Desktop`: the file exists on the
-desktop branch only.
+The desktop branch builds no web artifact and no installer on a pull request. The Docker image (built only for
+`main`, published only by a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`;
+installers are built only by a manual `desktop-release.yml` run (see Releasing). Pull requests into `main` do not
+run `Desktop`: the file exists on the desktop branch only.
 
 `main` reaches the desktop branch by a sync pull request, which runs the same checks and is merged with a **merge
 commit**, never squashed or rebased, so that ancestry is kept and conflicts are not repeated.
