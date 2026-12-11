@@ -1,0 +1,65 @@
+name: Desktop Release
+
+# A `desktop-v*` tag creates a DRAFT release; a person publishes it.
+# GitHub runs this file from the tagged commit whatever branch that commit is on and cannot filter a tag by
+# branch, so the `guard` job refuses anything that is not on the desktop branch's first-parent history. The guard
+# lives in this file and could be edited out on another branch: the settings that stop that are the
+# `desktop-release` environment (deployment tags `desktop-v*`, a required reviewer, all signing secrets) and a tag
+# ruleset on `desktop-v*` (docs/architecture/desktop.md, "Releasing").
+# The installer build (#894) goes between `dependencies` and `draft`; its artifacts are then attached below.
+'on':
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Guard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node desktop/scripts/release-guard.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The same check as `Desktop Gate` runs: a failing check means no draft.
+  dependencies:
+    name: Dependencies
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: desktop
+      - run: node desktop/scripts/check-dependencies.mjs
+
+  draft:
+    name: Draft release
+    needs: dependencies
+    runs-on: ubuntu-latest
+    environment: desktop-release
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--draft --verify-tag --generate-notes --title "ChessProbe Desktop ${TAG#desktop-v}")
+          case "${TAG#desktop-v}" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" "${flags[@]}" --repo "$GITHUB_REPOSITORY"

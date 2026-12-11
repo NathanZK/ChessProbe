@@ -12,7 +12,7 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint src test scripts --max-warnings 0",
-    "test": "tsc && node --test \"dist/test/*.test.js\"",
+    "test": "tsc && node --test \"dist/test/*.test.js\" \"scripts/*.test.mjs\"",
     "start": "tsc && electron .",
     "backend": "node scripts/build-backend.mjs",
     "runtime": "node scripts/build-runtime.mjs",
