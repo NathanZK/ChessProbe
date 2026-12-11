@@ -20,9 +20,13 @@ function emptyDir(name) {
   return dir;
 }
 
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const libs = join(root, '..', 'backend', 'build', 'libs');
 const jars = existsSync(libs) ? readdirSync(libs).filter((file) => file.endsWith('.jar') && !file.endsWith('-plain.jar')) : [];
-if (jars.length !== 1) fail(`expected exactly one backend jar in backend/build/libs, found ${jars.length}. Run "./gradlew bootJar" in backend/.`);
+if (jars.length === 1 && jars[0] !== `chessprobe-${version}.jar`) {
+  fail(`${jars[0]} does not carry the desktop version ${version}. Run "npm run backend" so the jar is built with it.`);
+}
+if (jars.length !== 1) fail(`expected exactly one backend jar in backend/build/libs, found ${jars.length}. Run "npm run backend".`);
 const ui = join(root, '..', 'frontend', 'out');
 if (!existsSync(join(ui, 'index.html'))) fail('frontend/out/index.html not found. Build the frontend desktop export first.');
 

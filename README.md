@@ -138,7 +138,7 @@ SPRING_DATASOURCE_PASSWORD=chessprobe_pass \
 ./gradlew bootRun
 ```
 
-> **Note:** The [Chess.com PubAPI](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it) requires outbound API requests to declare a custom `User-Agent` header (`ChessProbe/1.0 (username: <username>; contact: <email>)`). Before running ChessProbe, set `CHESS_PUBAPI_USERNAME` to your operator Chess.com username (e.g., `your_chesscom_username`) and `CHESS_PUBAPI_CONTACT` to your contact email address.
+> **Note:** The [Chess.com PubAPI](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it) requires outbound API requests to declare a custom `User-Agent` header (`ChessProbe/<version> (username: <username>; contact: <contact>)`, for example `ChessProbe/0.0.1-SNAPSHOT (username: your_chesscom_username; contact: you@example.org)`). Before running ChessProbe, set `CHESS_PUBAPI_USERNAME` to your operator Chess.com username and `CHESS_PUBAPI_CONTACT` to a contact address or URL that reaches you; the web build has no defaults. The desktop build needs no setup: it identifies as `chessprobe-desktop` with the project repository as contact (see `docs/architecture/desktop.md`).
 >
 > **Note:** The default `SPRING_DATASOURCE_URL` in `application.yml` points to `postgres:5432` (the Docker Compose hostname). When running the backend outside Docker, you must override the URL to `localhost:5432` as shown above.
 
@@ -269,9 +269,9 @@ make down   # stops and removes both application and database containers
 ChessProbe can also be built as an installed desktop application for one person: nothing else to install, data in a local file, no sign-in. It is the same backend and interface behind a small Electron shell, with SQLite in place of PostgreSQL. The web application above is unchanged by it.
 
 ```bash
-cd backend && ./gradlew bootJar
+cd desktop && npm ci && npm run backend
 cd frontend && npm ci && NEXT_PUBLIC_DESKTOP_MODE=true npm run build
-cd desktop && npm ci && npm run runtime && npm run stage && npm run package
+cd desktop && npm run runtime && npm run stage && npm run package
 ```
 
 The installer for the current platform is written to `desktop/release`. Builds are unsigned and do not update themselves yet. How it works, what it trusts and how it is tested: [docs/architecture/desktop.md](docs/architecture/desktop.md); build options: [desktop/README.md](desktop/README.md).

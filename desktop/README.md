@@ -13,7 +13,7 @@ script, no IPC).
 ## Build order
 
 ```sh
-(cd ../backend && ./gradlew bootJar)   # backend/build/libs/*.jar
+npm run backend    # backend jar, built with this package's version -> ../backend/build/libs
 # build the frontend's desktop static export into ../frontend/out
 npm install
 npm run runtime    # jlink Java runtime     -> build/stage/runtime
@@ -21,6 +21,8 @@ npm run stage      # jar, UI, engine, licences -> build/stage (also needs JAVA_H
 npm run package    # installers for this OS, and the unpacked app -> release/
 npm run smoke      # starts the unpacked app once and checks it comes up and shuts down
 ```
+
+`npm run package:journeys` is `package:dir` with the one fuse the journey suite needs (see `docs/architecture/desktop.md`); use it for `npm run test:desktop`, never for a release.
 
 `npm run package:dir` builds only the unpacked app, unsigned, which is the quick way to check a change.
 Packages are built for the machine's own architecture: the staged Java runtime is native to it. On macOS,

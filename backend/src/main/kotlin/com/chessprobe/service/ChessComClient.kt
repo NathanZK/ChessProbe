@@ -1,5 +1,6 @@
 package com.chessprobe.service
 
+import com.chessprobe.ChessProbeApplication
 import com.chessprobe.config.ChessPubApiProperties
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
@@ -16,6 +17,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.min
 import kotlin.math.pow
+
+// The jar manifest's Implementation-Version; `dev` when not run from a packaged jar (tests, IDE).
+private val APP_VERSION = ChessProbeApplication::class.java.`package`?.implementationVersion ?: "dev"
 
 /**
  * Blocking client for the Chess.com PubAPI.
@@ -54,7 +58,7 @@ class ChessComClient(
             )
         }
 
-        "ChessEcho/1.0 (username: $username; contact: $contact)"
+        "ChessProbe/$APP_VERSION (username: $username; contact: $contact)"
     }
 
     private val client: RestClient by lazy {

@@ -83,8 +83,10 @@ jobs:
         with:
           node-version: '22'
       - name: Build the backend jar
-        working-directory: backend
-        run: ./gradlew bootJar
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run backend
       - name: Build the desktop interface export
         working-directory: frontend
         run: |
@@ -95,7 +97,6 @@ jobs:
       - name: Build the Java runtime, stage and unpack the app
         working-directory: desktop
         run: |
-          npm ci
           npm run runtime
           npm run stage
           npm run package:dir
@@ -105,6 +106,12 @@ jobs:
       - name: Smoke-test the packaged app
         working-directory: desktop
         run: npm run smoke
+      # Playwright needs the inspect arguments, which the release build turns off (docs/architecture/desktop.md).
+      - name: Rebuild the unpacked app for the journeys
+        working-directory: desktop
+        run: npm run package:journeys
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Run the packaged-app journeys
         working-directory: frontend
         run: npm run test:desktop

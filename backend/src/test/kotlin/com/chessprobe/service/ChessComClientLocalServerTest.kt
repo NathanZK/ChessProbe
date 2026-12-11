@@ -72,7 +72,7 @@ class ChessComClientLocalServerTest {
 
         assertNotNull(userAgent, "User-Agent header was not captured by the local HTTP server")
         assertEquals(
-            "ChessEcho/1.0 (username: test-user; contact: test@example.com)",
+            "ChessProbe/dev (username: test-user; contact: test@example.com)",
             userAgent,
         )
     }

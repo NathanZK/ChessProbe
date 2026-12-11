@@ -24,7 +24,8 @@ plugins {
 }
 
 group = "com.chessprobe"
-version = "0.0.1-SNAPSHOT"
+// The desktop build passes -PdesktopVersion=<desktop/package.json version>; the web build and image keep the default.
+version = providers.gradleProperty("desktopVersion").getOrElse("0.0.1-SNAPSHOT")
 
 // Spring Boot's dependency-management BOM pins org.testcontainers artifacts to an
 // older release (1.19.8) that is incompatible with Docker Engine 29+'s minimum
