@@ -34,7 +34,7 @@ The page says only what exists. Update it when these change:
 - **Downloads.** No installer has been published, so the "Get ChessProbe" section says so and has no download links.
   `scripts/website.test.mjs` fails if an installer link is added without that being a deliberate change.
 - **Platforms.** macOS (Apple silicon) is the only build that has been run; Windows and Linux are unbuilt (#894).
-- **Licence.** The footer says none has been chosen (#977). Replace it when one is.
+- **License.** The footer says ChessProbe's original material is MIT-licensed and that third-party components keep their own licences (`LICENSE` at the repository root). Keep it in step with `LICENSE`. The footer links to `https://github.com/NathanZK/ChessProbe/blob/main/LICENSE`, which answers 404 until `LICENSE` is on `main`, so the licence change must be merged before (or in the same merge as) the site that carries this footer is deployed; it cannot be made to resolve earlier. A fork's page still points at the upstream file.
 - **Demo.** It answers from recorded sample data. The page says so; do not describe it as the full application.
 - **Chess.com.** The footer says the project is not affiliated with Chess.com.
 

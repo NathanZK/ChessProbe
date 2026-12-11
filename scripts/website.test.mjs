@@ -95,6 +95,13 @@ test('the page states what is not available: no download exists and the demo is 
   assert.equal(/<a [^>]*href="[^"]*(\.dmg|\.exe|\.AppImage|releases\/download)/i.test(html), false, 'no installer links until a release exists');
 });
 
+test('the footer states the licence of the code and that third-party components keep theirs', () => {
+  const license = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8');
+  assert.match(license, /^MIT License\n/, 'the repository licence is the MIT License');
+  assert.match(html, /released under the <a href="https:\/\/github\.com\/NathanZK\/ChessProbe\/blob\/main\/LICENSE">MIT License<\/a>/);
+  assert.match(html, /Third-party components keep their own licences/);
+});
+
 test('the built site has the landing page at its root and a docs home whose links all resolve', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'website-test-'));
   try {

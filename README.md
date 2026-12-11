@@ -528,3 +528,9 @@ The `POST` endpoints above require the CSRF header.
 **Store facts, compute insights.** The system stores raw positions, moves, and engine evaluations. Derived statistics — priority, weakness ranking, acceptable alternatives — are computed from those facts on request.
 
 **Improve decisions, not engine imitation.** The goal is not to memorize engine moves. The goal is to recognize recurring situations and make stronger decisions from them.
+
+---
+
+## License
+
+The [MIT License](LICENSE) applies to the original ChessProbe material in this repository for which the project has the necessary rights. It does not apply to third-party files, and it does not relicense them: the Gradle wrapper, vendored scripts and fonts, and the chess piece artwork that appears in the application and in screenshots keep their own licences and notices. Where a file states its own licence, that licence governs it. The origin and licence of some files (for example the sound files) have not yet been established, and the list of bundled third-party components in the desktop package, `desktop/licenses/THIRD-PARTY-NOTICES.md` on the desktop branch, is not yet complete, so this repository should not be taken to be fully licence-reviewed. Stockfish, which ChessProbe runs as a separate program, is licensed under the GNU General Public License, version 3 or later.
