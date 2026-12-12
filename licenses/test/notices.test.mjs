@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -514,6 +515,25 @@ test('the Cburnett licence text is the published BSD text, whole', () => {
   for (const part of ['Copyright \u00a9 The author', 'Redistributions of source code must retain the above copyright notice', 'Redistributions in binary form must reproduce the above copyright notice', 'Neither the name of The author nor the names of its contributors', 'This software is provided by The author and contributors "as is"', 'even if advised of the possibility of such damage.']) assert.ok(text.includes(part), part);
   const piece = policyFile.artwork.find((a) => a.textFile === 'BSD-3-cburnett-chess-pieces.txt');
   assert.ok(piece && piece.spdx === 'BSD-3-Clause' && /Cburnett/.test(piece.author) && piece.retrieved && piece.licenceSource);
+});
+
+test('runtime components outside the jars are listed for their profile with their texts, and a changed text fails', () => {
+  const sha = (file) => createHash('sha256').update(readFileSync(join(textsDir, file))).digest('hex');
+  const component = { name: 'Mantle', version: 'a commit', spdx: 'MIT', textFile: 'MIT-Mantle-2a8e2123.md', sha256: sha('MIT-Mantle-2a8e2123.md'), where: 'macOS', source: 'https://example.org', evidence: 'e', profiles: ['desktop'] };
+  const ffmpeg = { name: 'libffmpeg', version: 'v', spdx: 'LGPL-2.1-or-later', standard: 'LGPL-2.1', where: 'all', source: 'https://example.org', evidence: 'e', profiles: ['desktop'] };
+  const f = fixture({ jars: { 'a-1.jar': { LICENSE: 'MIT TEXT', 'a/A.class': 'x' } }, policy: { jars: { 'a-1.jar': entry() }, runtimeComponents: [component, ffmpeg] } });
+  const desktop = generateNotices({ ...f, profile: 'desktop' });
+  assert.deepEqual(desktop.problems, []);
+  assert.match(desktop.text, /## Runtime components outside the jars and packages above[\s\S]*### Mantle[\s\S]*### libffmpeg/);
+  assert.match(desktop.text, /Copyright \(c\) GitHub, Inc\./);
+  assert.match(desktop.text, /GNU LESSER GENERAL PUBLIC LICENSE/);
+  assert.equal(generateNotices({ ...f, profile: 'docker' }).text.includes('## Runtime components'), false, 'the Docker build does not ship them');
+  const changed = structuredClone(f.policy);
+  changed.runtimeComponents[0].sha256 = 'f'.repeat(64);
+  assert.match(generateNotices({ ...f, policy: changed, profile: 'desktop' }).problems.join(), /MIT-Mantle-2a8e2123\.md does not match its recorded SHA-256/);
+  const missing = structuredClone(f.policy);
+  missing.runtimeComponents[0].textFile = 'nope.md';
+  assert.match(generateNotices({ ...f, policy: missing, profile: 'desktop' }).problems.join(), /its licence text was not found/);
 });
 
 // ---- the real artifacts: skipped when they are not built, required where CI builds them ------------------------------

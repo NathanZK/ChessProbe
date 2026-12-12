@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildImageNotices } from '../build-notices.mjs';
 import { imageHead, lgplLibraries } from '../lib/image-notices.mjs';
+import { readZip } from '../lib/zip.mjs';
 import { NON_AFFILIATION } from '../lib/statements.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -69,8 +70,11 @@ test('the image head states the engine, the network file, the base images and th
   assert.match(head, /alpine-packages\.txt/);
 });
 
-test('the image notices for the real backend jar are complete, name the six elections and the LGPL text', { skip: !process.env.CHESSPROBE_JAR && !process.env.CHESSPROBE_REQUIRE_JAR ? 'set CHESSPROBE_JAR or CHESSPROBE_REQUIRE_JAR' : false }, () => {
-  const jar = process.env.CHESSPROBE_JAR ?? join(root, 'backend', 'build', 'libs', 'chessprobe-0.0.1-SNAPSHOT.jar');
+test('the image notices for the real backend jar are complete, name the six elections and the LGPL text', { skip: !process.env.CHESSPROBE_JAR && !process.env.CHESSPROBE_REQUIRE_JAR ? 'set CHESSPROBE_JAR or CHESSPROBE_REQUIRE_JAR' : false }, (t) => {
+  const libs = join(root, 'backend', 'build', 'libs');
+  const jar = process.env.CHESSPROBE_JAR ?? join(libs, readdirSync(libs).find((f) => f.endsWith('.jar') && !f.endsWith('-plain.jar')));
+  // The desktop branch builds its backend jar with the SQLite driver; that jar is not the one the Docker image runs.
+  if (readZip(readFileSync(jar)).has('BOOT-INF/lib/sqlite-jdbc-3.49.1.0.jar')) return t.skip('this backend jar has the desktop-only SQLite driver, so it is not the Docker image\'s jar');
   const text = buildImageNotices({ jar });
   assert.match(text, /inside `\/app\/app\.jar`/);
   assert.match(text, /GNU LESSER GENERAL PUBLIC LICENSE\n\s+Version 2\.1/);
