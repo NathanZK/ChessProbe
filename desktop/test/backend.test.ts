@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Backend, backendEnv, type BackendOptions, rotateLog, startBackend } from '../src/backend';
+import { type Backend, backendEnv, type BackendOptions, describeExit, rotateLog, startBackend } from '../src/backend';
 import { freePort } from '../src/port';
 
 // Compiled tests live in dist/test; the fixture is plain JavaScript and stays in test/fixtures.
@@ -158,4 +158,10 @@ test('an oversized log is moved aside at start, replacing the previous one', (t)
   rotateLog(logDir, 10);
   assert.equal(existsSync(file), false);
   assert.equal(readFileSync(`${file}.1`, 'utf8'), 'more than ten bytes');
+});
+
+test('an exit is described by its signal or code, so a crash is told from a clean stop in the log', () => {
+  assert.equal(describeExit({ code: 0, signal: null }), 'exit code 0');
+  assert.equal(describeExit({ code: 3, signal: null }), 'exit code 3');
+  assert.equal(describeExit({ code: null, signal: 'SIGKILL' }), 'killed by SIGKILL');
 });

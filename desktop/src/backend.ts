@@ -29,6 +29,11 @@ export interface BackendExit {
   signal: NodeJS.Signals | null;
 }
 
+/** How a backend process ended, for the log: a signal or an exit code (3 is the JVM's exit after an OutOfMemoryError). */
+export function describeExit(exit: BackendExit): string {
+  return exit.signal ? `killed by ${exit.signal}` : `exit code ${exit.code ?? 'unknown'}`;
+}
+
 export interface BackendOptions {
   command: string;
   args: string[];
@@ -193,7 +198,7 @@ export function startBackend(o: BackendOptions): Backend {
       }
       await Promise.race([sleep(STATUS_RETRY_MS, undefined, { ref: false }), exited]);
     }
-    throw new Error(fatal ?? 'The ChessProbe backend exited before it was ready.');
+    throw new Error(fatal ?? `The ChessProbe backend exited before it was ready (${describeExit(exit)}).`);
   })();
   ready.catch(() => {}); // callers may stop without ever awaiting readiness
 
