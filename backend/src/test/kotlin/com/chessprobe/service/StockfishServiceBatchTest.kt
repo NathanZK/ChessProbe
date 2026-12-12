@@ -525,7 +525,7 @@ class StockfishServiceBatchTest {
         assertEquals(SearchStatus.COMPLETED, result.candidateResults[valid.first]?.status)
         assertNull(result.candidateResults[invalid.first])
         assertEquals(2, result.shortlistedCount)
-        assertFalse(commands.any { it.startsWith("setoption name Hash") }, "Injected command reached the engine: $commands")
+        assertFalse(commands.any { it.contains("33554432") }, "Injected command reached the engine: $commands")
     }
 
     private fun createFakeProcess(handler: FakeProcess.(String, PrintWriter) -> Unit): FakeProcess {

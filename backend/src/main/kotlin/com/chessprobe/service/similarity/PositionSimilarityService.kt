@@ -11,6 +11,7 @@ import com.chessprobe.domain.continuation.SearchStatus
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
 import com.chessprobe.service.DynamicAnalysisOptions
+import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.GameOutcomeNormalizer
 import com.chessprobe.service.StockfishService
@@ -665,8 +666,11 @@ class PositionSimilarityService(
                                 ),
                             knownQueryResult = queryContinuation,
                         )
-                    }.onFailure { log.warn("Candidate continuation batch failed", it) }
-                        .getOrNull()
+                    }.onFailure {
+                        // No engine ran: report busy, not a failed engine.
+                        if (it is EngineCapacityException) batchError = CAPACITY_EXCEEDED
+                        log.warn("Candidate continuation batch failed", it)
+                    }.getOrNull()
                 },
                 onCapacityExceeded = { null },
             ) ?: return CandidateContinuationsResolution(

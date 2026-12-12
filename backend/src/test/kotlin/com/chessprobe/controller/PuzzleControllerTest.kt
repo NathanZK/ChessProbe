@@ -3,6 +3,8 @@ package com.chessprobe.controller
 import com.chessprobe.domain.ContinuationMode
 import com.chessprobe.dto.TrainingAttemptRequest
 import com.chessprobe.dto.TrainingAttemptResponse
+import com.chessprobe.service.EngineCapacityException
+import com.chessprobe.service.MoveEvaluationService
 import com.chessprobe.service.TrainingAttemptService
 import com.chessprobe.service.continuation.ContinuationResult
 import com.chessprobe.service.continuation.ContinuationService
@@ -10,6 +12,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -18,6 +21,7 @@ import org.springframework.http.MediaType
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -122,5 +126,34 @@ class PuzzleControllerTest {
                     .param("fen", fen)
                     .param("mode", "ENGINE"),
             ).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `a busy engine answers 503 with Retry-After on both interactive engine endpoints`() {
+        val moveEvaluationService: MoveEvaluationService = mock()
+        whenever(continuationService.getContinuation(any(), any())).thenThrow(EngineCapacityException("all slots busy"))
+        whenever(moveEvaluationService.evaluateMove(any(), any())).thenThrow(EngineCapacityException("all slots busy"))
+        val busyMvc =
+            MockMvcBuilders
+                .standaloneSetup(
+                    PuzzleController(
+                        trainingAttemptService = trainingAttemptService,
+                        continuationService = continuationService,
+                        moveEvaluationService = moveEvaluationService,
+                    ),
+                ).setControllerAdvice(GlobalExceptionHandler())
+                .setMessageConverters(MappingJackson2HttpMessageConverter(objectMapper))
+                .build()
+
+        listOf(
+            get("/api/puzzles/continuation").param("fen", FEN),
+            get("/api/puzzles/evaluate-move").param("fen", FEN).param("move", "e4"),
+        ).forEach { request ->
+            busyMvc
+                .perform(request)
+                .andExpect(status().isServiceUnavailable)
+                .andExpect(header().string("Retry-After", "5"))
+                .andExpect(jsonPath("$.error").value("ENGINE_BUSY"))
+        }
     }
 }

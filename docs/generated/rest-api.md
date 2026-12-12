@@ -1300,6 +1300,7 @@ Exceptions mapped by `@ExceptionHandler` methods to an `ErrorResponse` body (`er
 | `UnauthenticatedException` | UNAUTHORIZED | `UNAUTHENTICATED` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `CsrfException` | FORBIDDEN | `CSRF_FAILED` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `NoSuchElementException` | NOT_FOUND | `NOT_FOUND` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
+| `EngineCapacityException` | SERVICE_UNAVAILABLE | `ENGINE_BUSY` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `ClusterSupersededException` | NOT_FOUND | `CLUSTER_SUPERSEDED` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `AccountNotFoundException` | NOT_FOUND | `ACCOUNT_NOT_FOUND` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `PlayerNotFoundException` | NOT_FOUND | `PLAYER_NOT_FOUND` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |

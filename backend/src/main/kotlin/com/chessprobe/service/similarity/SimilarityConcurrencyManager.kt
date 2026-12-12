@@ -6,9 +6,13 @@ import java.util.concurrent.Semaphore
 
 /**
  * Caps how much engine-heavy work runs at once, without queueing: one shared permit pool gates dynamic
- * position-similarity sessions, each position of an account or game analysis job, and per-cluster evaluation in
- * recurring weakness discovery (analysis jobs and discovery retry when no permit is free). Background precompute of stored
- * continuations never holds a permit; it only waits for [isIdle] before starting its next position.
+ * position-similarity sessions (including query-time continuation resolution) and each position of an account or
+ * game analysis job; analysis jobs retry when no permit is free. Background precompute of stored continuations
+ * never holds a permit; it only waits for [isIdle] before starting its next position. Move evaluation and
+ * continuation take no permit.
+ *
+ * This is work admission only. How many Stockfish processes exist is limited separately, at the launch point, by
+ * `StockfishService` (`chess.stockfish.max-processes`); a permit is not a process.
  *
  * @param maxConcurrentSessions permit count from `chess.similarity.dynamic.max-concurrent-sessions`
  *   (default 2); must be >= 1 or bean creation fails with [IllegalArgumentException].
@@ -29,7 +33,7 @@ class SimilarityConcurrencyManager(
 
     private val semaphore = Semaphore(maxConcurrentSessions)
 
-    /** True when no permit is held, i.e. no similarity search, game analysis or cluster evaluation is running now. */
+    /** True when no permit is held, i.e. no similarity search or game or account analysis is running now. */
     fun isIdle(): Boolean = semaphore.availablePermits() == maxConcurrentSessions
 
     /** True when at least one permit is free now. */

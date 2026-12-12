@@ -144,13 +144,25 @@ class GameAnalysisService(
         // First-occurrence order, so the earliest mistakes appear first.
         val byPosition = missing.groupBy { GameParserService.generateHash(it.fen) }
         for ((hash, plies) in byPosition) {
+            var engineBusy = false
             val ran =
                 queue.withPermit {
                     runCatching {
                         engineAnalysisService.analyzePosition(position(hash, plies.first().fen), null, plies.map { it.move })
-                    }.onFailure { log.error("Failed to analyse a position of game {}", gameId, it) }
+                    }.onFailure {
+                        // Busy, refused (shutdown) or interrupted: nothing was evaluated, so stop instead of failing each ply.
+                        if (it.engineNeverRan()) {
+                            engineBusy = true
+                        } else {
+                            log.error(
+                                "Failed to analyse a position of game {}",
+                                gameId,
+                                it,
+                            )
+                        }
+                    }
                 }
-            if (!ran) break
+            if (!ran || engineBusy) break
         }
         return {}
     }

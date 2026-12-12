@@ -11,6 +11,7 @@ import com.github.bhlangonijr.chesslib.Piece
 import com.github.bhlangonijr.chesslib.PieceType
 import com.github.bhlangonijr.chesslib.move.Move
 import com.github.bhlangonijr.chesslib.move.MoveList
+import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.io.BufferedReader
@@ -140,13 +141,20 @@ data class BatchContinuationResult(
  * [properties] supplies the binary path and the `require-mock` guard; with `require-mock` on, launching anything but
  * a mock/test-double path throws [IllegalStateException]. [processStarter] launches the engine from a command line
  * (test seam).
+ *
+ * Every engine process, from every entry point, is launched through [launch]: at most `properties.maxProcesses` are
+ * alive at once, a slot is freed only when its process has exited, and [shutdown] kills what is still running. A
+ * launch that cannot get a slot within [processWaitMs] throws [EngineCapacityException], which no entry point turns
+ * into an engine failure or an empty result. Held work permits (`SimilarityConcurrencyManager`) are acquired first and
+ * never requested again while a slot is held, and a slot holder never waits for a permit, so the two cannot deadlock.
  */
 @Service
 class StockfishService(
     val properties: StockfishProperties = StockfishProperties(),
-    val processStarter: (List<String>) -> Process = { ProcessBuilder(it).start() },
+    private val processStarter: (List<String>) -> Process = { ProcessBuilder(it).start() },
     private val binaryDigestProvider: (() -> String)? = null,
     private val engineResponseTimeoutMs: Long = DEFAULT_ENGINE_RESPONSE_TIMEOUT_MS,
+    private val processWaitMs: Long = DEFAULT_PROCESS_WAIT_MS,
 ) {
     private val logger = LoggerFactory.getLogger(StockfishService::class.java)
     private val fenValidator = FenPositionValidator()
@@ -183,19 +191,24 @@ class StockfishService(
             Thread(runnable).apply { isDaemon = true }
         }
 
-    private fun startProcess(): Process {
-        val path = properties.path
-        if (properties.requireMock) {
-            val isMock = path.contains("mock") || path.contains("test-double")
-            if (!isMock || path == "stockfish") {
-                throw IllegalStateException(
-                    "Launching real Stockfish process is forbidden when chess.stockfish.require-mock=true. " +
-                        "Configured path was: '$path'. Please configure a deterministic test double.",
-                )
-            }
-        }
-        return processStarter(listOf(path))
+    /** The process limiter; `limiter.liveCount` is the number of engine processes started and not yet exited. */
+    internal val limiter = EngineProcessLimiter(properties.maxProcesses, processWaitMs)
+
+    /**
+     * The only place an engine process is started: applies the `require-mock` guard, then takes a slot from the
+     * [EngineProcessLimiter] and starts [command].
+     *
+     * @throws EngineCapacityException when no slot became free in time.
+     * @throws InterruptedException when interrupted while waiting; the interrupt status is restored first.
+     * @throws EngineLaunchRefusedException after [shutdown], or when `require-mock` forbids the configured path.
+     */
+    private fun launch(command: List<String>): Process {
+        if (properties.requireMock) requireMockPath(properties.path)
+        return limiter.launch { processStarter(command) }
     }
+
+    /** Refuses new launches and kills every engine process still running; their slots free as they exit. */
+    @PreDestroy fun shutdown() = limiter.shutdown()
 
     /**
      * Executes engine MultiPV analysis for a given FEN position to determine the top-N engine candidate moves.
@@ -211,7 +224,7 @@ class StockfishService(
         multiPv: Int,
     ): List<EngineCandidate> {
         val safeFen = toEngineFen(fen)
-        val process = startProcess()
+        val process = launch(listOf(properties.path))
         val reader = BufferedReader(InputStreamReader(process.inputStream))
         val writer = OutputStreamWriter(process.outputStream)
 
@@ -224,6 +237,7 @@ class StockfishService(
             try {
                 sendCommand("uci")
                 waitForToken(process, reader, "uciok")
+                sendCommand(UCI_OPTION_COMMANDS)
                 sendCommand("setoption name MultiPV value $multiPv")
                 sendCommand("isready")
                 waitForToken(process, reader, "readyok")
@@ -342,7 +356,13 @@ class StockfishService(
                 SearchStatus.COMPLETED -> completed++
                 SearchStatus.INTERRUPTED -> {}
                 SearchStatus.FAILED -> {
-                    val (newRestarts, success) = handleCandidateFailure(session, restarts)
+                    val (newRestarts, success) =
+                        try {
+                            handleCandidateFailure(session, restarts)
+                        } catch (_: EngineCapacityException) {
+                            fallbackReason = "CAPACITY_EXCEEDED" // a batch cut short by a busy engine, not a dead one
+                            break
+                        }
                     restarts = newRestarts
                     if (!success) {
                         fallbackReason = "ENGINE_UNRESPONSIVE"
@@ -380,15 +400,16 @@ class StockfishService(
 
         fun initialize(): Boolean =
             try {
-                val proc = startProcess()
+                val proc = launch(listOf(properties.path))
                 process = proc
                 reader = BufferedReader(InputStreamReader(proc.inputStream))
                 writer = OutputStreamWriter(proc.outputStream)
                 performHandshake()
                 true
             } catch (e: Exception) {
-                logger.warn("Failed to initialize Stockfish process", e)
                 close()
+                if (e.launchRefused()) throw e
+                logger.warn("Failed to initialize Stockfish process", e)
                 false
             }
 
@@ -410,6 +431,7 @@ class StockfishService(
             val r = reader ?: throw IOException("Stockfish reader not available")
             sendCommand("uci")
             waitForToken(proc, r, "uciok")
+            sendCommand(UCI_OPTION_COMMANDS)
             sendCommand("setoption name MultiPV value $multiPv")
             sendCommand("isready")
             waitForToken(proc, r, "readyok")
@@ -619,7 +641,7 @@ class StockfishService(
         historicalSanMoves: List<String>,
     ): Map<String, PositionAnalysis> {
         val safeFen = toEngineFen(fen)
-        val process = startProcess()
+        val process = launch(listOf(properties.path))
         val reader = BufferedReader(InputStreamReader(process.inputStream))
         val writer = OutputStreamWriter(process.outputStream)
 
@@ -631,6 +653,7 @@ class StockfishService(
         try {
             sendCommand("uci")
             waitForToken(process, reader, "uciok")
+            sendCommand(UCI_OPTION_COMMANDS)
 
             val results = mutableMapOf<String, PositionAnalysis>()
 
@@ -692,7 +715,7 @@ class StockfishService(
             val move = board.undoMove()
             val uciMove = move.toString()
 
-            val process = startProcess()
+            val process = launch(listOf(properties.path))
             val reader = BufferedReader(InputStreamReader(process.inputStream))
             val writer = OutputStreamWriter(process.outputStream)
 
@@ -704,11 +727,13 @@ class StockfishService(
             try {
                 sendCommand("uci")
                 waitForToken(process, reader, "uciok")
+                sendCommand(UCI_OPTION_COMMANDS)
                 return awaitEngine(process) { runGoDepth(safeFen, uciMove, depth, reader, ::sendCommand) }
             } finally {
                 terminateProcess(process, ::sendCommand)
             }
         } catch (e: Exception) {
+            if (e.launchRefused()) throw e
             logger.error("Failed to evaluate single move $sanMove in FEN $fen", e)
             return null
         }
@@ -777,9 +802,10 @@ class StockfishService(
      * variation.
      *
      * Without [reader] it starts a subprocess (1 thread, 16 MB hash), waits for `readyok` within the engine response
-     * timeout, then blocks up to [timeoutMs] milliseconds for the search. It never throws on that path: a timeout, IO
-     * failure or interrupt (the interrupt flag is restored) is logged and returns
-     * `FullPvAnalysisResult(0, emptyList())`, and the process is always closed. When [reader] is supplied (test seam),
+     * timeout, then blocks up to [timeoutMs] milliseconds for the search. Once the process runs, a timeout, IO failure
+     * or interrupt (the interrupt flag is restored) is logged and returns `FullPvAnalysisResult(0, emptyList())`, and
+     * the process is always closed. A launch that never happens is not an engine answer and throws: no free slot
+     * ([EngineCapacityException]), shutdown or `require-mock` ([EngineLaunchRefusedException]), or an interrupt while waiting. When [reader] is supplied (test seam),
      * no subprocess is started; commands go to [sendCommand], output is parsed from [reader] with no timeout, and
      * exceptions propagate.
      */
@@ -795,11 +821,10 @@ class StockfishService(
             sendCommand("uci\nisready\nposition fen $safeFen\ngo depth $targetDepth")
             FullPvParser.parseFullPvOutput(reader)
         } else {
-            val context = SubprocessContext(processStarter, resolvedExecutablePath)
+            val context = SubprocessContext(::launch, resolvedExecutablePath)
             try {
                 context.start()
-                context.send("uci\nsetoption name Threads value $UCI_THREADS\nsetoption name Hash value $UCI_HASH_MB")
-                context.send("setoption name Ponder value $UCI_PONDER\nisready")
+                context.send("uci\n$UCI_OPTION_COMMANDS\nisready")
                 val proc = context.process ?: throw IOException("Stockfish process not available")
                 context.reader?.let { waitForToken(proc, it, "readyok") }
                 context.send("position fen $safeFen\ngo depth $targetDepth")
@@ -809,6 +834,8 @@ class StockfishService(
                     )
                 future.get(timeoutMs, TimeUnit.MILLISECONDS)
             } catch (e: Exception) {
+                // A refused launch (no slot, shutdown, require-mock) is not an engine answer and must not look like one.
+                if (context.process == null && e !is IOException) throw e
                 if (e is InterruptedException) Thread.currentThread().interrupt()
                 logger.warn("analyzeFullPv failed for FEN {}", fen, e)
                 FullPvAnalysisResult(0, emptyList())
@@ -832,12 +859,13 @@ class StockfishService(
             return terminalRoot
         }
 
-        val context = SubprocessContext(processStarter = { _ -> startProcess() }, executablePath = resolvedExecutablePath)
+        val context = SubprocessContext(processStarter = { _ -> launch(listOf(properties.path)) }, executablePath = resolvedExecutablePath)
         try {
             context.start()
         } catch (e: Exception) {
-            logger.warn("Forcing PV search failed to start process for FEN {}", fen, e)
             context.close()
+            if (e !is IOException) throw e
+            logger.warn("Forcing PV search failed to start process for FEN {}", fen, e)
             return buildFallbackResult(fen, TerminationReason.ENGINE_ERROR)
         }
 
@@ -902,7 +930,7 @@ class StockfishService(
         if (context.isClosed()) {
             return SearchOutput(emptyList(), null, false)
         }
-        context.send("uci\nisready\nposition fen $fen\ngo depth ${options.maxDepth} nodes ${options.maxNodes}")
+        context.send("uci\n$UCI_OPTION_COMMANDS\nisready\nposition fen $fen\ngo depth ${options.maxDepth} nodes ${options.maxNodes}")
         val r = context.reader ?: throw IllegalStateException("Reader unavailable")
         return readSearchOutput(r, context::send, options)
     }
@@ -1033,14 +1061,17 @@ class StockfishService(
      * identification that callers can use without a running engine.
      */
     companion object {
-        /** Engine `Threads` option used by [analyzeFullPv]. */
+        /** Engine `Threads` option sent on every launch path. */
         const val UCI_THREADS: Int = 1
 
-        /** Engine `Hash` size in MB used by [analyzeFullPv]. */
+        /** Engine `Hash` size in MB sent on every launch path. */
         const val UCI_HASH_MB: Int = 16
 
-        /** Engine `Ponder` option used by [analyzeFullPv]. */
+        /** Engine `Ponder` option sent on every launch path. */
         const val UCI_PONDER: Boolean = false
+
+        /** How long a launch waits for a free process slot before it fails with [EngineCapacityException]. */
+        const val DEFAULT_PROCESS_WAIT_MS: Long = 10_000L
 
         /** Upper bound for one engine read phase (handshake or one search) before the process is killed. */
         const val DEFAULT_ENGINE_RESPONSE_TIMEOUT_MS: Long = 60_000L
@@ -1135,6 +1166,22 @@ class StockfishService(
                     else -> EvalScore(cp = null, mate = -value)
                 }
             }
+    }
+}
+
+/** The engine options every launch path sends right after `uciok`. */
+private const val UCI_OPTION_COMMANDS: String =
+    "setoption name Threads value ${StockfishService.UCI_THREADS}\n" +
+        "setoption name Hash value ${StockfishService.UCI_HASH_MB}\n" +
+        "setoption name Ponder value ${StockfishService.UCI_PONDER}"
+
+/** The test guard behind `chess.stockfish.require-mock`: only a mock or test-double path may be launched. */
+private fun requireMockPath(path: String) {
+    if (path == "stockfish" || !(path.contains("mock") || path.contains("test-double"))) {
+        throw EngineLaunchRefusedException(
+            "Launching real Stockfish process is forbidden when chess.stockfish.require-mock=true. " +
+                "Configured path was: '$path'. Please configure a deterministic test double.",
+        )
     }
 }
 
