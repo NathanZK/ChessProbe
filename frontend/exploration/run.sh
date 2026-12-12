@@ -22,7 +22,7 @@ for port in 3000 8080 5432; do
   fi
 done
 [ -f .next/BUILD_ID ] || { echo "no frontend build: run npm run build first"; exit 2; }
-docker image inspect chessprobe-backend:e2e >/dev/null 2>&1 || { echo "missing image chessprobe-backend:e2e (docker build -t chessprobe-backend:e2e ../backend)"; exit 2; }
+docker image inspect chessprobe-backend:e2e >/dev/null 2>&1 || { echo "missing image chessprobe-backend:e2e (docker build -f ../backend/Dockerfile -t chessprobe-backend:e2e ..)"; exit 2; }
 if ! curl -s -o /dev/null http://localhost:8085; then
   node ../scripts/test-double/server.js >"$out/test-double.log" 2>&1 &
   double=$!

@@ -19,7 +19,15 @@ name: Docs
       - 'scripts/build-docs-site.mjs'
       - 'scripts/verify-site*.mjs'
       - 'scripts/website.test.mjs'
+      - 'scripts/generate-sounds*.mjs'
       - 'website/**'
+      # The third-party notices inventory and the page generated from it (#1019).
+      - 'licenses/**'
+      # What the inventory is checked against (the backend jar's libraries).
+      - 'backend/build.gradle.kts'
+      - 'backend/Dockerfile'
+      - 'backend/Dockerfile.dockerignore'
+      - 'docker-compose.yml'
       # The demo's base-path handling (#986).
       - 'frontend/**'
       - '.github/workflows/docs.yml'
@@ -46,7 +54,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs scripts/website.test.mjs
+      - run: node --test scripts/generate-docs.test.mjs scripts/verify-site.test.mjs scripts/website.test.mjs scripts/generate-sounds.test.mjs licenses/test/*.test.mjs
       - run: node scripts/generate-docs.mjs
       - name: Fail when docs/generated is stale
         run: |
@@ -66,6 +74,27 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
+
+  # The reviewed licence inventory (licenses/policy.json) must still describe the jar the backend builds (#1019, #1026).
+  # Not part of the ci-gate: a new library fails here until it is reviewed, on pull requests only.
+  licence-inventory:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: ./gradlew bootJar -x test
+        working-directory: backend
+      - run: CHESSPROBE_REQUIRE_JAR=1 node --test licenses/test/*.test.mjs
 
   site:
     runs-on: ubuntu-latest
@@ -132,6 +161,15 @@ jobs:
       - name: Add the demo to the site
         # Jekyll's output is owned by root.
         run: sudo cp -r frontend/out build/_site/demo
+      # The notices page of the website and the demo, generated from the reviewed inventory (licenses/) and the demo export
+      # just built; it fails when something in the export is not accounted for. The licence tests run here against the
+      # real export (CHESSPROBE_REQUIRE_UI makes a missing one a failure instead of a skip).
+      - name: Write the third-party notices page
+        run: |
+          CHESSPROBE_REQUIRE_UI=1 node --test licenses/test/*.test.mjs
+          node licenses/build-web-notices.mjs --ui=frontend/out --out=build/web-notices/index.html
+          test ! -e build/_site/third-party-notices
+          sudo cp -r build/web-notices build/_site/third-party-notices
       # Fails when a page or asset would 404 under the base path the site was built for (#986).
       - name: Load the built site under its base path
         env:

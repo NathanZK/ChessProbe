@@ -1,0 +1,10 @@
+{
+  "build": "21.0.11+10",
+  "setupJava": "21.0.11+10.0.LTS",
+  "source": {
+    "tag": "jdk-21.0.11+10",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.11%2B10/OpenJDK21U-jdk-sources_21.0.11_10.tar.gz",
+    "sha256": "891a3dd2341c37580fb81b56c4262f135e90c8f2acb059adb6ff0fdd76ae4385",
+    "evidence": "the sha256 of the asset on the temurin21-binaries release jdk-21.0.11+10 (GitHub's recorded digest); release-sources.mjs downloads it and checks it"
+  }
+}

@@ -10,19 +10,19 @@ StrykerJS runs on demand locally and weekly in a separate workflow (see [Schedul
 
 Mutation testing is executed on demand using npm scripts within the `frontend/` directory.
 
-### Default Execution (Verified Candidate Targets)
+### Running one shard of the weekly scope
 
-When run without arguments, Stryker runs against the verified pure domain and calculation utilities configured in `frontend/stryker.config.mjs`:
+The weekly run mutates the files `config/mutation-scope.json` assigns to each frontend shard (`config/mutation-shards.json`). To run one shard locally:
 
 ```bash
 cd frontend
-npm run test:mutation
+MUTATION_TIER=$(node ../scripts/mutation-plan.mjs tier frontend frontend-utils) \
+  npm run test:mutation -- --mutate="$(node ../scripts/mutation-plan.mjs files frontend frontend-utils)" --reporters json,clear-text
 ```
 
-This defaults to mutating:
-- `src/utils/urlUtils.ts` (tested by `src/__tests__/urlUtils.test.ts`)
-- `src/utils/chessGame.ts` (tested by `src/__tests__/ChessGameHistory.test.ts`)
-- `src/utils/positionImport.ts` (tested by `src/__tests__/positionImport.test.ts`)
+### Default Execution
+
+Without `--mutate`, `npm run test:mutation` mutates **every** production file under `src/` (about 17,000 mutants, hours of runtime). Pass `--mutate` with one file or a shard's file list for a local run.
 
 ### Parameterized Targeting
 
@@ -75,12 +75,17 @@ Historical mutation testing audit results across candidate files and test suites
 
 ---
 
-## 3. Qualitative Runtime Expectations
+## 3. Runtime Expectations
 
-Runtime for frontend mutation testing is determined by:
-1. **Mutant count**: The volume of mutation operators generated across candidate AST nodes (e.g. 118 mutants in `urlUtils.ts`, 241 in `positionImport.ts`).
-2. **Individual test execution time & worker pool**: Tests execute via `@stryker-mutator/vitest-runner` with in-process worker pooling (9 concurrency processes).
-3. **Pure logic vs React/DOM rendering**: Pure TypeScript utilities (`urlUtils.ts`, `chessGame.ts`, `positionImport.ts`) execute in-memory with sub-second Vitest executions. Full React components (`components/*`) requiring jsdom bootstrapping, DOM reconciliations, and `@testing-library/react` wrappers incur substantial execution time multipliers.
+Stryker runs a mutant against the tests that cover it (`coverageAnalysis: 'perTest'`), several mutants at once in separate Vitest runners. Mutants on lines every render executes are covered by hundreds of UI tests, so they are the slow ones.
+
+**Verified locally** (10-core Mac, 8 Stryker workers, 2026-12-11):
+- Dry run over all 111 production files: 16,913 mutants generated with every mutator on, 1,178 tests, 1 minute 6 seconds.
+- Shard `frontend-services` (3 files, `src/services/api.ts` and two small ones): 1,669 mutants in 15 minutes 38 seconds (about 0.6 s per mutant). Its report was lost to a shell mistake, so its counts come from Stryker's progress output.
+- Four small files of `src/utils` as a custom target: 190 mutants in 2 minutes 14 seconds, with a complete `mutation.json` that went through the aggregation and the scope checks.
+- `frontend-utils` was started and abandoned at 698 of 2,785 mutants after 9 minutes, with Stryker projecting about 1 hour 23 minutes.
+
+**Not run, estimated only:** the other shards (`hooks`, `components-a` to `-d`, `utils`) have not been executed end to end. Their mutant counts come from the dry run and are between about 2,000 and 3,650 each (`utils` 2,811, `hooks` 3,188, the largest components shard 3,647). On a GitHub runner (4 vCPUs, 3 Stryker workers) the earlier five-file run took 37 to 52 minutes for about 1,000 judged mutants, which is 2 to 3 seconds per mutant. That puts a shard at roughly 1.5 to 3 hours, against the 350-minute shard timeout, and about 17 runner-hours per week in total. These numbers are unverified until the first scheduled run: its summary lists the minutes per shard. If a shard comes close to the timeout, split it by editing the file rules in `config/mutation-scope.json` and `config/mutation-shards.json`.
 
 ---
 
@@ -117,24 +122,34 @@ ChessProbe classifies frontend mutants into the following structured taxonomy:
 
 ---
 
-## 5. Candidate Selection Criteria & Boundaries
+## 5. Scope Policy and Boundaries
 
-### Prerequisites for Candidate Files
-A frontend file is an appropriate candidate for mutation testing if and only if it meets:
-1. **Pure algorithmic / domain calculation logic**: Core logic consisting of deterministic calculations, string parsing, FEN/PGN transformations, or URL validation.
-2. **High risk of false confidence**: Logic where conventional line coverage can pass with weak, vacuous, or directional assertions.
-3. **Complete isolation**: Zero dependencies on browser DOM (`document`, `window`), HTTP network calls, or React component rendering.
-4. **Fast, isolated unit test execution**: The unit test suite executes rapidly in memory without DOM bootstrapping or timer mocks.
+The scheduled run's target is substantially all frontend production logic: `utils`, `hooks`, `services`, `components`, `app`, and the demo-mode code. Scope is declared in `config/mutation-scope.json` (rules, first match wins): each production file is **measured** (with a shard and a subsystem), **excluded** with a reason, or **deferred**. A file matching no rule fails the run, and so does a measured file that produced no judged mutants or whose mutants no test reaches, unless its rule says `expectNoMutants` or `expectUnreached` (see [Scope policy](mutation-testing.md#5-scope-policy-and-boundaries)). Do not exclude a file because it is poorly tested.
 
-### Non-targets (Explicitly Excluded)
-The following are non-targets for StrykerJS mutation testing:
-- **React Components (`src/components/*`)**: UI rendering, layout, Tailwind styling, and JSX hierarchy.
-- **Next.js Pages & Routes (`src/app/*`)**: Route handlers, layout wrappers, and navigation tabs.
-- **Browser Store Singletons (`src/utils/browserStores.ts`)**: LocalStorage wrapper singletons.
-- **Integration Test Suites**: Full component interaction tests involving multi-tab navigation or sound playback.
-- **Unconstrained Whole-Codebase Sweeps**: Running mutation testing across all frontend source files without filters.
+### Shards
 
----
+`frontend-utils` (`utils`, `demo`, `types`), `frontend-hooks`, `frontend-services`, and `frontend-components-a` to `-d` (components split by size, with `src/app` in the last). Logic shards run with every mutator on; the components shards run with the presentation tier.
+
+### Mutators
+
+| Mutator | Treatment | Why |
+|---|---|---|
+| `LogicalOperator`, `ArithmeticOperator`, `UnaryOperator`, `UpdateOperator`, `AssignmentOperator` | on | They change conditions and calculations. The pilot excluded them without a recorded reason, which hid real logic mutants. |
+| `MethodExpression`, `OptionalChaining`, `Regex` | on | Parsing, URL handling and guards are logic; survivors point at untested inputs. |
+| `ArrowFunction` | on | A handler or callback replaced by a no-op is what an interaction test must catch. |
+| `StringLiteral` | on for logic code, **off for presentation code** | Logic code compares strings (game types, platform names). In components they are class names, copy and aria text that jsdom tests do not pin. |
+| `ObjectLiteral` | on for logic code, **off for presentation code** | In components they are inline style and prop objects. |
+
+The two presentation exclusions are in `frontend/stryker.config.mjs`; the summary reports the Ignored mutants separately.
+
+### Legitimate exclusions
+- `src/demo/data/**`: recorded fixture data (a data import, no logic).
+
+### Cost
+Stryker has no native sharding, so each shard repeats the dry run (about one minute). Components covered by hundreds of UI tests are the slowest and the most likely to time out.
+
+### Not in scope
+- Pull-request CI: mutation testing never runs there.
 
 ## 6. Troubleshooting
 

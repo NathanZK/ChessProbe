@@ -36,9 +36,14 @@ jobs:
           filters: |
             shell:
               - 'desktop/**'
+              # The shared licence inventory and generator the desktop notices are made from.
+              - 'licenses/**'
+              - 'LICENSE'
               - '.github/workflows/desktop.yml'
             app:
               - 'desktop/**'
+              - 'licenses/**'
+              - 'LICENSE'
               - 'frontend/**'
               - 'backend/**'
               - 'API_CONTRACT.md'
@@ -89,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '21.0.11+10.0.LTS'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-node@v4
