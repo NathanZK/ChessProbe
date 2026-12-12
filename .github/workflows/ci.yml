@@ -13,7 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A push to main gets its own group: a main run that waits for the docker-hub reviewer (up to 30 days) must not hold
+  # back the runs of later pushes, which would queue behind it.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   # A newer push to a PR supersedes the old run; a started main run is never cancelled mid-publish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -53,6 +55,7 @@ jobs:
               - 'API_CONTRACT.md'
             docker:
               - 'backend/**'
+              - 'scripts/smoke-image.sh'
               - 'licenses/**'
               - 'LICENSE'
               - '.github/workflows/ci.yml'
@@ -156,25 +159,9 @@ jobs:
           load: true
           cache-from: type=gha,scope=backend-arm64
           cache-to: type=gha,scope=backend-arm64,mode=max
-      - name: Smoke check container runtime and app.jar
-        run: |
-          docker run --rm --entrypoint java chessprobe-backend:test -version
-          docker run --rm --entrypoint test chessprobe-backend:test -s /app/app.jar
-      - name: Smoke check Stockfish UCI handshake
-        run: |
-          set -eo pipefail
-          output=$(printf "uci\nquit\n" | timeout 15s docker run --rm -i --entrypoint stockfish chessprobe-backend:test)
-          echo "$output"
-          echo "$output" | grep -q "uciok"
-      - name: Smoke check the image carries its licences, notices and labels
-        run: |
-          set -eo pipefail
-          docker run --rm --entrypoint ls chessprobe-backend:test -R /licenses | tee /tmp/licenses.txt
-          for f in THIRD-PARTY-NOTICES.md ChessProbe-LICENSE.txt LGPL-2.1-hibernate-orm-6.5.3.txt alpine-packages.txt alpine-release.txt java-runtime-release.txt Copying.txt AUTHORS; do grep -qx "$f" /tmp/licenses.txt; done
-          docker run --rm --entrypoint grep chessprobe-backend:test -c "nn-1a298aa575a0.nnue" /licenses/THIRD-PARTY-NOTICES.md
-          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -qx "${{ github.sha }}"
-          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' | grep -qx "https://github.com/NathanZK/ChessProbe"
-          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "io.github.nathanzk.chessprobe.notices" }}' | grep -qx "/licenses/THIRD-PARTY-NOTICES.md"
+      # Java, the engine (UCI handshake, isready, the pinned network file, a MultiPV search), /licenses and the labels.
+      - name: Smoke check the image
+        run: scripts/smoke-image.sh chessprobe-backend:test "${{ github.sha }}"
       # The Dockerfile's Stockfish tag, commit, network hash and base image digests must match licenses/policy.json.
       - uses: actions/setup-node@v4
         with:
@@ -189,40 +176,88 @@ jobs:
           docker run --rm --entrypoint cat chessprobe-backend:test /lib/apk/db/installed > "$RUNNER_TEMP/installed"
           docker run --rm --entrypoint find chessprobe-backend:test /licenses -type f > "$RUNNER_TEMP/licence-files"
           CHESSPROBE_REQUIRE_ALPINE=1 CHESSPROBE_APK_DB="$RUNNER_TEMP/installed" CHESSPROBE_IMAGE_LICENCE_FILES="$RUNNER_TEMP/licence-files" node --test licenses/test/alpine.test.mjs
-      # PUBLISHING IS PAUSED BY DEFAULT while the image's third-party licence compliance is resolved (#977).
-      # The image is built and smoke-tested on every run; it is pushed to Docker Hub only when the repository
-      # variable DOCKER_PUBLISH_ENABLED is 'true' (GitHub compares strings case-insensitively; unset = paused).
-      # To resume, once the image carries its licence texts, notices and source pointers and installs a pinned
-      # Stockfish: (1) the old Docker Hub token was revoked (owner-reported) and its GitHub secret deleted on
-      # 2026-12-11; DOCKERHUB_USERNAME is still stored. (2) Do NOT recreate DOCKERHUB_TOKEN as a repository secret:
-      # re-runs of older main runs (allowed for 30 days) use the old ungated workflow and would be able to push
-      # again. Instead move the login and push into a separate main-only job with `environment: docker-hub`
-      # (deployment branch policy main, a required reviewer) and store the new token as that environment's secret.
-      # (3) Then set the variable (`gh variable set DOCKER_PUBLISH_ENABLED --body true`); deleting it pauses again.
-      # Nothing here deletes or changes tags that are already on Docker Hub. The job also runs only when
-      # backend/**, licenses/**, LICENSE or this file changes. Its build context is the repository root so the image can
-      # carry /licenses (backend/Dockerfile.dockerignore keeps the rest out). The image now carries its notices and a
-      # pinned Stockfish; #1018 criterion 5 (a separate main-only publish job in a reviewer-protected `docker-hub`
-      # environment) is still to do before DOCKER_PUBLISH_ENABLED is set.
+      # Nothing in this job publishes. Publishing is the separate `publish` job below, which only runs when the repository
+      # variable DOCKER_PUBLISH_ENABLED is 'true' (unset = paused) and then waits for the approval of the `docker-hub`
+      # environment's required reviewer. This step only says why an image was not published.
       - name: Say why the image is not published
         if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.fork || github.event_name != 'push' || vars.DOCKER_PUBLISH_ENABLED != 'true') }}
         env:
           DOCKER_PUBLISH_ENABLED: ${{ vars.DOCKER_PUBLISH_ENABLED }}
         run: |
-          echo "Docker publish skipped on main: needs a non-fork repository (fork=${{ github.event.repository.fork }}), a push event (event=${{ github.event_name }}) and the repository variable DOCKER_PUBLISH_ENABLED set to true (DOCKER_PUBLISH_ENABLED='${DOCKER_PUBLISH_ENABLED}'). Publishing is paused until the image's licence compliance is resolved." >> "$GITHUB_STEP_SUMMARY"
+          echo "Docker publish skipped on main: needs a non-fork repository (fork=${{ github.event.repository.fork }}), a push event (event=${{ github.event_name }}) and the repository variable DOCKER_PUBLISH_ENABLED set to true (DOCKER_PUBLISH_ENABLED='${DOCKER_PUBLISH_ENABLED}'). Publishing is paused until the owner enables it, and then needs the approval of the docker-hub environment." >> "$GITHUB_STEP_SUMMARY"
+
+  # PUBLISHING IS PAUSED BY DEFAULT while the image's third-party licence compliance is resolved (#977, #1018).
+  # This is the only job that can reach Docker Hub. It is separate from the build and smoke checks, runs only for a
+  # push to main of the upstream repository, only when the repository variable DOCKER_PUBLISH_ENABLED is 'true'
+  # (GitHub compares strings case-insensitively; unset = paused), and only after the `docker` job passed. It uses the
+  # `docker-hub` environment, whose required reviewer must approve each run and whose deployment branches are limited to
+  # main; the Docker Hub token is that environment's secret, never a repository secret, so a re-run of an older run
+  # (allowed for 30 days) cannot push without the same approval.
+  # To resume, the owner must do these, in this order (the workflow cannot, and none is done by this file):
+  #   (1) Settings > Environments > New environment `docker-hub`: add a required reviewer, set deployment branches to
+  #       main only, and add the secret DOCKERHUB_TOKEN (a new Docker Hub access token; the old one was revoked) there.
+  #       Create the environment BEFORE setting the variable: a job that names a missing environment makes GitHub create
+  #       it with no protection. DOCKERHUB_USERNAME is already stored as a repository secret.
+  #   (2) `gh variable set DOCKER_PUBLISH_ENABLED --body true`; deleting the variable pauses publishing again.
+  # The image is rebuilt here with the layer cache of the `docker` job (same context, build arguments and platform), runs
+  # scripts/smoke-image.sh and is pushed only if that passes; the build itself also checks the pinned inputs again (commit,
+  # network hash, notices). Not proven until the first real run: the check of the environment's protection rules needs
+  # the API to answer to the workflow's token, and fails closed if it does not. Nothing here deletes or changes tags.
+  publish:
+    name: Publish backend image (protected)
+    needs: docker
+    if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' && needs.docker.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    environment: docker-hub
+    # Main runs have their own groups (see the top of this file), so two runs waiting for approval could be approved out of
+    # order and an older commit would overwrite `latest`: one publish at a time, the newest waiting one wins (an older waiting
+    # run is cancelled; whether a run waiting for approval holds this slot is not proven until the first real run).
+    concurrency:
+      group: docker-hub-publish
+      cancel-in-progress: false
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # to read the docker-hub environment's protection rules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # The environment's reviewer rule is what makes a run wait for approval. If the owner created the environment
+      # without one (or GitHub created it because it was missing), this run must not publish: fail before the login.
+      - name: Check the docker-hub environment requires a reviewer and is limited to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/docker-hub")
+          echo "$environment" | jq -e '[.protection_rules[]? | select(.type == "required_reviewers")] | length > 0' >/dev/null || { echo "::error title=docker-hub has no required reviewer::Add a required reviewer to the docker-hub environment before publishing."; exit 1; }
+          echo "$environment" | jq -e '.deployment_branch_policy.custom_branch_policies == true' >/dev/null || { echo "::error title=docker-hub has no custom deployment branch policy::Limit the docker-hub environment's deployment branches to main before publishing."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/environments/docker-hub/deployment-branch-policies" | jq -e '(.branch_policies | length) == 1 and .branch_policies[0].name == "main"' >/dev/null || { echo "::error title=docker-hub is not limited to main::The docker-hub environment's deployment branch policy must be exactly main."; exit 1; }
       - name: Log in to Docker Hub
-        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Publish backend Docker image
-        if: ${{ !github.event.repository.fork && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_PUBLISH_ENABLED == 'true' }}
+      # The image is built into the local store, passes the same smoke checks as the tested one, and that image is pushed.
+      - name: Build the backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          platforms: linux/arm64
+          build-args: VCS_REF=${{ github.sha }}
+          load: true
+          tags: chessprobe-backend:publish
+          cache-from: type=gha,scope=backend-arm64
+      - name: Smoke check the image before it is pushed
+        run: scripts/smoke-image.sh chessprobe-backend:publish "${{ github.sha }}"
+      # The image that passed the smoke checks is the image that is pushed.
+      - name: Push the tested image
         run: |
-          docker tag chessprobe-backend:test nathanzk/chessprobe-backend:sha-${{ github.sha }}
-          docker tag chessprobe-backend:test nathanzk/chessprobe-backend:latest
-          docker push nathanzk/chessprobe-backend:sha-${{ github.sha }}
-          docker push nathanzk/chessprobe-backend:latest
+          for tag in "sha-${{ github.sha }}" latest; do
+            docker tag chessprobe-backend:publish "nathanzk/chessprobe-backend:$tag"
+            docker push "nathanzk/chessprobe-backend:$tag"
+          done
 
   # The repository's Python tests for the workflows themselves (publishing switches, the gate script). Cheap, so it
   # runs on every pull request and push to main with no path filter: a change to any workflow or to these tests

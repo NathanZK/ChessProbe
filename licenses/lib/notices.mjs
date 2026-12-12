@@ -134,7 +134,7 @@ class Texts {
   standard(id, source) {
     const file = join(this.textsDir, STANDARD[id]);
     if (!existsSync(file)) throw new Error(`missing standard licence text ${STANDARD[id]}`);
-    return this.add(decode(readFileSync(file)), `${id} (standard text${id === 'LGPL-2.1' ? ', as published with hibernate-orm 6.5.3' : ''}), used for`, source);
+    return this.add(decode(readFileSync(file)), `${id} (standard text${id === 'LGPL-2.1' ? '; the copy published with hibernate-orm 6.5.3' : ''}), used for`, source);
   }
   file(name, label, source) {
     const file = join(this.textsDir, name);
@@ -367,6 +367,22 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
   const generatedSections = (policy.generated ?? []).map((g) => [`### ${g.name}`, '', `- Made by: \`${g.generator}\`, a committed deterministic script of this repository; ${g.note}`, `- Licence: ${g.spdx} (original ChessProbe material)`, `- Used in: ${g.where}`].join('\n'));
   if (generatedSections.length) out.push('', '## Generated media', '', generatedSections.join('\n\n'));
   }
+
+  // ---- components of a platform package that no jar or npm package carries (the desktop application's Electron parts) ----
+  const runtimeSections = (policy.runtimeComponents ?? []).filter((c) => !c.profiles || c.profiles.includes(profile)).map((c) => {
+    const bad = licenceProblem(c.spdx);
+    if (bad) problems.push(`runtime component ${c.name}: ${bad}`);
+    let id;
+    if (c.textFile) {
+      id = texts.file(c.textFile, 'Licence file of a runtime component, as published at the pinned commit, for', c.name);
+      const file = join(textsDir, c.textFile);
+      if (!c.sha256) problems.push(`runtime component ${c.name}: a licence file needs its recorded SHA-256`);
+      else if (id !== undefined && sha(readFileSync(file)) !== c.sha256) problems.push(`runtime component ${c.name}: ${c.textFile} does not match its recorded SHA-256`);
+    } else if (c.standard) id = texts.standard(c.standard, c.name);
+    if (id === undefined) { problems.push(`runtime component ${c.name}: its licence text was not found`); return ''; }
+    return [`### ${c.name}`, '', `- Version: ${c.version}`, `- Licence: ${c.spdx}`, `- Licence text: ${id}${c.standard ? ' (standard text of the licence)' : ''}`, `- Source: ${c.source}`, `- Used in: ${c.where}`, `- Evidence: ${c.evidence}`].join('\n');
+  });
+  if (runtimeSections.length) out.push('', '## Runtime components outside the jars and packages above', '', runtimeSections.join('\n\n'));
 
   for (const a of policy.assets ?? []) if (a.status === 'pending' && !(policy.pending ?? []).some((p) => p.issue === a.issue)) problems.push(`asset rule ${a.pattern} is pending on issue #${a.issue} but no entry of pending names it, so the notices would not say it is unresolved`);
   // ---- items still being resolved --------------------------------------------------------------------------------

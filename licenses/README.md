@@ -2,7 +2,7 @@
 
 One reviewed inventory of what ChessProbe's distributions include, and one generator that checks it against what actually
 ships and writes the notices. It is shared by every distribution: the website and the demo use it today
-(`node licenses/build-web-notices.mjs`) and so does the Docker image (`node licenses/build-notices.mjs`, run by `backend/Dockerfile` on the jar it builds); the desktop application is to use the same files.
+(`node licenses/build-web-notices.mjs`) and so do the Docker image (`node licenses/build-notices.mjs`, run by `backend/Dockerfile` on the jar it builds) and the desktop application (`desktop/scripts/stage.mjs` on the `desktop/local-application` branch, profile `desktop`).
 
 | Path | What it is |
 |---|---|
@@ -36,7 +36,17 @@ ships and writes the notices. It is shared by every distribution: the website an
   `policy.json` after a dependency change, build with `productionBrowserSourceMaps` and run
   `node licenses/lib/bundle-packages.mjs <folder with the .map files>`; it is evidence, not proof.
 - The Java check runs against the built jar (the `licence-inventory` job of `docs.yml` builds it and requires the test) and, for the Docker
-  image, inside `backend/Dockerfile` (the build fails on a library the policy does not account for). The desktop packaging does not use it yet.
+  image, inside `backend/Dockerfile` (the build fails on a library the policy does not account for), and for the desktop package, when it is staged.
+
+## Bumping a pinned input
+
+| Bump | What fails, and what to do |
+|---|---|
+| A Maven dependency or its version | The notices say "X is ... but the policy reviewed Y": read the new licence (jar, POM, upstream tag) and edit `policy.json` |
+| A base image digest in `backend/Dockerfile` | `docker.test.mjs` says the digest is not in `policy.docker.bases`: check the image's contents and source tags and edit it; then the Alpine check fails in the Dockerfile's notices stage: run `tools/alpine_sources.py` on the new `/lib/apk/db/installed` and edit `alpine.json` |
+| Stockfish | The Dockerfile ARGs, `engine.lock.json` and `policy.stockfish` must name the same tag, commit and network hash (`docker.test.mjs`, `stockfishNotice`) |
+| Electron (desktop) | `desktop/scripts/notices.test.mjs` says the runtime components were reviewed for another Electron: re-read Mantle, ReactiveObjC and libffmpeg for the new version (`policy.runtimeComponents`) |
+| The Temurin JDK (desktop) | Change `build` and `setupJava` in `desktop/jdk.lock.json` (the second is the semver form Adoptium reports and `actions/setup-java` matches exactly, e.g. `21.0.11+10.0.LTS`) and the notices follow; a test checks the desktop workflows use `setupJava` |
 
 ## Running it
 
