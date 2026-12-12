@@ -27,13 +27,16 @@ test('the Stockfish package of a floating Alpine repository is not used', () => 
 });
 
 test('every base image of the Dockerfile is pinned by digest and mapped to its upstream source in the policy', () => {
-  const froms = [...dockerfile.matchAll(/^FROM (\S+?)@(sha256:[0-9a-f]{64})( AS \S+)?$/gm)].map((m) => ({ image: m[1], digest: m[2] }));
-  const froms_all = dockerfile.match(/^FROM .*$/gm);
-  assert.equal(froms.length, froms_all.length, 'every FROM names a digest');
+  const stages = new Set([...dockerfile.matchAll(/^FROM \S+ AS (\S+)$/gm)].map((m) => m[1]));
+  const fromLines = dockerfile.match(/^FROM .*$/gm);
+  const froms = [...dockerfile.matchAll(/^FROM (\S+)( AS \S+)?$/gm)].map((m) => m[1]);
+  assert.equal(froms.length, fromLines.length, 'every FROM line is `FROM image[ AS stage]`, so none escapes the digest check');
+  const external = froms.filter((f) => !stages.has(f));
+  const pinned = external.map((f) => /^(\S+?)@(sha256:[0-9a-f]{64})$/.exec(f) ?? assert.fail(`${f} is not pinned by digest`));
+  const used = new Set(pinned.map((m) => `${m[1]}@${m[2]}`));
   const listed = new Set(policy.docker.bases.map((b) => `${b.image}@${b.digest}`));
-  for (const f of froms) assert.ok(listed.has(`${f.image}@${f.digest}`), `${f.image}@${f.digest} is not in policy.docker.bases`);
-  const used = new Set(froms.map((f) => `${f.image}@${f.digest}`));
-  for (const b of policy.docker.bases) assert.ok(used.has(`${b.image}@${b.digest}`), `${b.image} is in the policy but not in the Dockerfile`);
+  for (const u of used) assert.ok(listed.has(u), `${u} is not in policy.docker.bases`);
+  for (const l of listed) assert.ok(used.has(l), `${l} is in the policy but not in the Dockerfile`);
   for (const b of policy.docker.bases) assert.ok(b.sources.length > 0 && b.contents && ['build', 'runtime'].includes(b.role), b.image);
 });
 
@@ -43,6 +46,9 @@ test('the image gets its notices from the jar it runs, the project licence, the 
   assert.match(dockerfile, /COPY LICENSE \/out\/ChessProbe-LICENSE\.txt/);
   assert.match(dockerfile, /COPY --from=stockfish \/stockfish\/Copying\.txt \/stockfish\/AUTHORS \/out\/stockfish\//);
   assert.match(dockerfile, /COPY --from=notices \/out \/licenses/);
+  assert.match(dockerfile, /COPY --from=runtime \/lib\/apk\/db\/installed \/tmp\/installed/, 'the Alpine notices come from the runtime stage\'s own package database');
+  assert.match(dockerfile, /node licenses\/build-alpine-notices\.mjs --apk-db=\/tmp\/installed --out=\/out\/alpine/);
+  assert.match(dockerfile, /^FROM runtime$/m, 'the final image is the runtime stage the notices were generated from');
   for (const label of ['org.opencontainers.image.source', 'org.opencontainers.image.revision', 'org.opencontainers.image.documentation']) assert.ok(dockerfile.includes(label), label);
 });
 

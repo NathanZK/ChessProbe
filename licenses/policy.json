@@ -700,8 +700,8 @@
       "issue": 1024
     },
     {
-      "item": "Licence texts of the Alpine system packages in the Docker image (GPL-2.0, LGPL-2.1, LGPL-3.0, MPL-2.0 and others named in alpine-packages.txt) and of the GCC runtime exception",
-      "status": "not carried in the image; the package records and the aports source tag are named, and whether that is enough is a legal question",
+      "item": "Copyright notices of Alpine packages in the Docker image: alpine-base, alpine-keys and musl-locales-lang (MIT, no copyright holder is published), any third-party code compiled into other Alpine packages that the search did not find, and the corresponding-source analysis of the GPL, LGPL and MPL packages",
+      "status": "the licence texts and the upstream notice files found are carried in /licenses/alpine; the search covered the licence-like files at the top of each source archive and the bundled-code notices named in its notices, not every source file; whether naming the Alpine source locations satisfies the source obligations is a legal question that has not been settled (issue #1023)",
       "issue": 1018,
       "docker": true
     }

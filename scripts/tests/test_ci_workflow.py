@@ -82,6 +82,11 @@ class CiWorkflowStructureTest(unittest.TestCase):
         self.assertIn("set -eo pipefail", licences["run"])
         self.assertNotIn("|| true", licences["run"])
         self.assertTrue(any("licenses/test/docker.test.mjs" in s.get("run", "") for s in steps))
+        alpine = next(s for s in steps if "Alpine inventory" in s.get("name", ""))
+        self.assertIn("CHESSPROBE_REQUIRE_ALPINE=1", alpine["run"])
+        self.assertIn("/lib/apk/db/installed", alpine["run"])
+        self.assertIn("licenses/test/alpine.test.mjs", alpine["run"])
+        self.assertIn("set -eo pipefail", alpine["run"])
 
     def test_docker_publish_is_paused_unless_explicitly_enabled(self):
         steps = self.workflow["jobs"]["docker"]["steps"]

@@ -48,8 +48,20 @@ RUN ./gradlew dependencies --no-daemon
 COPY backend/src src
 RUN ./gradlew bootJar -x test --no-daemon
 
-# Notices stage: the third-party notices are generated from the jar this build produced, so they describe what the
-# image runs, and the build fails if the jar holds a library that licenses/policy.json does not account for.
+# Runtime base: the Java runtime, the C++ runtime Stockfish links, the engine and the backend jar. The notices below are
+# generated from this stage's own jar and package database, then added to the final image.
+# Pin base image to specific digest for reproducible builds and security auditing
+FROM eclipse-temurin:21-jre-alpine@sha256:3f08b13888f595cc49edabea7250ba69499ba25602b267da591720769400e08c AS runtime
+WORKDIR /app
+# libstdc++ (with libgcc) is the C++ runtime the Stockfish binary links.
+RUN apk add --no-cache libstdc++
+COPY --from=stockfish /stockfish/src/stockfish /usr/local/bin/stockfish
+COPY --from=builder /app/build/libs/*.jar app.jar
+
+# Notices stage: the third-party notices are generated from the jar this build produced and from the package database of
+# the runtime stage, so they describe what the image runs. The build fails if the jar holds a library that
+# licenses/policy.json does not account for, or if an installed Alpine package, version or licence identifier is not
+# covered by licenses/alpine.json (licences, texts and upstream notices).
 # Pin base image to specific digest for reproducible builds and security auditing
 FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS notices
 WORKDIR /repo
@@ -58,17 +70,13 @@ COPY --from=builder /app/build/libs/*.jar /tmp/backend.jar
 RUN mkdir -p /out/stockfish \
     && node licenses/build-notices.mjs --jar=/tmp/backend.jar --profile=docker --out=/out/THIRD-PARTY-NOTICES.md \
     && cp licenses/texts/LGPL-2.1-hibernate-orm-6.5.3.txt /out/
+COPY --from=runtime /lib/apk/db/installed /tmp/installed
+RUN node licenses/build-alpine-notices.mjs --apk-db=/tmp/installed --out=/out/alpine
 COPY LICENSE /out/ChessProbe-LICENSE.txt
 COPY --from=stockfish /stockfish/Copying.txt /stockfish/AUTHORS /out/stockfish/
 
-# Runtime stage
-# Pin base image to specific digest for reproducible builds and security auditing
-FROM eclipse-temurin:21-jre-alpine@sha256:3f08b13888f595cc49edabea7250ba69499ba25602b267da591720769400e08c
-WORKDIR /app
-# libstdc++ (with libgcc) is the C++ runtime the Stockfish binary links.
-RUN apk add --no-cache libstdc++
-COPY --from=stockfish /stockfish/src/stockfish /usr/local/bin/stockfish
-COPY --from=builder /app/build/libs/*.jar app.jar
+# Final image
+FROM runtime
 COPY --from=notices /out /licenses
 # What the finished image contains, copied from the image itself so the notices cannot drift from it.
 RUN cp /lib/apk/db/installed /licenses/alpine-packages.txt \

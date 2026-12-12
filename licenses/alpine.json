@@ -1,0 +1,1612 @@
+{
+  "comment": "Reviewed 2026-12-13 against the Alpine package database of the image built from backend/Dockerfile (licenses/lib/alpine.mjs checks it at build time and licenses/test/alpine.test.mjs checks it against the built image). Every installed package must appear under its origin with the exact version, the aports build commit and the licence Alpine declares; every licence identifier must be covered: `text` (a canonical SPDX text in licenses/texts/alpine/), `packageNotice` (the licence names each package's copyright holder, so every package that uses it needs a notice whose `covers` lists that identifier, or an entry in the origin's `unresolved`, which the generated notices then report), or `none` (public domain, with its evidence). Nothing is inferred: an identifier or package not listed here fails the build. Notice files are verbatim files, or verbatim line ranges (`lines`), of the upstream source archive named in `source` (its sha512 is the one of the Alpine APKBUILD) or of the Alpine source file named in `member`; `python3 licenses/tools/alpine_sources.py --check-policy` re-extracts every one and compares its SHA-256. The search for notices is NOT exhaustive: it covers the licence-like files at the top of each archive (up to two directories deep) plus the bundled-code notices of the files named in the notices above. Other third-party code compiled into a package may exist; finding it needs a scan of the source of each package, which has not been done.",
+  "release": "3.23.5",
+  "aports": "https://github.com/alpinelinux/aports/tree/v3.23.5",
+  "spdxListRelease": "v3.29.0",
+  "licences": {
+    "GPL-2.0-only": {
+      "text": "GPL-2.0.txt",
+      "sha256": "aaf135472f81c5b4a0dca9367e5bb5e9750032b5bebe5442b36e4c0a47430df3",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/GPL-2.0-only.txt"
+    },
+    "GPL-2.0-or-later": {
+      "text": "GPL-2.0.txt",
+      "sha256": "aaf135472f81c5b4a0dca9367e5bb5e9750032b5bebe5442b36e4c0a47430df3",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/GPL-2.0-only.txt"
+    },
+    "GPL-3.0-only": {
+      "text": "GPL-3.0.txt",
+      "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/GPL-3.0-only.txt"
+    },
+    "GPL-3.0-or-later": {
+      "text": "GPL-3.0.txt",
+      "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/GPL-3.0-only.txt"
+    },
+    "LGPL-2.0-or-later": {
+      "text": "LGPL-2.0.txt",
+      "sha256": "86dc99d7e5060915ab1dfc1378b7dd351c62088bfa74067e8aa1868c6fdba7d8",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/LGPL-2.0-only.txt"
+    },
+    "LGPL-2.1-or-later": {
+      "text": "LGPL-2.1.txt",
+      "sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/LGPL-2.1-only.txt"
+    },
+    "LGPL-3.0-only": {
+      "text": "LGPL-3.0.txt",
+      "sha256": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/LGPL-3.0-only.txt",
+      "requires": [
+        "GPL-3.0-only"
+      ]
+    },
+    "LGPL-3.0-or-later": {
+      "text": "LGPL-3.0.txt",
+      "sha256": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/LGPL-3.0-only.txt",
+      "requires": [
+        "GPL-3.0-only"
+      ]
+    },
+    "MPL-2.0": {
+      "text": "MPL-2.0.txt",
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/MPL-2.0.txt"
+    },
+    "Apache-2.0": {
+      "text": "Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/Apache-2.0.txt"
+    },
+    "OLDAP-2.8": {
+      "text": "OLDAP-2.8.txt",
+      "sha256": "bf30f8254b6698a79e867d0a7d641bbbd3460f7c2f16cab9c6816718815c2ded",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/OLDAP-2.8.txt"
+    },
+    "blessing": {
+      "text": "blessing.txt",
+      "sha256": "592db1199aab67aafe4515db9808b420db122083807c5329b2f061951e79acbe",
+      "source": "https://github.com/spdx/license-list-data/blob/v3.29.0/text/blessing.txt"
+    },
+    "MIT": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "BSD-2-Clause": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "BSD-3-Clause": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "BSD-3-Clause-Attribution": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "BSD-4-Clause": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "ISC": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "X11": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "Zlib": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "Libpng": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "bzip2-1.0.6": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "FTL": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "Bitstream-Vera": {
+      "packageNotice": true,
+      "reason": "the licence text names the copyright holder of each package, so the package's own licence file is what must be reproduced; SPDX publishes only a template for this licence"
+    },
+    "Public Domain": {
+      "none": {
+        "justification": "encodings: the upstream COPYING says the encoding files are in the public domain",
+        "evidence": "notices/encodings/COPYING"
+      }
+    },
+    "Public-Domain": {
+      "none": {
+        "justification": "tzdata: the upstream LICENSE says the tz code and data are in the public domain",
+        "evidence": "notices/tzdata/LICENSE"
+      }
+    }
+  },
+  "origins": {
+    "acl": {
+      "version": "2.3.2-r1",
+      "upstream": "https://savannah.nongnu.org/projects/acl",
+      "commit": "8bac74716d06c84627ab02d101fd9d2bafd0a34c",
+      "packages": {
+        "acl-libs": "LGPL-2.1-or-later AND GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/acl/APKBUILD",
+      "source": {
+        "url": "https://download.savannah.nongnu.org/releases/acl/acl-2.3.2.tar.gz",
+        "sha512": "31aeb39958d8af5d08933dd3a89333a41025c3eb49fc461fa3c291caca51dad575ec13faeb7deba9b3c2ebf7615be7d45e2b78e50d4f83d8ec933c95931a7682",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "acl-2.3.2/doc/COPYING",
+        "acl-2.3.2/doc/COPYING.LGPL"
+      ]
+    },
+    "alpine-base": {
+      "version": "3.23.5-r0",
+      "upstream": "https://alpinelinux.org",
+      "commit": "1fa9ca1a79c5fd52c46a70b2199059c41ead572a",
+      "packages": {
+        "alpine-release": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/alpine-base/APKBUILD",
+      "notices": [],
+      "note": "Alpine's own package: no source archive; the APKBUILD names the licence (MIT) but no copyright holder, and no notice file is published for it, so the copyright notice the MIT licence asks to be reproduced cannot be supplied from evidence.",
+      "unresolved": {
+        "MIT": "Alpine's own package: no source archive; the APKBUILD names the licence (MIT) but no copyright holder, and no notice file is published for it, so the copyright notice the MIT licence asks to be reproduced cannot be supplied from evidence."
+      }
+    },
+    "alpine-baselayout": {
+      "version": "3.7.2-r0",
+      "upstream": "https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/alpine-baselayout",
+      "commit": "15b3b78187b3808104f98f765e9632e0b09281a7",
+      "packages": {
+        "alpine-baselayout": "GPL-2.0-only",
+        "alpine-baselayout-data": "GPL-2.0-only"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/alpine-baselayout/APKBUILD",
+      "notices": [],
+      "note": "Alpine's own package (GPL-2.0-only): no source archive; the GPL-2.0 text is carried; no copyright statement is published for it beyond the licence."
+    },
+    "alpine-keys": {
+      "version": "2.6-r0",
+      "upstream": "https://alpinelinux.org",
+      "commit": "b9f23becced4d7b3ccc0fa0f28530243ccd314a0",
+      "packages": {
+        "alpine-keys": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/alpine-keys/APKBUILD",
+      "notices": [],
+      "note": "Alpine's own package of release signing keys: no source archive; the APKBUILD names the licence (MIT) but no copyright holder, and the package carries no notice file.",
+      "unresolved": {
+        "MIT": "Alpine's own package of release signing keys: no source archive; the APKBUILD names the licence (MIT) but no copyright holder, and the package carries no notice file."
+      }
+    },
+    "apk-tools": {
+      "version": "3.0.6-r0",
+      "upstream": "https://gitlab.alpinelinux.org/alpine/apk-tools",
+      "commit": "3812c9da974bef8b28f995490ca8233f1472ccc4",
+      "packages": {
+        "apk-tools": "GPL-2.0-only",
+        "libapk": "GPL-2.0-only"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/apk-tools/APKBUILD",
+      "source": {
+        "url": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.6/apk-tools-v3.0.6.tar.gz",
+        "sha512": "86c6ba9aad517d7a39d204373b37a28c143afe1438fa5090df90845f205c7f01e8aaee00ed0b6f7b27206ff745e0f1db160e3b919d17b37639fb19ae78bd13e6",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/apk-tools/libfetch-fetch.c.txt",
+          "from": "apk-tools-v3.0.6/libfetch/fetch.c lines 1-1 of the source archive above",
+          "member": "apk-tools-v3.0.6/libfetch/fetch.c",
+          "sha256": "9e36c38df9af39afb2d2e98cdd91dcf107937bf239831dbd79e312c1a49bbcaf",
+          "covers": [],
+          "lines": [
+            1,
+            1
+          ],
+          "note": "BSD-licensed libfetch code compiled into apk (src/meson.build builds libfetch)"
+        },
+        {
+          "file": "notices/apk-tools/libfetch-http.c.txt",
+          "from": "apk-tools-v3.0.6/libfetch/http.c lines 1-1 of the source archive above",
+          "member": "apk-tools-v3.0.6/libfetch/http.c",
+          "sha256": "81277614a82282e09ea8fd21a68bca795fb091e5bc8aa934f5550dbe58775350",
+          "covers": [],
+          "lines": [
+            1,
+            1
+          ]
+        },
+        {
+          "file": "notices/apk-tools/libfetch-common.c.txt",
+          "from": "apk-tools-v3.0.6/libfetch/common.c lines 1-1 of the source archive above",
+          "member": "apk-tools-v3.0.6/libfetch/common.c",
+          "sha256": "e758259a3fd4c0f8a05779b5dd069847aef5032066f399730a8b1fdb6f65df68",
+          "covers": [],
+          "lines": [
+            1,
+            1
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "apk-tools-v3.0.6/AUTHORS",
+        "apk-tools-v3.0.6/LICENSE"
+      ],
+      "note": "apk and libapk are GPL-2.0-only; the BSD-licensed libfetch files compiled into them carry their own notices, carried verbatim (three files of libfetch were read; others may exist)."
+    },
+    "attr": {
+      "version": "2.5.2-r2",
+      "upstream": "https://savannah.nongnu.org/projects/attr",
+      "commit": "40760f1909b662e8b9065217452a1782bad3dab1",
+      "packages": {
+        "libattr": "LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/attr/APKBUILD",
+      "source": {
+        "url": "https://download.savannah.nongnu.org/releases/attr/attr-2.5.2.tar.gz",
+        "sha512": "7b8f210ab2233d82d282d36c10ac2f4b10e1ba9bd0f02e1f4e69b8f610cb3266bfac9796349b51b2f92fa6ef2c66c62f1a9c4ae18e202b00af3e251e3b469a24",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "attr-2.5.2/doc/COPYING",
+        "attr-2.5.2/doc/COPYING.LGPL"
+      ]
+    },
+    "brotli": {
+      "version": "1.2.0-r0",
+      "upstream": "https://github.com/google/brotli",
+      "commit": "e1a74d1bc0c4e0308990de2e9ec9d82529fcac8f",
+      "packages": {
+        "brotli-libs": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/brotli/APKBUILD",
+      "source": {
+        "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz",
+        "sha512": "f94542afd2ecd96cc41fd21a805a3da314281ae558c10650f3e6d9ca732b8425bba8fde312823f0a564c7de3993bdaab5b43378edab65ebb798cefb6fd702256",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/brotli/LICENSE",
+          "from": "brotli-1.2.0/LICENSE in the source archive above",
+          "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+          "member": "brotli-1.2.0/LICENSE",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "brotli-1.2.0/LICENSE"
+      ]
+    },
+    "busybox": {
+      "version": "1.37.0-r30",
+      "upstream": "https://busybox.net/",
+      "commit": "1e823a60eb85606954b3a5af5f8e5bbd1ea680cf",
+      "packages": {
+        "busybox": "GPL-2.0-only",
+        "busybox-binsh": "GPL-2.0-only",
+        "ssl_client": "GPL-2.0-only"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/busybox/APKBUILD",
+      "source": {
+        "url": "https://busybox.net/downloads/busybox-1.37.0.tar.bz2",
+        "sha512": "ad8fd06f082699774f990a53d7a73b189ed404fe0a2166aff13eae4d9d8ee5c9239493befe949c98801fe7897520dbff3ed0224faa7205854ce4fa975e18467e",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/busybox/LICENSE",
+          "from": "busybox-1.37.0/LICENSE in the source archive above",
+          "sha256": "bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548",
+          "member": "busybox-1.37.0/LICENSE",
+          "covers": []
+        },
+        {
+          "file": "notices/busybox/bz-LICENSE.txt",
+          "from": "busybox-1.37.0/archival/libarchive/bz/LICENSE of the source archive above",
+          "member": "busybox-1.37.0/archival/libarchive/bz/LICENSE",
+          "sha256": "b5a136ed67798e51fe2e0ca0b2a21cb01b904ff0c9f7d563a6292e276607e58f",
+          "covers": [],
+          "note": "the bzip2 code inside the busybox bzip2 applet"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "busybox-1.37.0/AUTHORS",
+        "busybox-1.37.0/LICENSE"
+      ]
+    },
+    "bzip2": {
+      "version": "1.0.8-r6",
+      "upstream": "https://sourceware.org/bzip2/",
+      "commit": "33283848034c9885d984c8e8697c645c57324938",
+      "packages": {
+        "libbz2": "bzip2-1.0.6"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/bzip2/APKBUILD",
+      "source": {
+        "url": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+        "sha512": "083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/bzip2/LICENSE",
+          "from": "bzip2-1.0.8/LICENSE in the source archive above",
+          "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3",
+          "member": "bzip2-1.0.8/LICENSE",
+          "covers": [
+            "bzip2-1.0.6"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "bzip2-1.0.8/LICENSE"
+      ]
+    },
+    "ca-certificates": {
+      "version": "20260611-r0",
+      "upstream": "https://www.mozilla.org/en-US/about/governance/policies/security-group/certs/",
+      "commit": "6e30aafe4fa807ba70797509731f1e7d644dc8f3",
+      "packages": {
+        "ca-certificates": "MPL-2.0 AND MIT",
+        "ca-certificates-bundle": "MPL-2.0 AND MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/ca-certificates/APKBUILD",
+      "source": {
+        "url": "https://gitlab.alpinelinux.org/alpine/ca-certificates/-/archive/20260611/ca-certificates-20260611.tar.bz2",
+        "sha512": "f473a1111eb508ef5d1096489479dba07db6b0d76ef2b900b3473933d57419429061d83e9c1e881ab61c4b0f17c64859ec74d670da6fc1d83d9b0fa73e1b7d8d",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/ca-certificates/c_rehash.c.txt",
+          "from": "ca-certificates-20260611/c_rehash.c lines 1-9 of the source archive above",
+          "member": "ca-certificates-20260611/c_rehash.c",
+          "sha256": "da2e8555dd3d2e44a809b61d18f220b523dbc894625d06ec1bfc4a3e19b37299",
+          "covers": [
+            "MIT"
+          ],
+          "lines": [
+            1,
+            9
+          ],
+          "note": "the MIT-licensed c_rehash tool installed by the package"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [],
+      "note": "The package is the Alpine ca-certificates repository (source archive above), which ships no licence file. MPL-2.0 covers the Mozilla certificate data (text carried). The installed c_rehash tool carries its own MIT notice (Timo Teräs), carried verbatim."
+    },
+    "coreutils": {
+      "version": "9.8-r1",
+      "upstream": "https://www.gnu.org/software/coreutils/",
+      "commit": "3f23738b27469afd874f380649e31578c4f36681",
+      "packages": {
+        "coreutils": "GPL-3.0-or-later",
+        "coreutils-env": "GPL-3.0-or-later",
+        "coreutils-fmt": "GPL-3.0-or-later",
+        "coreutils-sha512sum": "GPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/coreutils/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/coreutils/coreutils-9.8.tar.xz",
+        "sha512": "7b6c420907f0e33e4aff3dd92270f8cbd3e94b2ae8cf7caa2d5d1cfd5e9958319904a6547127abd55ee63aae0316f5b1228586b2da34ea402da032e925a25e53",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "coreutils-9.8/AUTHORS",
+        "coreutils-9.8/COPYING"
+      ]
+    },
+    "cyrus-sasl": {
+      "version": "2.1.28-r9",
+      "upstream": "https://www.cyrusimap.org/sasl/",
+      "commit": "fac808c0fddf93e8980ec1f55972e6f69b78ba6f",
+      "packages": {
+        "libsasl": "BSD-3-Clause-Attribution AND BSD-4-Clause"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/cyrus-sasl/APKBUILD",
+      "source": {
+        "url": "https://github.com/cyrusimap/cyrus-sasl/releases/download/cyrus-sasl-2.1.28/cyrus-sasl-2.1.28.tar.gz",
+        "sha512": "db15af9079758a9f385457a79390c8a7cd7ea666573dace8bf4fb01bb4b49037538d67285727d6a70ad799d2e2318f265c9372e2427de9371d626a1959dd6f78",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/cyrus-sasl/COPYING",
+          "from": "cyrus-sasl-2.1.28/COPYING in the source archive above",
+          "sha256": "9d6e5d1632140a6c135b251260953650d17d87cd1124f87aaf72192aa4580d4b",
+          "member": "cyrus-sasl-2.1.28/COPYING",
+          "covers": [
+            "BSD-3-Clause-Attribution",
+            "BSD-4-Clause"
+          ]
+        },
+        {
+          "file": "notices/cyrus-sasl/md5.c-RSA.txt",
+          "from": "cyrus-sasl-2.1.28/lib/md5.c lines 1-26 of the source archive above",
+          "member": "cyrus-sasl-2.1.28/lib/md5.c",
+          "sha256": "d78123564d2e14df34a195780a9393e33c3b0c515612e3a5e72b342662abc7df",
+          "covers": [],
+          "lines": [
+            1,
+            26
+          ],
+          "note": "RSA Data Security MD5 code in lib/md5.c"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "cyrus-sasl-2.1.28/AUTHORS",
+        "cyrus-sasl-2.1.28/COPYING",
+        "cyrus-sasl-2.1.28/saslauthd/COPYING"
+      ],
+      "note": "Upstream COPYING (carried) is the CMU licence; lib/md5.c carries an RSA Data Security notice with its own conditions (carried). The BSD-4-Clause advertising and acknowledgement conditions of the licences apply beyond the files carried."
+    },
+    "encodings": {
+      "version": "1.1.0-r0",
+      "upstream": "https://xorg.freedesktop.org/",
+      "commit": "c690d2215724c06db60faa7a7de4b8f0d2720682",
+      "packages": {
+        "encodings": "Public Domain"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/encodings/APKBUILD",
+      "source": {
+        "url": "https://www.x.org/releases/individual/font/encodings-1.1.0.tar.xz",
+        "sha512": "ae912e120847954f5756193cc8860f50ada6c79bb3ba44f7f0cd1913b13aeed7885e140282cb47989a93fae0a0e8cedebe9a2420f65b1936b40192dc7d208427",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/encodings/COPYING",
+          "from": "encodings-1.1.0/COPYING in the source archive above",
+          "sha256": "13b4a0f9431f0fdd6ee36ed386e0b7d1eb429c5cb88df73353896078cbb5a137",
+          "member": "encodings-1.1.0/COPYING",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "encodings-1.1.0/COPYING"
+      ]
+    },
+    "expat": {
+      "version": "2.8.1-r0",
+      "upstream": "https://libexpat.github.io/",
+      "commit": "8ec474c4e7244f58a540c7ea2852c393f8f032e4",
+      "packages": {
+        "libexpat": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/expat/APKBUILD",
+      "source": {
+        "url": "https://github.com/libexpat/libexpat/releases/download/R_2_8_1/expat-2.8.1.tar.xz",
+        "sha512": "186e9677a4255d054364c06f68318df3e9039793da29e7b286ed7c6b12e93f62f2d096b5f7535bde29844fc25a934b84616e72228f6584e9d655fd8ed95c639a",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/expat/COPYING",
+          "from": "expat-2.8.1/COPYING in the source archive above",
+          "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+          "member": "expat-2.8.1/COPYING",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "expat-2.8.1/AUTHORS",
+        "expat-2.8.1/COPYING"
+      ]
+    },
+    "font-dejavu": {
+      "version": "2.37-r6",
+      "upstream": "https://dejavu-fonts.github.io/",
+      "commit": "59420f440b2e664f7be1a6e135a3175aab56cd51",
+      "packages": {
+        "font-dejavu": "Bitstream-Vera"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/font-dejavu/APKBUILD",
+      "source": {
+        "url": "https://downloads.sourceforge.net/project/dejavu/dejavu/2.37/dejavu-fonts-ttf-2.37.tar.bz2",
+        "sha512": "bafa39321021097432777f0825d700190c23f917d754a4504722cd8946716c22c083836294dab7f3ae7cf20af63c4d0944f3423bf4aa25dbca562d1f30e00654",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/font-dejavu/LICENSE",
+          "from": "dejavu-fonts-ttf-2.37/LICENSE in the source archive above",
+          "sha256": "7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93",
+          "member": "dejavu-fonts-ttf-2.37/LICENSE",
+          "covers": [
+            "Bitstream-Vera"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "dejavu-fonts-ttf-2.37/AUTHORS",
+        "dejavu-fonts-ttf-2.37/LICENSE"
+      ]
+    },
+    "fontconfig": {
+      "version": "2.17.1-r0",
+      "upstream": "https://www.freedesktop.org/wiki/Software/fontconfig",
+      "commit": "a4cef7ffeb3d7da066e5e50737a9320d1af7d583",
+      "packages": {
+        "fontconfig": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/fontconfig/APKBUILD",
+      "source": {
+        "url": "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.17.1/fontconfig-2.17.1.tar.xz",
+        "sha512": "c09c1f041f61ee0d220ff906a86b5c4b329106dc96f8c04b23f8fdeb480df626717fe3613bccb41cb39e86334078139322710377f5ddaa3abe48569e798161c9",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/fontconfig/COPYING",
+          "from": "fontconfig-2.17.1/COPYING in the source archive above",
+          "sha256": "51a51aa9823704fd90bccc616cdd17ebabb5b2b3e9cbde886ca02c7002288067",
+          "member": "fontconfig-2.17.1/COPYING",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "fontconfig-2.17.1/AUTHORS",
+        "fontconfig-2.17.1/COPYING"
+      ]
+    },
+    "freetype": {
+      "version": "2.14.1-r0",
+      "upstream": "https://www.freetype.org/",
+      "commit": "021d4507b09a735dfe85e4b4b2b60e90bb5de30a",
+      "packages": {
+        "freetype": "FTL OR GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/freetype/APKBUILD",
+      "source": {
+        "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+        "sha512": "28284da99be52e90c7883fd668131cd44227ce68b98a57767fc33b2fe73e4baa5425cba4144bf3094192946d2abec03cec7afefe6300c0cda6787fae91966bad",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/freetype/LICENSE.TXT",
+          "from": "freetype-2.14.1/LICENSE.TXT in the source archive above",
+          "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+          "member": "freetype-2.14.1/LICENSE.TXT",
+          "covers": []
+        },
+        {
+          "file": "notices/freetype/FTL.TXT",
+          "from": "freetype-2.14.1/docs/FTL.TXT of the source archive above",
+          "member": "freetype-2.14.1/docs/FTL.TXT",
+          "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+          "covers": [
+            "FTL"
+          ]
+        },
+        {
+          "file": "notices/freetype/bdf-README.txt",
+          "from": "freetype-2.14.1/src/bdf/README of the source archive above",
+          "member": "freetype-2.14.1/src/bdf/README",
+          "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe",
+          "covers": [],
+          "note": "LICENSE.TXT: the BDF driver carries an X-style licence"
+        },
+        {
+          "file": "notices/freetype/pcf-README.txt",
+          "from": "freetype-2.14.1/src/pcf/README of the source archive above",
+          "member": "freetype-2.14.1/src/pcf/README",
+          "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b",
+          "covers": [],
+          "note": "LICENSE.TXT: the PCF driver carries an X-style licence"
+        },
+        {
+          "file": "notices/freetype/ft-hb-ft.c.txt",
+          "from": "freetype-2.14.1/src/autofit/ft-hb-ft.c lines 1-25 of the source archive above",
+          "member": "freetype-2.14.1/src/autofit/ft-hb-ft.c",
+          "sha256": "9eb9395c70e884f61081775892fae5949ad7762461bea5753dc5478b0c080302",
+          "covers": [],
+          "lines": [
+            1,
+            25
+          ],
+          "note": "LICENSE.TXT: code taken from HarfBuzz under the Old MIT licence"
+        },
+        {
+          "file": "notices/freetype/gzip-zlib.h.txt",
+          "from": "freetype-2.14.1/src/gzip/zlib.h lines 1-29 of the source archive above",
+          "member": "freetype-2.14.1/src/gzip/zlib.h",
+          "sha256": "02421fcfbfb1d656ef0b6ff4cd3c39f2946f08c3219fa42db482add7ce1f53ea",
+          "covers": [],
+          "lines": [
+            1,
+            29
+          ],
+          "note": "LICENSE.TXT: the gzip module uses the zlib licence"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "freetype-2.14.1/LICENSE.TXT"
+      ],
+      "note": "Alpine records FTL OR GPL-2.0-or-later. FreeType's LICENSE.TXT (carried) says the user must choose one of the two licences and names the files whose own notices apply: docs/FTL.TXT, the BDF and PCF drivers, the HarfBuzz-derived autofit files and the gzip module's zlib header; those are carried. The FTL requires the FreeType project to be credited in the documentation of a product that uses it; which option applies to this image has not been decided here."
+    },
+    "gcc": {
+      "version": "15.2.0-r2",
+      "upstream": "https://gcc.gnu.org",
+      "commit": "7fa6e7fd3465c5ff89cc33a56d20bf4d59105aaf",
+      "packages": {
+        "libgcc": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+        "libstdc++": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gcc/APKBUILD",
+      "source": {
+        "url": "https://gcc.gnu.org/pub/gcc/releases/gcc-15.2.0/gcc-15.2.0.tar.xz",
+        "sha512": "89047a2e07bd9da265b507b516ed3635adb17491c7f4f67cf090f0bd5b3fc7f2ee6e4cc4008beef7ca884b6b71dffe2bb652b21f01a702e17b468cca2d10b2de",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/gcc/COPYING.RUNTIME",
+          "from": "COPYING.RUNTIME in the source archive above (identical to the file at tag releases/gcc-15.2.0 of the GCC repository)",
+          "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+          "member": "gcc-15.2.0/COPYING.RUNTIME",
+          "covers": []
+        },
+        {
+          "file": "notices/gcc/fast_float-MIT.txt",
+          "from": "gcc-15.2.0/libstdc++-v3/src/c++17/fast_float/fast_float.h lines 1-39 of the source archive above",
+          "member": "gcc-15.2.0/libstdc++-v3/src/c++17/fast_float/fast_float.h",
+          "sha256": "1286f8e5007106cd6f31c77aef694e3b3922e25aa74e5a4eb90ad24191f54229",
+          "covers": [],
+          "lines": [
+            1,
+            39
+          ],
+          "note": "MIT-licensed fast_float, compiled into libstdc++ (src/c++17/floating_from_chars.cc)"
+        },
+        {
+          "file": "notices/gcc/stl_algobase.h-HP-SGI.txt",
+          "from": "gcc-15.2.0/libstdc++-v3/include/bits/stl_algobase.h lines 25-49 of the source archive above",
+          "member": "gcc-15.2.0/libstdc++-v3/include/bits/stl_algobase.h",
+          "sha256": "9460181b42171169ccffaa91c8dceafb9ff8ec448d7beb137069731358a9cb82",
+          "covers": [],
+          "lines": [
+            25,
+            49
+          ],
+          "note": "HP and SGI permission notices of the STL headers (one representative header; the same notices appear in other bits/stl_*.h headers)"
+        }
+      ],
+      "note": "libgcc and libstdc++ only. Alpine's APKBUILD declares GPL-2.0-or-later AND LGPL-2.1-or-later, which is carried as declared. The GCC source archive carries the GCC Runtime Library Exception (COPYING.RUNTIME, carried) for its runtime libraries; how it relates to Alpine's declaration for these two packages is not settled here. libstdc++ also contains MIT-licensed fast_float and the HP and SGI notices of the STL headers (carried). Its ryu code is Apache-2.0 OR BSL-1.0, which is not carried."
+    },
+    "gdbm": {
+      "version": "1.26-r0",
+      "upstream": "https://www.gnu.org/software/gdbm/",
+      "commit": "1ea03990396db618edfcc8a9a0bc6b72662bac8f",
+      "packages": {
+        "gdbm": "GPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gdbm/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/gdbm/gdbm-1.26.tar.gz",
+        "sha512": "44aafe254f0950a8f5215d8f1337674f07b19f2a375f6eb19a7e39690028c80c3774b705c2b76b470ae74042b21f2ca77d02f6f57aa2ee50296db801220a3352",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "gdbm-1.26/AUTHORS",
+        "gdbm-1.26/COPYING"
+      ]
+    },
+    "gettext": {
+      "version": "0.24.1-r1",
+      "upstream": "https://www.gnu.org/software/gettext/gettext.html",
+      "commit": "c82bd9e35f215c0e39ee43d1aa8c55c230bfbeec",
+      "packages": {
+        "libintl": "LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gettext/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/gettext/gettext-0.24.1.tar.xz",
+        "sha512": "53d5c54105598cc6156b940ff82d9754f4b7cdeafcd2400206c975db9412012511b60a7ebefcd31068a0bc2d99173ecd93a66844c7f3a9772df69d53b3cebeb5",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/gettext/gettext-runtime__COPYING",
+          "from": "gettext-0.24.1/gettext-runtime/COPYING in the source archive above",
+          "sha256": "7ef2cdfe58e0c0460657b6598b49af29d4e03c1e41cbaf0e1da1eb8ad74b95d0",
+          "member": "gettext-0.24.1/gettext-runtime/COPYING",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "gettext-0.24.1/AUTHORS",
+        "gettext-0.24.1/COPYING",
+        "gettext-0.24.1/gettext-runtime/AUTHORS",
+        "gettext-0.24.1/gettext-runtime/COPYING",
+        "gettext-0.24.1/gettext-tools/AUTHORS",
+        "gettext-0.24.1/gettext-tools/COPYING",
+        "gettext-0.24.1/libtextstyle/AUTHORS",
+        "gettext-0.24.1/libtextstyle/COPYING"
+      ],
+      "note": "libintl only: upstream gettext-runtime/COPYING says which parts are LGPL; carried."
+    },
+    "gmp": {
+      "version": "6.3.0-r4",
+      "upstream": "https://gmplib.org/",
+      "commit": "8bfc27fafbf6c27761b150c571c3075a5a3db0de",
+      "packages": {
+        "gmp": "LGPL-3.0-or-later OR GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gmp/APKBUILD",
+      "source": {
+        "url": "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz",
+        "sha512": "e85a0dab5195889948a3462189f0e0598d331d3457612e2d3350799dba2e244316d256f8161df5219538eb003e4b5343f989aaa00f96321559063ed8c8f29fd2",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "gmp-6.3.0/AUTHORS",
+        "gmp-6.3.0/COPYING",
+        "gmp-6.3.0/COPYING.LESSERv3",
+        "gmp-6.3.0/COPYINGv2",
+        "gmp-6.3.0/COPYINGv3"
+      ]
+    },
+    "gnupg": {
+      "version": "2.4.9-r0",
+      "upstream": "https://www.gnupg.org/",
+      "commit": "fbb017c55938a6979f49ca324c85e7f4c9c19dec",
+      "packages": {
+        "gnupg": "GPL-3.0-or-later",
+        "gnupg-dirmngr": "GPL-3.0-or-later",
+        "gnupg-gpgconf": "GPL-3.0-or-later",
+        "gnupg-keyboxd": "GPL-3.0-or-later",
+        "gnupg-utils": "GPL-3.0-or-later",
+        "gnupg-wks-client": "GPL-3.0-or-later",
+        "gpg": "GPL-3.0-or-later",
+        "gpg-agent": "GPL-3.0-or-later",
+        "gpg-wks-server": "GPL-3.0-or-later",
+        "gpgsm": "GPL-3.0-or-later",
+        "gpgv": "GPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gnupg/APKBUILD",
+      "source": {
+        "url": "https://gnupg.org/ftp/gcrypt/gnupg/gnupg-2.4.9.tar.bz2",
+        "sha512": "4638016b390a0024fa0cbe14181c43a81991e4275043855397ef099b927985d175d32452fc15b06485623b9292662dd6da464b2e5def8b77b2e4e48a072ab521",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/gnupg/COPYING.other",
+          "from": "gnupg-2.4.9/COPYING.other in the source archive above",
+          "sha256": "909878b98dc2eaf3b07bbe1694ecd9f0523b7a621467c508d55daf28e0408be1",
+          "member": "gnupg-2.4.9/COPYING.other",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "gnupg-2.4.9/AUTHORS",
+        "gnupg-2.4.9/COPYING",
+        "gnupg-2.4.9/COPYING.CC0",
+        "gnupg-2.4.9/COPYING.GPL2",
+        "gnupg-2.4.9/COPYING.LGPL21",
+        "gnupg-2.4.9/COPYING.LGPL3",
+        "gnupg-2.4.9/COPYING.other"
+      ],
+      "note": "Upstream COPYING.other lists code under permissive licences with their copyright holders; carried."
+    },
+    "gnutls": {
+      "version": "3.8.13-r0",
+      "upstream": "https://www.gnutls.org/",
+      "commit": "11978fd1db52d131990ca146b81213b17edd41a5",
+      "packages": {
+        "gnutls": "LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/gnutls/APKBUILD",
+      "source": {
+        "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz",
+        "sha512": "71bf189a836fd18d58b9e995d4bfcecdb0aae6129dfd44247b98422b2f127dd868f9905d28fad2ca05afd919a0e6b3c8eebb6b95804067d3a8dab31ebdc72453",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/gnutls/inih-LICENSE.txt",
+          "from": "gnutls-3.8.13/lib/inih/LICENSE.txt of the source archive above",
+          "member": "gnutls-3.8.13/lib/inih/LICENSE.txt",
+          "sha256": "9ae3b39e83e9158e44b67733baa3bb2d84e80efdcfb14a5820210a42c7abdf7f",
+          "covers": []
+        },
+        {
+          "file": "notices/gnutls/crau-LICENSE.txt",
+          "from": "gnutls-3.8.13/lib/crau/LICENSE of the source archive above",
+          "member": "gnutls-3.8.13/lib/crau/LICENSE",
+          "sha256": "b3c9aed2f5750f6bf698c74916d675d1734e12455b96bfdf6f90e23ab01595cd",
+          "covers": []
+        },
+        {
+          "file": "notices/gnutls/aarch64-aes-aarch64.s.txt",
+          "from": "gnutls-3.8.13/lib/accelerated/aarch64/elf/aes-aarch64.s lines 1-46 of the source archive above",
+          "member": "gnutls-3.8.13/lib/accelerated/aarch64/elf/aes-aarch64.s",
+          "sha256": "0b9e26ac48f247f9caa839e73d53565cdbf142e2c12ba0d47d5e48ddf5b20c05",
+          "covers": [],
+          "lines": [
+            1,
+            46
+          ],
+          "note": "Andy Polyakov (Cryptogams) header of the aarch64 assembly compiled into gnutls"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "gnutls-3.8.13/AUTHORS",
+        "gnutls-3.8.13/COPYING",
+        "gnutls-3.8.13/COPYING.LESSERv2"
+      ],
+      "note": "LGPL-2.1-or-later; bundled inih (BSD), the crau code (MIT) and the aarch64 assembly by Andy Polyakov (BSD) carry their own notices, carried (one representative assembly header)."
+    },
+    "libassuan": {
+      "version": "3.0.2-r0",
+      "upstream": "https://www.gnupg.org/software/libassuan/index.html",
+      "commit": "dc3fc2d94931a406ff0810e5fb276e289d771d99",
+      "packages": {
+        "libassuan": "LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libassuan/APKBUILD",
+      "source": {
+        "url": "https://www.gnupg.org/ftp/gcrypt/libassuan/libassuan-3.0.2.tar.bz2",
+        "sha512": "a591eda350ecbf4fe8568b5087f69830df31f36ec67e2a50672aacea9bee16020f374a0bface459aeac1897c048072415ab5962a97034ce6fa413100b2a427fb",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "libassuan-3.0.2/AUTHORS",
+        "libassuan-3.0.2/COPYING",
+        "libassuan-3.0.2/COPYING.LIB"
+      ]
+    },
+    "libffi": {
+      "version": "3.5.2-r0",
+      "upstream": "https://sourceware.org/libffi/",
+      "commit": "23e88e3bbd62064573a028ed8f6acef216a829b6",
+      "packages": {
+        "libffi": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libffi/APKBUILD",
+      "source": {
+        "url": "https://github.com/libffi/libffi/releases/download/v3.5.2/libffi-3.5.2.tar.gz",
+        "sha512": "76974a84e3aee6bbd646a6da2e641825ae0b791ca6efdc479b2d4cbcd3ad607df59cffcf5031ad5bd30822961a8c6de164ac8ae379d1804acd388b1975cdbf4d",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libffi/LICENSE",
+          "from": "libffi-3.5.2/LICENSE in the source archive above",
+          "sha256": "d5699fa516968e3a1550e6c902b7441c78856f2603d61bedd0b0662a26655366",
+          "member": "libffi-3.5.2/LICENSE",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libffi-3.5.2/LICENSE",
+        "libffi-3.5.2/LICENSE-BUILDTOOLS"
+      ]
+    },
+    "libfontenc": {
+      "version": "1.1.8-r0",
+      "upstream": "https://xorg.freedesktop.org/",
+      "commit": "e96b6cee19bcd4ef22fc6fd58e5b84386639ca0b",
+      "packages": {
+        "libfontenc": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libfontenc/APKBUILD",
+      "source": {
+        "url": "https://www.x.org/releases/individual/lib/libfontenc-1.1.8.tar.xz",
+        "sha512": "c9ddea9c0c6c6f4933b5b8ed2044e3dc259a9edbb3070a32f0335a6ad4d47b1858cefc01fa2dff9f29808bee311e9c677b05861200d2f2c4552c92b33fe027e2",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libfontenc/COPYING",
+          "from": "libfontenc-1.1.8/COPYING in the source archive above",
+          "sha256": "a4dda7a643b517794bfa23dc9605da030055df38ac8a5b9e1905e690975a59c4",
+          "member": "libfontenc-1.1.8/COPYING",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libfontenc-1.1.8/COPYING"
+      ]
+    },
+    "libgcrypt": {
+      "version": "1.11.2-r0",
+      "upstream": "https://www.gnupg.org/",
+      "commit": "1a0e9ec440a0fe1c4992452e55cc0ba46782d44b",
+      "packages": {
+        "libgcrypt": "LGPL-2.1-or-later AND GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libgcrypt/APKBUILD",
+      "source": {
+        "url": "https://www.gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.11.2.tar.bz2",
+        "sha512": "b706cea602cc8f0896e57ce979643bf78974b05faec27c1b053b773c57d8b04250e30e95a4ef5899e1df981d01d8d08f0a36e10b5820a5ec4183e74c02e5f1f0",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libgcrypt/LICENSES",
+          "from": "libgcrypt-1.11.2/LICENSES in the source archive above",
+          "sha256": "289f9561592dbcee8f1f9a1aca26df3cb0dbf3a989dbdd08effac19a8192c834",
+          "member": "libgcrypt-1.11.2/LICENSES",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libgcrypt-1.11.2/AUTHORS",
+        "libgcrypt-1.11.2/COPYING",
+        "libgcrypt-1.11.2/COPYING.LIB",
+        "libgcrypt-1.11.2/LICENSES"
+      ],
+      "note": "Upstream LICENSES lists the licences and copyright holders of parts of the library; carried."
+    },
+    "libgpg-error": {
+      "version": "1.55-r0",
+      "upstream": "https://www.gnupg.org/",
+      "commit": "730f2f5bdc97be98b2beee33f55134c622e6189c",
+      "packages": {
+        "libgpg-error": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libgpg-error/APKBUILD",
+      "source": {
+        "url": "https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.55.tar.bz2",
+        "sha512": "d3f6ca9d9abefe81f5cbbc195fbe259d3362119018c535ad2621ee407cad3487011325a9f4c4a15442a9ac5a0fe7ce86dafd7b3d891a446516362ba6b7b9047b",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "libgpg-error-1.55/AUTHORS",
+        "libgpg-error-1.55/COPYING",
+        "libgpg-error-1.55/COPYING.LIB"
+      ]
+    },
+    "libidn2": {
+      "version": "2.3.8-r0",
+      "upstream": "https://www.gnu.org/software/libidn#libidn2",
+      "commit": "8240e09aa2fdd8f9979b2016be082273965aff0c",
+      "packages": {
+        "libidn2": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libidn2/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/libidn/libidn2-2.3.8.tar.gz",
+        "sha512": "4d8427c0f115268132f7544e80a808c883ab1406338f6c529b1a586b016d57aedb0857f66166eb8d9f37d70efc9dccf907b673b43b17bcf258c8797db1e829ce",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libidn2/COPYING.unicode",
+          "from": "libidn2-2.3.8/COPYING.unicode in the source archive above",
+          "sha256": "01d621eef165cf4d3d3dbb737aa0699178d94c6f18cf87e9dde6db3ca7790f46",
+          "member": "libidn2-2.3.8/COPYING.unicode",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libidn2-2.3.8/AUTHORS",
+        "libidn2-2.3.8/COPYING",
+        "libidn2-2.3.8/COPYING.LESSERv3",
+        "libidn2-2.3.8/COPYING.unicode",
+        "libidn2-2.3.8/COPYINGv2"
+      ],
+      "note": "Upstream COPYING.unicode (Unicode data licence for part of the code) is carried."
+    },
+    "libksba": {
+      "version": "1.6.7-r0",
+      "upstream": "https://www.gnupg.org/software/libksba/index.html",
+      "commit": "1027eb16f084039b1e2fa2aed1dd5050a1309e4b",
+      "packages": {
+        "libksba": "LGPL-3.0-only AND GPL-2.0-only AND GPL-3.0-only"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libksba/APKBUILD",
+      "source": {
+        "url": "https://www.gnupg.org/ftp/gcrypt/libksba/libksba-1.6.7.tar.bz2",
+        "sha512": "60cb9df9f502ca479818f45b78c4bc2b78f6f359be2b8da489ea98f8896a43ab2c20cf97526b79a3220fb32f1701e62a6481fe61e91e567186ecf4f33d8e64d3",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libksba/COPYING",
+          "from": "libksba-1.6.7/COPYING in the source archive above",
+          "sha256": "6197b98c6bf69838c624809c509d84333de1bc847155168c0e84527446a27076",
+          "member": "libksba-1.6.7/COPYING",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libksba-1.6.7/AUTHORS",
+        "libksba-1.6.7/COPYING",
+        "libksba-1.6.7/COPYING.GPLv2",
+        "libksba-1.6.7/COPYING.GPLv3",
+        "libksba-1.6.7/COPYING.LGPLv3"
+      ]
+    },
+    "libpng": {
+      "version": "1.6.58-r1",
+      "upstream": "http://www.libpng.org",
+      "commit": "23b84d36214713e01f775ba3cfdd3fa683dc189c",
+      "packages": {
+        "libpng": "Libpng"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libpng/APKBUILD",
+      "source": {
+        "url": "https://downloads.sourceforge.net/libpng/libpng-1.6.58.tar.gz",
+        "sha512": "177d81fd1ba1a46ff64da7f24260814876bd0a27ee5bed6dc9dbdd1fe28f3a67cb6f11c74a68f8380a9a7ab0d95c0022b847b1a3e4d939f2a562274627205789",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/libpng/LICENSE",
+          "from": "libpng-1.6.58/LICENSE in the source archive above",
+          "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+          "member": "libpng-1.6.58/LICENSE",
+          "covers": [
+            "Libpng"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "libpng-1.6.58/AUTHORS",
+        "libpng-1.6.58/LICENSE",
+        "libpng-1.6.58/ci/LICENSE_MIT.txt"
+      ]
+    },
+    "libtasn1": {
+      "version": "4.21.0-r0",
+      "upstream": "https://www.gnu.org/software/gnutls/",
+      "commit": "d24da2882e7c664f0896af597d09a6ec0c6d1658",
+      "packages": {
+        "libtasn1": "LGPL-2.1-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libtasn1/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz",
+        "sha512": "6a581c4c072b168bf29a0dec7e59a9329a798e392b7d1033791d0e3166a5d1164e2a7065373a84018d500a01563657900c318b1fd437c227c3174b754f9998d3",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "libtasn1-4.21.0/AUTHORS",
+        "libtasn1-4.21.0/COPYING",
+        "libtasn1-4.21.0/COPYING.LESSERv2"
+      ]
+    },
+    "libunistring": {
+      "version": "1.4.1-r0",
+      "upstream": "https://www.gnu.org/software/libunistring/",
+      "commit": "cd5407e1341869af38d836fe83f9dbc98799f43a",
+      "packages": {
+        "libunistring": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/libunistring/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/libunistring/libunistring-1.4.1.tar.xz",
+        "sha512": "e0838b4324193aa927c6a3d647b9a482f12e11525d0cf2b5f0e6cf6b9afc9f2ee751d39d72e3c980bac3fc91e0d9d043c4a1c5662dde3cc26c52312d224d80f0",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "libunistring-1.4.1/AUTHORS",
+        "libunistring-1.4.1/COPYING",
+        "libunistring-1.4.1/COPYING.LIB"
+      ]
+    },
+    "mkfontscale": {
+      "version": "1.2.3-r1",
+      "upstream": "https://xorg.freedesktop.org/",
+      "commit": "d3b558e1b8572decb53ac74fe4f3a5393fdb2eb9",
+      "packages": {
+        "mkfontscale": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/mkfontscale/APKBUILD",
+      "source": {
+        "url": "https://www.x.org/releases/individual/app/mkfontscale-1.2.3.tar.xz",
+        "sha512": "816e7b2885bb7a4b2eb0e506b659600011bfa4ec1a3010243c2cc2241fa0b792f3c8de1dec1855a4d13de89405973967074e379b0d01dcf9de8a1277a2fc4296",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/mkfontscale/COPYING",
+          "from": "mkfontscale-1.2.3/COPYING in the source archive above",
+          "sha256": "7555388a38693cccb140946065534f4b7743aa334c883209a34f41abaeb62bd1",
+          "member": "mkfontscale-1.2.3/COPYING",
+          "covers": [
+            "MIT"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "mkfontscale-1.2.3/COPYING"
+      ]
+    },
+    "musl": {
+      "version": "1.2.5-r23",
+      "upstream": "https://musl.libc.org/",
+      "commit": "8aef0c37b0ad23dc4137f0e4755b97a59dc698b8",
+      "packages": {
+        "musl": "MIT",
+        "musl-utils": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/musl/APKBUILD",
+      "source": {
+        "url": "https://musl.libc.org/releases/musl-1.2.5.tar.gz",
+        "sha512": "7bb7f7833923cd69c7a1a9b8a5f1784bfd5289663eb6061dcd43d583e45987df8a68a1be05d75cc1c88a3f5b610653d1a70f4a9cff4d8f7fd41ae73ee058c17c",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/musl/COPYRIGHT",
+          "from": "musl-1.2.5/COPYRIGHT in the source archive above",
+          "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
+          "member": "musl-1.2.5/COPYRIGHT",
+          "covers": [
+            "MIT"
+          ]
+        },
+        {
+          "file": "notices/musl/getconf.c.txt",
+          "from": "https://raw.githubusercontent.com/alpinelinux/aports/v3.23.5/main/musl/getconf.c lines 1-31 (the file is a source of the Alpine musl APKBUILD; its sha512 0d80f37b34a35e3d... equals the one in the APKBUILD)",
+          "member": "aports:main/musl/getconf.c",
+          "sha512OfSource": "0d80f37b34a35e3d14b012257c50862dfeb9d2c81139ea2dfa101d981d093b009b9fa450ba27a708ac59377a48626971dfc58e20a3799084a65777a0c32cbc7d",
+          "lines": [
+            1,
+            31
+          ],
+          "sha256": "5f5cfc490f4d0bdbb35e60ea86e5747bf53e59e4911669d0be4f3901bd0b3c37",
+          "covers": [
+            "BSD-2-Clause"
+          ],
+          "note": "NetBSD-derived programs of musl-utils"
+        },
+        {
+          "file": "notices/musl/getent.c.txt",
+          "from": "https://raw.githubusercontent.com/alpinelinux/aports/v3.23.5/main/musl/getent.c lines 1-29 (the file is a source of the Alpine musl APKBUILD; its sha512 246e029350d42951... equals the one in the APKBUILD)",
+          "member": "aports:main/musl/getent.c",
+          "sha512OfSource": "246e029350d4295147fe311108dcfb991ef130271b856040c1fb6a9955414f263d2a51f978b8ae91f52ff49705e8e4572b8f0e6939801fa854e3f095a67d3d64",
+          "lines": [
+            1,
+            29
+          ],
+          "sha256": "123c18205dcd38c978957278c255497d1397647189390c0306e09989572a2d5b",
+          "covers": [
+            "BSD-2-Clause"
+          ],
+          "note": "NetBSD-derived programs of musl-utils"
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "musl-1.2.5/COPYRIGHT"
+      ],
+      "note": "musl-utils is MIT AND BSD-2-Clause AND GPL-2.0-or-later. The upstream COPYRIGHT file lists the copyright holders of musl and the third-party code in it and is carried; the NetBSD-derived getconf and getent programs of the Alpine package carry their own notices, carried verbatim."
+    },
+    "musl-locales": {
+      "version": "0.1.0-r1",
+      "upstream": "https://git.adelielinux.org/adelie/musl-locales/-/wikis/home",
+      "commit": "9d08c5ee0a6eebc55988bd2973d34d7e4b22fbcc",
+      "packages": {
+        "musl-locales": "LGPL-3.0-only",
+        "musl-locales-lang": "MIT"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/musl-locales/APKBUILD",
+      "source": {
+        "url": "https://git.adelielinux.org/adelie/musl-locales/-/archive/0.1.0/musl-locales-0.1.0.tar.bz2",
+        "sha512": "4c7ae748f70d02195d221ea9b37e0f033e15c9364b797313727303830fb1d848693facb5267a1d7f354508383d72817e3322f001d86842fa716cecf6ef95c7ff",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/musl-locales/LICENSE.MIT",
+          "from": "musl-locales-0.1.0/LICENSE.MIT in the source archive above",
+          "sha256": "a80c40992ad172860835a275b8c55b5779c755ce103dc10e5040e410306de111",
+          "member": "musl-locales-0.1.0/LICENSE.MIT",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "musl-locales-0.1.0/LICENSE",
+        "musl-locales-0.1.0/LICENSE.MIT"
+      ],
+      "note": "musl-locales is LGPL-3.0-only (text carried; upstream's own LICENSE is that licence); musl-locales-lang is MIT (upstream LICENSE.MIT carried).",
+      "unresolved": {
+        "MIT": "The MIT text of musl-locales-lang (LICENSE.MIT, carried) names no copyright holder, and no other file at the top of the source archive does; no notice with a holder could be established from the archive."
+      }
+    },
+    "ncurses": {
+      "version": "6.5_p20251123-r0",
+      "upstream": "https://invisible-island.net/ncurses/",
+      "commit": "f7479f62dcb52ace52d99650c80de275010ec3ac",
+      "packages": {
+        "libncursesw": "X11",
+        "ncurses-terminfo-base": "X11"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/ncurses/APKBUILD",
+      "source": {
+        "url": "https://distfiles.alpinelinux.org/distfiles/v3.23/ncurses-6.5-20251123.tgz",
+        "sha512": "2cfe4ecc9143b7508a85c7ddceed74eca2f965062161bd10bee728e2a766cdf650ce163e540345f67010e034e49cd664e702fd90c2db61d44616a5f80953fa28",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/ncurses/COPYING",
+          "from": "ncurses-6.5-20251123/COPYING in the source archive above",
+          "sha256": "708999f95527e1ffa670c6fce288c6c600cb477dd04afcc1171422b3dd4ee226",
+          "member": "ncurses-6.5-20251123/COPYING",
+          "covers": [
+            "X11"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "ncurses-6.5-20251123/AUTHORS",
+        "ncurses-6.5-20251123/COPYING"
+      ]
+    },
+    "nettle": {
+      "version": "3.10.2-r0",
+      "upstream": "https://www.lysator.liu.se/~nisse/nettle/",
+      "commit": "bf898e6d067c1c0ecc0f5ff39c79fc893399acd8",
+      "packages": {
+        "nettle": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/nettle/APKBUILD",
+      "source": {
+        "url": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz",
+        "sha512": "bf37ddd7dca8e78488da2a5286dcf16761d527d620572b42f2ad27bb8ee8c12999d92b0272e06f53766e7155a3f4a1ab7ad9c4b1c3caec47c031878b6b1772fb",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "nettle-3.10.2/AUTHORS",
+        "nettle-3.10.2/COPYING.LESSERv3",
+        "nettle-3.10.2/COPYINGv2",
+        "nettle-3.10.2/COPYINGv3"
+      ]
+    },
+    "npth": {
+      "version": "1.8-r0",
+      "upstream": "https://gnupg.org/related_software/npth/",
+      "commit": "bf86ff2a6bc3bc18850fada852dc3653434f2d41",
+      "packages": {
+        "npth": "LGPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/npth/APKBUILD",
+      "source": {
+        "url": "https://gnupg.org/ftp/gcrypt/npth/npth-1.8.tar.bz2",
+        "sha512": "34fdeea3d8a7a594d8fdbcc6d5d389b5c8e282e8e84c1491b1e51960c0fa007df6a1d62543f0107f0772f3215557d4b25c2a9c7067cb0ae2f8de7b4d63d09fb4",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "npth-1.8/AUTHORS",
+        "npth-1.8/COPYING.LIB"
+      ]
+    },
+    "openldap": {
+      "version": "2.6.13-r0",
+      "upstream": "https://www.openldap.org/",
+      "commit": "6275d971a54ed1d0672e2d56443319533727a2ea",
+      "packages": {
+        "libldap": "OLDAP-2.8"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/openldap/APKBUILD",
+      "source": {
+        "url": "https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.13.tgz",
+        "sha512": "a64b222bee2e8693e534f64eeb7afcd1f0c7a4b9ae2288ce2c53be9b532902fac3a1e3318c82545cf30c7f982a68b5167ee8baba1f4be5c1a72abdb7c75ac80b",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/openldap/COPYRIGHT",
+          "from": "openldap-2.6.13/COPYRIGHT in the source archive above",
+          "sha256": "5b4dfc20608c4d5d75573e899569b8ee0e06658ebcf14fa14566e309bcbab14c",
+          "member": "openldap-2.6.13/COPYRIGHT",
+          "covers": []
+        },
+        {
+          "file": "notices/openldap/LICENSE",
+          "from": "openldap-2.6.13/LICENSE in the source archive above",
+          "sha256": "310fe25c858a9515fc8c8d7d1f24a67c9496f84a91e0a0e41ea9975b1371e569",
+          "member": "openldap-2.6.13/LICENSE",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "openldap-2.6.13/COPYRIGHT",
+        "openldap-2.6.13/LICENSE",
+        "openldap-2.6.13/build/LICENSE-2.0.1"
+      ]
+    },
+    "openssl": {
+      "version": "3.5.7-r0",
+      "upstream": "https://www.openssl.org/",
+      "commit": "0ca3c59c63240aaf5e762174f8d93109f9cabd8d",
+      "packages": {
+        "libcrypto3": "Apache-2.0",
+        "libssl3": "Apache-2.0",
+        "openssl": "Apache-2.0"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/openssl/APKBUILD",
+      "source": {
+        "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.7/openssl-3.5.7.tar.gz",
+        "sha512": "de5351d2d532e1a3908a738f7d8aae448d32bc60bdb24808c556a24bc37a3f53daedf12b5d432eeb8c235e16939d842f908332ede8a447ca103ad1c493c820d7",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "openssl-3.5.7/AUTHORS.md",
+        "openssl-3.5.7/LICENSE.txt"
+      ]
+    },
+    "p11-kit": {
+      "version": "0.25.5-r2",
+      "upstream": "https://p11-glue.freedesktop.org/",
+      "commit": "6bd45b53fb316dc01bda59f5feaf1e127eb64f22",
+      "packages": {
+        "p11-kit": "BSD-3-Clause",
+        "p11-kit-trust": "BSD-3-Clause"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/p11-kit/APKBUILD",
+      "source": {
+        "url": "https://github.com/p11-glue/p11-kit/releases/download/0.25.5/p11-kit-0.25.5.tar.xz",
+        "sha512": "177ec6ff5eb891901078306dce2bf3f5c1a0e5c2a8c493bdf5a08ae1ff1240fdf6952961e973c373f80ac3d1d5a9927e07f4da49e4ff92269d992e744889fc94",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/p11-kit/COPYING",
+          "from": "p11-kit-0.25.5/COPYING in the source archive above",
+          "sha256": "2e1ba993904df807a10c3eda1e5c272338edc35674b679773a8b3ad460731054",
+          "member": "p11-kit-0.25.5/COPYING",
+          "covers": [
+            "BSD-3-Clause"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "p11-kit-0.25.5/AUTHORS",
+        "p11-kit-0.25.5/COPYING"
+      ]
+    },
+    "pax-utils": {
+      "version": "1.3.8-r2",
+      "upstream": "https://wiki.gentoo.org/wiki/Hardened/PaX_Utilities",
+      "commit": "3912b4fa83437852312ad3c37a00229ff59fab1c",
+      "packages": {
+        "scanelf": "GPL-2.0-only"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/pax-utils/APKBUILD",
+      "source": {
+        "url": "https://dev.gentoo.org/~sam/distfiles/app-misc/pax-utils/pax-utils-1.3.8.tar.xz",
+        "sha512": "0dde95f86802729d80b7b38af84dec636e973f6abc70600633edcb05d3d5f95c1b2861300ce478dd7f798c7a1e5eccb1011c06c53adba38e11a996b69d463656",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "pax-utils-1.3.8/COPYING"
+      ]
+    },
+    "pinentry": {
+      "version": "1.3.2-r0",
+      "upstream": "https://www.gnupg.org/aegypten2/",
+      "commit": "0c05b7bd82c7560340de5c02bf96db417366b697",
+      "packages": {
+        "pinentry": "GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/pinentry/APKBUILD",
+      "source": {
+        "url": "https://gnupg.org/ftp/gcrypt/pinentry/pinentry-1.3.2.tar.bz2",
+        "sha512": "3b4d50a42d412d649a7830f7378aa966342c2bc0157d03b0ad79cf0aed29d6698d48c734e23b1dccada5f6ef81d0c09d3ead6cd703eadfc8082987e6bea0aafc",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "pinentry-1.3.2/AUTHORS",
+        "pinentry-1.3.2/COPYING"
+      ]
+    },
+    "skalibs": {
+      "version": "2.14.4.0-r0",
+      "upstream": "https://skarnet.org/software/skalibs/",
+      "commit": "b9c5072464571b09666b65869410ee3d40d2ebb2",
+      "packages": {
+        "skalibs-libs": "ISC"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/skalibs/APKBUILD",
+      "source": {
+        "url": "https://distfiles.alpinelinux.org/distfiles/v3.23/skalibs-2.14.4.0.tar.gz",
+        "sha512": "a97c9ecd62e4d751a6613c01831bff5856c5d23f8fd295d539c3280c6ffa2379e67789c728552cb4d85aa03b30af7e2499b80cb8025b52ca6d1c1746b48102b1",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/skalibs/COPYING",
+          "from": "skalibs-2.14.4.0/COPYING in the source archive above",
+          "sha256": "cadf2c7d05a2c425250211c01db2ff33fa2bc31e293c8c040227b046ce1cb77f",
+          "member": "skalibs-2.14.4.0/COPYING",
+          "covers": [
+            "ISC"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "skalibs-2.14.4.0/AUTHORS",
+        "skalibs-2.14.4.0/COPYING",
+        "skalibs-2.14.4.0/doc/license.html"
+      ]
+    },
+    "sqlite": {
+      "version": "3.51.2-r0",
+      "upstream": "https://www.sqlite.org/",
+      "commit": "96d082e06b923101f6ebcd7137e16a258c52c140",
+      "packages": {
+        "sqlite-libs": "blessing"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/sqlite/APKBUILD",
+      "source": {
+        "url": "https://www.sqlite.org/2026/sqlite-autoconf-3510200.tar.gz",
+        "sha512": "0f59037e537543154711fdfa5707592658121e8b0973eb07396a9fb980e6c0c822717d0a787c564ebd6bf7383a3388f128fce6adbbf98b417909855d42ac8710",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [],
+      "upstreamLicenceFilesChecked": [
+        "sqlite-autoconf-3510200/autosetup/LICENSE",
+        "sqlite-autoconf-3510200/tea/license.terms"
+      ],
+      "note": "SQLite is in the public domain; the licence recorded by Alpine is the 'blessing' (text carried). The upstream archive carries no top-level licence file."
+    },
+    "tzdata": {
+      "version": "2026b-r0",
+      "upstream": "https://www.iana.org/time-zones",
+      "commit": "34152ede16276edfc511056b542a768679e485a9",
+      "packages": {
+        "tzdata": "Public-Domain"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/tzdata/APKBUILD",
+      "source": {
+        "url": "https://www.iana.org/time-zones/repository/releases/tzcode2026b.tar.gz",
+        "sha512": "55b44d52a83c9db151be32c3d78376ea7f9d4311ef15ed6fe34b855b08fc546531e51309d178d9c175a6d5d7d0b058440e45a55d200ca8925e3798dac9bc739f",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/tzdata/LICENSE",
+          "from": "LICENSE in the source archive above",
+          "sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf",
+          "member": "LICENSE",
+          "covers": []
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "LICENSE"
+      ],
+      "extraSources": [
+        {
+          "url": "https://www.iana.org/time-zones/repository/releases/tzdata2026b.tar.gz",
+          "sha512": "a44882258c0a7fbe587e8b73d6bb3cd5be7d4788976ea742adbbf176eb3b33e5bd7d1714b2fffe2972b1a42e7335eac39ed0bd63e819bb421550f8cae1df4f2f",
+          "sha512Verified": "against the sha512sums of the APKBUILD above"
+        },
+        {
+          "url": "https://dev.alpinelinux.org/archive/posixtz/posixtz-0.5.tar.xz",
+          "sha512": "68dbaab9f4aef166ac2f2d40b49366527b840bebe17a47599fe38345835e4adb8a767910745ece9c384b57af815a871243c3e261a29f41d71f8054df3061b3fd",
+          "sha512Verified": "against the sha512sums of the APKBUILD above"
+        }
+      ]
+    },
+    "utmps": {
+      "version": "0.1.3.1-r0",
+      "upstream": "https://skarnet.org/software/utmps/",
+      "commit": "b8ca1510561d9fa9594fd4e3b5223d7749e6da0a",
+      "packages": {
+        "utmps-libs": "ISC"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/utmps/APKBUILD",
+      "source": {
+        "url": "https://distfiles.alpinelinux.org/distfiles/v3.23/utmps-0.1.3.1.tar.gz",
+        "sha512": "9dd4ba69d771bc85298de7789140d2603a2dd8ce38cf71e21725c2cd3b5986caddac4f2bba1a72a3956af055a695af5bf486f3eb7427ffa6fcf6fb1f8e054a27",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/utmps/COPYING",
+          "from": "utmps-0.1.3.1/COPYING in the source archive above",
+          "sha256": "0f415da77eb45ab52dad82f23c1f46e827bacb0b68d6f42c919ae8f3d254fb97",
+          "member": "utmps-0.1.3.1/COPYING",
+          "covers": [
+            "ISC"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "utmps-0.1.3.1/AUTHORS",
+        "utmps-0.1.3.1/COPYING"
+      ]
+    },
+    "zlib": {
+      "version": "1.3.2-r0",
+      "upstream": "https://zlib.net/",
+      "commit": "f8c94d2e1d318ab29eb4ac5f00225341c877ed65",
+      "packages": {
+        "zlib": "Zlib"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/zlib/APKBUILD",
+      "source": {
+        "url": "https://zlib.net/fossils/zlib-1.3.2.tar.gz",
+        "sha512": "70963771ea5d763614278a69b474f09b7d237ef8f53b675a10fe31d9923aeef601504b35d7ebd1b1e7f347e9ebb048e6b3b47fffdf137e7bdc7e8d5eb4ec4692",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/zlib/LICENSE",
+          "from": "zlib-1.3.2/LICENSE in the source archive above",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "member": "zlib-1.3.2/LICENSE",
+          "covers": [
+            "Zlib"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "zlib-1.3.2/LICENSE"
+      ]
+    },
+    "zstd": {
+      "version": "1.5.7-r2",
+      "upstream": "https://facebook.github.io/zstd/",
+      "commit": "3c6e2ee2b16f403d53eab39c4426eb61f003c322",
+      "packages": {
+        "zstd-libs": "BSD-3-Clause OR GPL-2.0-or-later"
+      },
+      "apkbuild": "https://github.com/alpinelinux/aports/blob/v3.23.5/main/zstd/APKBUILD",
+      "source": {
+        "url": "https://github.com/facebook/zstd/archive/v1.5.7.tar.gz",
+        "sha512": "26e441267305f6e58080460f96ab98645219a90d290a533410b1b0b1d2f870721c95f8384e342ee647c5e968385a5b7e30c2d04340c37f59b3e6d86762c3260c",
+        "sha512Verified": "against the sha512sums of the APKBUILD above"
+      },
+      "notices": [
+        {
+          "file": "notices/zstd/LICENSE",
+          "from": "zstd-1.5.7/LICENSE in the source archive above",
+          "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+          "member": "zstd-1.5.7/LICENSE",
+          "covers": [
+            "BSD-3-Clause"
+          ]
+        }
+      ],
+      "upstreamLicenceFilesChecked": [
+        "zstd-1.5.7/COPYING",
+        "zstd-1.5.7/LICENSE",
+        "zstd-1.5.7/build/LICENSE"
+      ]
+    }
+  }
+}
