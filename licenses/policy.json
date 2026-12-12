@@ -247,12 +247,60 @@
     "kotlin-reflect-2.1.0.jar": {
       "group": "org.jetbrains.kotlin",
       "spdx": "Apache-2.0",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notices": [
+        {
+          "file": "NOTICE-kotlin-2.1.0.txt",
+          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here as a precaution, not because it is known to be required"
+        },
+        {
+          "file": "BSD-3-protobuf-2.6.1.txt",
+          "label": "Google protobuf 2.6.1 LICENSE (BSD 3-clause), verbatim from github.com/protocolbuffers/protobuf at v2.6.1. kotlin-reflect embeds a relocated protobuf-lite 2.6.1-1 (libraries/reflect/build.gradle.kts of the Kotlin repository at v2.1.0); the Kotlin repository does not itself list protobuf or give its licence, so this attribution rests on the artifact being Google's protobuf 2.6.1 and is not confirmed by JetBrains"
+        }
+      ],
+      "embeds": [
+        {
+          "name": "protobuf-lite (relocated Google protobuf 2.6.1)",
+          "prefix": "kotlin/reflect/jvm/internal/impl/protobuf/",
+          "spdx": "BSD-3-Clause",
+          "note": "74 relocated protobuf classes are in the jar; the BSD 3-clause text is carried above"
+        }
+      ]
     },
     "kotlin-stdlib-2.1.0.jar": {
       "group": "org.jetbrains.kotlin",
       "spdx": "Apache-2.0",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notices": [
+        {
+          "file": "NOTICE-kotlin-2.1.0.txt",
+          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here as a precaution, not because it is known to be required"
+        },
+        {
+          "file": "BSL-1.0-kotlin-stdlib-2.1.0.txt",
+          "label": "Boost Software License, verbatim from license/third_party/boost_LICENSE.txt of the Kotlin repository at v2.1.0, for the maths code derived from boost special functions (libraries/stdlib/jvm/src/kotlin/util/MathJVM.kt, compiled into kotlin/math/MathKt__MathJVMKt.class)"
+        }
+      ],
+      "embeds": [
+        {
+          "name": "collections code derived from GWT",
+          "prefix": "kotlin/collections/AbstractList",
+          "spdx": "Apache-2.0",
+          "note": "Kotlin's license/README.md records the stdlib collections as derived from GWT (Copyright 2007 Google Inc.), Apache-2.0, whose text is the one carried; kotlin/collections/AbstractList.class and its siblings are in the jar"
+        },
+        {
+          "name": "unsigned arithmetic derived from Guava UnsignedLongs",
+          "prefix": "kotlin/UnsignedKt",
+          "spdx": "Apache-2.0",
+          "note": "Kotlin's license/README.md records UnsignedJVM.kt as based on Guava's UnsignedLongs (Copyright 2011 The Guava Authors), Apache-2.0"
+        },
+        {
+          "name": "maths code derived from boost special functions",
+          "prefix": "kotlin/math/MathKt__MathJVMKt",
+          "spdx": "BSL-1.0",
+          "note": "Kotlin's license/README.md records MathJVM.kt as derived from boost special math functions (Copyright Eric Ford and Hubert Holin 2001); the Boost Software License is carried above"
+        }
+      ]
     },
     "log4j-api-2.25.5.jar": {
       "group": "org.apache.logging.log4j",
@@ -485,7 +533,15 @@
         },
         {
           "file": "NOTICE-swagger-ui-bundle-5.31.0.txt",
-          "label": "third-party licence notice of the bundled swagger-ui-bundle.js, from the swagger-ui-dist 5.31.0 package (the webjar names this file in its first line but does not contain it)"
+          "label": "third-party licence notice named by swagger-ui-bundle.js and, identically, by swagger-ui-es-bundle.js (the SHA-256 of the notice of swagger-ui-es-bundle.js in swagger-ui-dist 5.31.0 is the same), from the swagger-ui-dist 5.31.0 package; the webjar names these files in its first line but does not contain them"
+        },
+        {
+          "file": "NOTICE-swagger-ui-es-bundle-core-5.31.0.txt",
+          "label": "third-party licence notice named by swagger-ui-es-bundle-core.js, from the swagger-ui-dist 5.31.0 package (the bundle files of the webjar and of swagger-ui-dist are byte-identical)"
+        },
+        {
+          "file": "NOTICE-swagger-ui-standalone-preset-5.31.0.txt",
+          "label": "third-party licence notice named by swagger-ui-standalone-preset.js, from the swagger-ui-dist 5.31.0 package (the bundle files of the webjar and of swagger-ui-dist are byte-identical)"
         }
       ]
     },
@@ -634,6 +690,13 @@
       "spdx": "MIT",
       "textFile": "MIT-object-assign-4.1.1.txt",
       "note": "the licence file of object-assign v4.1.1 (the version @next/polyfill-nomodule 16.4.5 pins; the chunk carries no version) from the project's repository"
+    },
+    {
+      "name": "webpack runtime (generated by webpack and vendored inside Next.js)",
+      "version": "vendored in next 16.4.5",
+      "spdx": "MIT",
+      "textPath": "next/dist/compiled/webpack/LICENSE",
+      "note": "the bootstrap code in the interface's webpack-*.js chunk is generated by webpack (Copyright JS Foundation and other contributors) and has no banner; the licence file Next.js ships with its vendored copy of webpack"
     }
   ],
   "fonts": [
@@ -678,19 +741,14 @@
       "issue": 1024
     },
     {
-      "item": "Kotlin standard library and kotlin-reflect: which upstream NOTICE and third-party notices apply",
-      "status": "not established; only the standard Apache-2.0 text is given",
+      "item": "Kotlin standard library and kotlin-reflect: whether the upstream NOTICE and the notices of the code derived from GWT, Guava, boost and protobuf are legally required for the compiled jars",
+      "status": "the conservative set is carried (Apache-2.0 text, the Kotlin NOTICE, the Boost text, the protobuf licence); JetBrains' own jars carry none of them, and whether Apache-2.0 section 4(d) or the BSD attribution applies to the binary jars is a legal question that has not been settled; the protobuf attribution is inferred from the artifact being protobuf 2.6.1 and is not stated by the Kotlin repository",
       "issue": 1031,
       "java": true
     },
     {
-      "item": "Bundler runtime chunk of the interface (the webpack runtime that loads the other chunks)",
-      "status": "its licence text is not yet recorded",
-      "issue": 1019
-    },
-    {
-      "item": "Swagger UI webjar: the licence notices of swagger-ui-es-bundle.js, swagger-ui-es-bundle-core.js and swagger-ui-standalone-preset.js (each names a .LICENSE.txt that the webjar does not contain) and of third-party code in swagger-ui-bundle.js beyond the notice carried",
-      "status": "not available from the webjar; attribution is partial",
+      "item": "Swagger UI webjar: the full licence texts of the npm packages bundled inside swagger-ui-bundle.js and its siblings",
+      "status": "the notices that swagger-ui publishes for these files (its NOTICE and the four *.LICENSE.txt files of swagger-ui-dist 5.31.0, whose bundle files are byte-identical to the webjar's) are carried; they are the banner comments of the bundled packages, not their full licence texts, and whether that is enough is a legal question that has not been settled; the desktop profile has the Swagger UI disabled but the files remain in the jar",
       "issue": 1019,
       "java": true
     },
@@ -716,6 +774,11 @@
         "https://tests.stockfishchess.org/api/nn/nn-1a298aa575a0.nnue",
         "https://github.com/official-stockfish/networks"
       ]
+    },
+    "authors": {
+      "file": "Stockfish-AUTHORS-sf_19.txt",
+      "sha256": "59c7a457f0665f26453ad90f474db7cd328f0983a7e8031cded5d6f25e1a1eb6",
+      "source": "the AUTHORS file of the tag sf_19 at https://github.com/official-stockfish/Stockfish/blob/sf_19/AUTHORS"
     }
   },
   "npmExcluded": [
@@ -1069,5 +1132,48 @@
       }
     ],
     "comment": "Every image in a FROM line of backend/Dockerfile, by digest, with the upstream source tag its contents come from (checked against the Dockerfile by licenses/test/docker.test.mjs). Reviewed 2026-12-12 against the images themselves (/opt/java/openjdk/release, /etc/alpine-release, node -v); the source tags exist in the upstream repositories."
-  }
+  },
+  "runtimeComponents": [
+    {
+      "name": "Mantle (macOS framework used by Electron's Squirrel.Mac)",
+      "version": "commit 2a8e2123a3931038179ee06105c9e6ec336b12ea, the one pinned by Electron v45.6.1 (DEPS)",
+      "spdx": "MIT",
+      "textFile": "MIT-Mantle-2a8e2123.md",
+      "sha256": "285eede6f638adc9c352be7d66134611e5ea95044095a84de9867fb864e66eab",
+      "where": "the macOS application only (Electron Framework's sibling Mantle.framework in Contents/Frameworks)",
+      "source": "https://github.com/Mantle/Mantle/tree/2a8e2123a3931038179ee06105c9e6ec336b12ea",
+      "evidence": "the licence file of that commit, https://raw.githubusercontent.com/Mantle/Mantle/2a8e2123a3931038179ee06105c9e6ec336b12ea/LICENSE.md; Electron's LICENSES.chromium.html for v45.6.1 has no entry for Mantle (0 matches)",
+      "electron": "45.6.1",
+      "profiles": [
+        "desktop"
+      ]
+    },
+    {
+      "name": "ReactiveObjC (macOS framework used by Electron's Squirrel.Mac)",
+      "version": "commit 74ab5baccc6f7202c8ac69a8d1e152c29dc1ea76, the one pinned by Electron v45.6.1 (DEPS)",
+      "spdx": "MIT",
+      "textFile": "MIT-ReactiveObjC-74ab5bac.md",
+      "sha256": "095fec1a3d6ad029fe0661fa6092a272d50af016b1771992e0bba9b2a73e7763",
+      "where": "the macOS application only (ReactiveObjC.framework in Contents/Frameworks)",
+      "source": "https://github.com/ReactiveCocoa/ReactiveObjC/tree/74ab5baccc6f7202c8ac69a8d1e152c29dc1ea76",
+      "evidence": "the licence file of that commit, https://raw.githubusercontent.com/ReactiveCocoa/ReactiveObjC/74ab5baccc6f7202c8ac69a8d1e152c29dc1ea76/LICENSE.md; Electron's LICENSES.chromium.html for v45.6.1 has no entry for ReactiveObjC (0 matches)",
+      "electron": "45.6.1",
+      "profiles": [
+        "desktop"
+      ]
+    },
+    {
+      "name": "libffmpeg (Electron's FFmpeg build, a separate library in the Electron package)",
+      "version": "the Chromium 156.0.8078.129 copy of FFmpeg at revision 9db86ce5b5b454dfc96c435f9f0723012980c37f, with the patches of Electron v45.6.1 (patches/ffmpeg)",
+      "spdx": "LGPL-2.1-or-later",
+      "standard": "LGPL-2.1",
+      "where": "every desktop package (libffmpeg.dylib, .so or .dll next to the Electron executable)",
+      "source": "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/9db86ce5b5b454dfc96c435f9f0723012980c37f and https://github.com/electron/electron/tree/v45.6.1/patches/ffmpeg",
+      "evidence": "Electron's build args (build/args/ffmpeg.gn at v45.6.1) set is_component_ffmpeg = true, ffmpeg_branding = Chromium and proprietary_codecs = false; the licence text of ffmpeg in LICENSES.chromium.html says most files are LGPL v2.1 or later and some optional parts are GPL; whether this build enables any GPL part was not established. Only the macOS arm64 build was inspected",
+      "electron": "45.6.1",
+      "profiles": [
+        "desktop"
+      ]
+    }
+  ]
 }
