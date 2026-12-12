@@ -51,6 +51,8 @@ jobs:
               - 'API_CONTRACT.md'
             docker:
               - 'backend/**'
+              - 'licenses/**'
+              - 'LICENSE'
               - '.github/workflows/ci.yml'
   backend-lint:
     needs: changes
@@ -137,7 +139,10 @@ jobs:
       - name: Build backend Docker image
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          # The repository root: the image carries /licenses, generated from licenses/ and LICENSE (#1018).
+          context: .
+          file: backend/Dockerfile
+          build-args: VCS_REF=${{ github.sha }}
           tags: chessprobe-backend:test
           load: true
           cache-from: type=gha,scope=backend-arm64
@@ -152,6 +157,21 @@ jobs:
           output=$(printf "uci\nquit\n" | timeout 15s docker run --rm -i --entrypoint stockfish chessprobe-backend:test)
           echo "$output"
           echo "$output" | grep -q "uciok"
+      - name: Smoke check the image carries its licences, notices and labels
+        run: |
+          set -eo pipefail
+          docker run --rm --entrypoint ls chessprobe-backend:test -R /licenses | tee /tmp/licenses.txt
+          for f in THIRD-PARTY-NOTICES.md ChessProbe-LICENSE.txt LGPL-2.1-hibernate-orm-6.5.3.txt alpine-packages.txt alpine-release.txt java-runtime-release.txt Copying.txt AUTHORS; do grep -qx "$f" /tmp/licenses.txt; done
+          docker run --rm --entrypoint grep chessprobe-backend:test -c "nn-1a298aa575a0.nnue" /licenses/THIRD-PARTY-NOTICES.md
+          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -qx "${{ github.sha }}"
+          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' | grep -qx "https://github.com/NathanZK/ChessProbe"
+          docker image inspect chessprobe-backend:test --format '{{ index .Config.Labels "io.github.nathanzk.chessprobe.notices" }}' | grep -qx "/licenses/THIRD-PARTY-NOTICES.md"
+      # The Dockerfile's Stockfish tag, commit, network hash and base image digests must match licenses/policy.json.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check the Dockerfile against the licence inventory
+        run: node --test licenses/test/docker.test.mjs
       # PUBLISHING IS PAUSED BY DEFAULT while the image's third-party licence compliance is resolved (#977).
       # The image is built and smoke-tested on every run; it is pushed to Docker Hub only when the repository
       # variable DOCKER_PUBLISH_ENABLED is 'true' (GitHub compares strings case-insensitively; unset = paused).
@@ -163,8 +183,10 @@ jobs:
       # (deployment branch policy main, a required reviewer) and store the new token as that environment's secret.
       # (3) Then set the variable (`gh variable set DOCKER_PUBLISH_ENABLED --body true`); deleting it pauses again.
       # Nothing here deletes or changes tags that are already on Docker Hub. The job also runs only when
-      # backend/** or this file changes, and its build context is backend/, so licence texts the image must
-      # carry have to be put inside that context.
+      # backend/**, licenses/**, LICENSE or this file changes. Its build context is the repository root so the image can
+      # carry /licenses (backend/Dockerfile.dockerignore keeps the rest out). The image now carries its notices and a
+      # pinned Stockfish; #1018 criterion 5 (a separate main-only publish job in a reviewer-protected `docker-hub`
+      # environment) is still to do before DOCKER_PUBLISH_ENABLED is set.
       - name: Say why the image is not published
         if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.fork || github.event_name != 'push' || vars.DOCKER_PUBLISH_ENABLED != 'true') }}
         env:

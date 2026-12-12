@@ -9,7 +9,7 @@ integration tests and replaces none of them. It is not part of `npm run test:jou
 From `frontend/`, with Docker running, the backend image built and the frontend built:
 
 ```bash
-docker build -t chessprobe-backend:e2e ../backend   # once, and after backend changes
+docker build -f ../backend/Dockerfile -t chessprobe-backend:e2e ..   # once, and after backend changes
 npm run build                                        # once, and after frontend changes
 PROFILE=controls exploration/run.sh my-run route-import-4001
 ```

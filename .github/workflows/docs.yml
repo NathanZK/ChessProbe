@@ -24,6 +24,9 @@ name: Docs
       - 'licenses/**'
       # What the inventory is checked against (the backend jar's libraries).
       - 'backend/build.gradle.kts'
+      - 'backend/Dockerfile'
+      - 'backend/Dockerfile.dockerignore'
+      - 'docker-compose.yml'
       # The demo's base-path handling (#986).
       - 'frontend/**'
       - '.github/workflows/docs.yml'
@@ -90,7 +93,7 @@ jobs:
           node-version: '20'
       - run: ./gradlew bootJar -x test
         working-directory: backend
-      - run: CHESSPROBE_REQUIRE_JAR=1 node --test licenses/test/notices.test.mjs
+      - run: CHESSPROBE_REQUIRE_JAR=1 node --test licenses/test/*.test.mjs
 
   site:
     runs-on: ubuntu-latest

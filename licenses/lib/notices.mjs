@@ -158,11 +158,12 @@ export function stockfishNotice({ policy, lock, custom }) {
 }
 
 /**
- * `backendJar` is optional: without it only the interface (npm packages, fonts, artwork, assets) is covered, which is
- * what the website and the demo ship. `profile` names the build ('desktop', 'docker'); a jar entry with `profiles` is
+ * `backendJar` and `frontendDir` are each optional: without the jar only the interface (npm packages, fonts, artwork,
+ * assets) is covered, which is what the website and the demo ship; without `frontendDir` only the Java libraries are,
+ * which is what the Docker image ships. `profile` names the build ('desktop', 'docker'); a jar entry with `profiles` is
  * expected only in those builds.
  */
-export function generateNotices({ backendJar, frontendDir, uiDir, policy: reviewed, textsDir, profile }) {
+export function generateNotices({ backendJar, frontendDir, uiDir, policy: reviewed, textsDir, profile, archiveName = 'backend/chessprobe-backend.jar' }) {
   const policy = {
     ...reviewed,
     jars: backendJar ? Object.fromEntries(Object.entries(reviewed.jars).filter(([, e]) => !profile || !e.profiles || e.profiles.includes(profile))) : {},
@@ -171,10 +172,10 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
   };
   const emptyArchive = { names: () => [], has: () => false, read: () => Buffer.alloc(0) };
   const problems = [];
+  if (!backendJar && !frontendDir) problems.push('nothing to describe: pass a backend jar, a frontend directory or both');
   const gaps = [];
   const texts = new Texts(textsDir);
   const out = [];
-  const lockFile = join(frontendDir, 'package-lock.json');
 
   // ---- Java libraries -------------------------------------------------------------------------------------------
   const outer = backendJar ? readZip(readFileSync(backendJar)) : emptyArchive;
@@ -262,7 +263,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
   for (const pair of acknowledged) if (!overlaps.has(pair)) problems.push(`acknowledgedOverlaps lists ${pair}, which no longer overlap: remove it`);
   for (const o of policy.acknowledgedOverlaps ?? []) if (!o.jars.some((j) => (policy.jars[j]?.embeds ?? []).length > 0)) problems.push(`acknowledgedOverlaps ${o.jars.join(' + ')} needs an embeds record on the jar that contains the other's classes, so the notices name the embedded code`);
   if (backendJar) out.push('## Java libraries inside the backend archive', '',
-    `The ${shipped.length} libraries below are bundled, unmodified, inside \`backend/chessprobe-backend.jar\` (under \`BOOT-INF/lib/\`). Each entry names its licence, where that was read from and where its source is. A licence text is referenced by number (Appendix). Libraries offered under several licences are listed with all options; the project's own choice is recorded only where it has made one.`, '', jarSections.join('\n\n'));
+    `The ${shipped.length} libraries below are bundled, unmodified, inside \`${archiveName}\` (under \`BOOT-INF/lib/\`). Each entry names its licence, where that was read from and where its source is. A licence text is referenced by number (Appendix). Libraries offered under several licences are listed with all options; the project's own choice is recorded only where it has made one.`, '', jarSections.join('\n\n'));
 
   // ---- code at the root of the backend archive ------------------------------------------------------------------
   const manifest = outer.has('META-INF/MANIFEST.MF') ? decode(outer.read('META-INF/MANIFEST.MF')) : '';
@@ -296,6 +297,10 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
   if (backendJar) out.push('', '## Code at the root of the backend archive', '', componentSections.join('\n\n'));
 
   // ---- npm packages in the interface export ---------------------------------------------------------------------
+  // The interface (everything down to the generated media) is covered only when a frontend is given; the block is not
+  // re-indented so the diff against the desktop branch's generator stays readable.
+  if (frontendDir) {
+  const lockFile = join(frontendDir, 'package-lock.json');
   const nm = join(frontendDir, 'node_modules');
   const npmSections = [];
   if (!existsSync(lockFile)) problems.push(`${lockFile} not found`);
@@ -361,10 +366,11 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
   if (artworkSections.length) out.push('', '## Artwork', '', artworkSections.join('\n\n'));
   const generatedSections = (policy.generated ?? []).map((g) => [`### ${g.name}`, '', `- Made by: \`${g.generator}\`, a committed deterministic script of this repository; ${g.note}`, `- Licence: ${g.spdx} (original ChessProbe material)`, `- Used in: ${g.where}`].join('\n'));
   if (generatedSections.length) out.push('', '## Generated media', '', generatedSections.join('\n\n'));
+  }
 
   for (const a of policy.assets ?? []) if (a.status === 'pending' && !(policy.pending ?? []).some((p) => p.issue === a.issue)) problems.push(`asset rule ${a.pattern} is pending on issue #${a.issue} but no entry of pending names it, so the notices would not say it is unresolved`);
   // ---- items still being resolved --------------------------------------------------------------------------------
-  const pending = policy.pending.filter((p) => backendJar || !p.java); // an item marked `java` concerns only builds with the backend jar
+  const pending = policy.pending.filter((p) => (p.docker ? profile === 'docker' : p.java ? backendJar : frontendDir)); // an item marked `java` concerns only the Java libraries
   if (pending.length > 0) out.push('', '## Not yet resolved', '', 'The following ship in the application but their origin, licence or attribution is not final. They are not covered by the MIT License and no licence is claimed for them here.', '',
     ...pending.map((p) => `- ${p.item}: ${p.status} (issue #${p.issue}).`));
 

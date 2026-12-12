@@ -21,7 +21,9 @@ services:
     # Defaults to the image CI publishes from main. Local builds use
     # `make up-local`, which sets CHESSPROBE_IMAGE to the local tag.
     image: ${CHESSPROBE_IMAGE:-nathanzk/chessprobe-backend:latest}
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: chessprobe-app
     ports:
       - "8080:8080"
