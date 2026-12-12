@@ -93,7 +93,7 @@ class PuzzleController(
 
     /**
      * Returns Stockfish continuation candidates for [fen]; `ENGINE` is the only [mode]. Blocks on the engine.
-     * Returns an empty 404 when the engine yields no candidates. No session required.
+     * Returns an empty 404 when the engine yields no candidates, and 503 `ENGINE_BUSY` with `Retry-After: 5` when no engine process slot is free. No session required.
      */
     @GetMapping("/puzzles/continuation")
     fun getContinuation(
@@ -117,8 +117,8 @@ class PuzzleController(
 
     /**
      * Grades [move] (SAN) from [fen] against Stockfish at depth 16, reporting the eval loss in pawns and
-     * whether the move is acceptable. Blocks on the engine. 400 for an unloadable FEN or an illegal move. No
-     * session required.
+     * whether the move is acceptable. Blocks on the engine. 400 for an unloadable FEN or an illegal move; 503
+     * `ENGINE_BUSY` with `Retry-After: 5` when no engine process slot is free. No session required.
      */
     @GetMapping("/puzzles/evaluate-move")
     fun evaluateMove(

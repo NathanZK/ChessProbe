@@ -126,4 +126,23 @@ class EngineAnalysisOrchestratorTest {
 
         positionAnalysis.call(verify(engineAnalysisService), position, 1)
     }
+
+    @Test
+    fun `a launch that did not happen stops the run instead of marking each remaining position failed`() {
+        val pos1 = Position(id = UUID.randomUUID(), hash = "h1", fen = "f1")
+        val pos2 = Position(id = UUID.randomUUID(), hash = "h2", fen = "f2")
+        whenever(positionRepository.findQualifyingPositions(any(), any())).thenReturn(listOf(pos1, pos2))
+        whenever(engineAnalysisService.analyzePosition(pos1)).thenThrow(EngineCapacityException("all slots busy"))
+
+        org.junit.jupiter.api.assertThrows<EngineCapacityException> {
+            orchestrator.analyzeAffectedPositions(setOf(pos1.id, pos2.id))
+        }
+
+        doThrow(EngineLaunchRefusedException("shutting down")).whenever(engineAnalysisService).analyzePosition(pos1)
+        org.junit.jupiter.api.assertThrows<EngineLaunchRefusedException> {
+            orchestrator.analyzeAffectedPositions(setOf(pos1.id, pos2.id))
+        }
+
+        verify(engineAnalysisService, never()).analyzePosition(pos2)
+    }
 }

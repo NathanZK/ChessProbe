@@ -2,6 +2,7 @@ package com.chessprobe.service.continuation
 
 import com.chessprobe.service.EngineCandidate
 import com.chessprobe.service.StockfishService
+import com.chessprobe.service.launchRefused
 import com.github.bhlangonijr.chesslib.Board
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -85,7 +86,7 @@ class EngineMoveProvider(
         }
 
         val resultingFen = applyMove(fen, move) ?: return null
-        val continuation = runCatching { stockfishService.resolveForcingPvContinuation(resultingFen) }.getOrNull()
+        val continuation = resolveContinuationOrNull(resultingFen)
         return ContinuationCandidate(
             move = move,
             resultingFen = resultingFen,
@@ -101,12 +102,21 @@ class EngineMoveProvider(
         )
     }
 
+    /** The forcing continuation of [fen], or null when the engine fails; a busy or refused launch (shutdown) is not a failure and propagates. */
+    private fun resolveContinuationOrNull(fen: String) =
+        try {
+            stockfishService.resolveForcingPvContinuation(fen)
+        } catch (e: Exception) {
+            if (e.launchRefused()) throw e
+            null
+        }
+
     internal fun resolveFallbackCandidate(fen: String): ContinuationCandidate? {
         val fallbackAnalysis = stockfishService.analyze(fen = fen, depth = 16, historicalSanMoves = emptyList())
         val baseline = fallbackAnalysis["baseline"] ?: return null
         val bestMove = baseline.bestMove?.takeIf { isValidEngineMove(it) } ?: return null
         val resultingFen = applyMove(fen, bestMove) ?: return null
-        val continuation = runCatching { stockfishService.resolveForcingPvContinuation(resultingFen) }.getOrNull()
+        val continuation = resolveContinuationOrNull(resultingFen)
 
         return ContinuationCandidate(
             move = bestMove,

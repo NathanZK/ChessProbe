@@ -7,6 +7,7 @@ import com.chessprobe.domain.continuation.SearchStatus
 import com.chessprobe.repository.PositionRepository
 import com.chessprobe.repository.clustering.ContinuationState
 import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
+import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.clustering.DynamicContinuationCoordinator
 import com.chessprobe.service.clustering.QueryResolveOutcome
 import com.chessprobe.service.clustering.TacticalContinuation
@@ -96,9 +97,13 @@ class DynamicQueryResolver(
             concurrencyManager.withPermitOrFallback(
                 onPermitAcquired = {
                     val position = known ?: createPosition(validFen)
-                    when (val outcome = coordinator.resolveForQuery(position, requestedAt)) {
-                        QueryResolveOutcome.Held -> null.also { held = position }
-                        is QueryResolveOutcome.Ran -> computed(position, outcome.continuation)
+                    try {
+                        when (val outcome = coordinator.resolveForQuery(position, requestedAt)) {
+                            QueryResolveOutcome.Held -> null.also { held = position }
+                            is QueryResolveOutcome.Ran -> computed(position, outcome.continuation)
+                        }
+                    } catch (_: EngineCapacityException) {
+                        QueryTokens(fallbackReason = "CAPACITY_EXCEEDED")
                     }
                 },
                 onCapacityExceeded = { QueryTokens(fallbackReason = "CAPACITY_EXCEEDED") },

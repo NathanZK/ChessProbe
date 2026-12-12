@@ -453,7 +453,7 @@ Recommendation priority is reported with each weakness; no list is ordered by it
 
 - **Optional authentication.** Guests can import and read shared Chess.com data by username regardless of connection state. Multiple users may connect the same Chess.com account, while each user may have only one active connection. Authenticated imports and personal Progress require the caller's explicit current connection; personal training history survives disconnect and is available again after reconnect.
 - **Chess.com only.** Lichess is not currently implemented.
-- **Engine analysis can take several minutes for large histories.** Each qualifying position needs its own search; a new Stockfish process is started per search, and engine work shares a small permit pool (`chess.similarity.dynamic.max-concurrent-sessions`, default 2).
+- **Engine analysis can take several minutes for large histories.** Each qualifying position needs its own search; a new Stockfish process is started per search, and engine work shares a small permit pool (`chess.similarity.dynamic.max-concurrent-sessions`, default 2) and a global limit of live engine processes (`chess.stockfish.max-processes`, default 4).
 - **Analysis queue is in memory.** A backend restart drops queued and running analysis; start it again.
 - **Exact positions first.** Weaknesses are identified from identical recurring board states; clusters group them by shared tokens, not by named chess concepts.
 - **Desktop only.** The interface is built for windows 1280 px wide and wider.

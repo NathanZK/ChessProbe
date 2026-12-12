@@ -8,10 +8,12 @@ import com.chessprobe.domain.clustering.TacticalResolutionStatus
 import com.chessprobe.domain.continuation.TerminationReason
 import com.chessprobe.repository.PositionRepository
 import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
+import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
 import com.chessprobe.service.StockfishExecutableResolver
 import com.chessprobe.service.StockfishService
+import com.chessprobe.service.engineNeverRan
 import com.chessprobe.service.similarity.SimilarityConcurrencyManager
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Piece
@@ -86,7 +88,7 @@ sealed interface QueryResolveOutcome {
  * [LEASE_DURATION_SECONDS] on the artifact row, and each write commits in its own REQUIRES_NEW transaction.
  * The queue holds at most [queueCapacity] position ids; further enqueues are dropped and counted. When a
  * [concurrencyManager] is given, the worker starts its next position only while no engine permit is held, so live
- * similarity searches, game analysis and cluster evaluation go first; a position already started runs to completion.
+ * similarity searches and game or account analysis go first; a position already started runs to completion.
  */
 @Service
 class DynamicContinuationCoordinator(
@@ -340,7 +342,8 @@ class DynamicContinuationCoordinator(
      * continuation from the resulting position with a bounded Stockfish search.
      *
      * If the nominal line ends in mate, stalemate or a draw no engine search runs and the result is
-     * RESOLVED_TERMINAL. Engine timeouts and errors do not throw; they surface as OPERATIONAL_FAILURE. When
+     * RESOLVED_TERMINAL. Engine timeouts and errors do not throw; they surface as OPERATIONAL_FAILURE. A busy engine
+     * ([EngineCapacityException]) or a refused launch is not an engine result and throws. When
      * [quiescenceReader] is given, no subprocess is started and commands go to [quiescenceSendCommand]
      * (test seam). Blocks on the engine.
      *
@@ -460,6 +463,7 @@ class DynamicContinuationCoordinator(
      *
      * @throws NominalSearchAbortedException (an [IllegalStateException]) if the nominal search does not reach
      * [targetDepth], including on engine failure or timeout.
+     * @throws EngineCapacityException when no engine process slot was free in time.
      */
     fun resolveTacticalContinuation(
         rootFen: String,
@@ -554,6 +558,10 @@ class DynamicContinuationCoordinator(
             try {
                 resolveTacticalContinuation(rootFen = position.fen, targetDepth = 10, quiescenceOptions = precomputeOptions)
             } catch (e: Exception) {
+                if (e.engineNeverRan()) {
+                    inTransaction { artifactRepository.releaseLease(row.id, leaseToken, Instant.now()) }
+                    throw e
+                }
                 logger.warn("Failed to compute the query continuation for position {}", position.id, e)
                 null
             }
@@ -653,20 +661,31 @@ class DynamicContinuationCoordinator(
             artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
                 ?: error("Artifact missing after completeLeasedArtifact")
         } catch (e: Exception) {
-            logger.warn("Failed to compute dynamic continuation for position {}", position.id, e)
+            val unrun = e.engineNeverRan()
+            if (unrun) {
+                // No engine ran (busy, refused or interrupted): give the lease back so the row is picked up again later.
+                // It is not marked FAILED, though a row reclaimed from FAILED keeps the retry that reclaim already counted.
+                logger.info("No engine run for position {}; the row keeps no failure", position.id, e)
+            } else {
+                logger.warn("Failed to compute dynamic continuation for position {}", position.id, e)
+            }
             inTransaction {
-                artifactRepository.failLeasedArtifact(
-                    id = targetId,
-                    leaseToken = leaseToken,
-                    status = PositionContinuationStatus.FAILED,
-                    resolutionStatus = TacticalResolutionStatus.OPERATIONAL_FAILURE,
-                    terminationReason = (e as? NominalSearchAbortedException)?.terminationReason,
-                    errorMessage = e.message?.take(500),
-                    now = Instant.now(),
-                )
+                if (unrun) {
+                    artifactRepository.releaseLease(targetId, leaseToken, Instant.now())
+                } else {
+                    artifactRepository.failLeasedArtifact(
+                        id = targetId,
+                        leaseToken = leaseToken,
+                        status = PositionContinuationStatus.FAILED,
+                        resolutionStatus = TacticalResolutionStatus.OPERATIONAL_FAILURE,
+                        terminationReason = (e as? NominalSearchAbortedException)?.terminationReason,
+                        errorMessage = e.message?.take(500),
+                        now = Instant.now(),
+                    )
+                }
             }
             artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
-                ?: error("Artifact missing after failLeasedArtifact")
+                ?: error("Artifact missing after the lease was released or failed")
         }
 
     private fun <T> inTransaction(block: () -> T): T = writeTransaction.execute { block() } ?: error("Transaction callback returned null")

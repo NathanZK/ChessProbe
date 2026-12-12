@@ -2,9 +2,12 @@ package com.chessprobe.service.continuation
 
 import com.chessprobe.domain.continuation.TerminationReason
 import com.chessprobe.service.EngineCandidate
+import com.chessprobe.service.EngineCapacityException
+import com.chessprobe.service.EngineLaunchRefusedException
 import com.chessprobe.service.EvalScore
 import com.chessprobe.service.PositionAnalysis
 import com.chessprobe.service.PvContinuationResult
+import com.chessprobe.service.QuiescenceOptions
 import com.chessprobe.service.StockfishService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -13,6 +16,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -393,5 +397,27 @@ class EngineMoveProviderTest {
         assertEquals(listOf("dxc6"), cand2.continuationSanMoves)
         assertEquals("r1bqkbnr/1pp2ppp/p1p5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5", cand2.terminalFen)
         assertEquals(TerminationReason.QUIET_STOP, cand2.terminationReason)
+    }
+
+    @Test
+    fun `a busy engine is reported, not turned into a candidate without a continuation`() {
+        val fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+        whenever(stockfishService.analyzeMultiPv(eq(fen), eq(16), eq(5)))
+            .thenReturn(listOf(EngineCandidate("e5", EvalScore(cp = 100, mate = null))))
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>()))
+            .thenThrow(EngineCapacityException("all slots busy"))
+
+        assertFailsWith<EngineCapacityException> { engineMoveProvider.getContinuationCandidates(fen) }
+    }
+
+    @Test
+    fun `a refused launch during shutdown is reported, not turned into a candidate without a continuation`() {
+        val fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+        whenever(stockfishService.analyzeMultiPv(eq(fen), eq(16), eq(5)))
+            .thenReturn(listOf(EngineCandidate("e5", EvalScore(cp = 100, mate = null))))
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>()))
+            .thenThrow(EngineLaunchRefusedException("shutting down"))
+
+        assertFailsWith<EngineLaunchRefusedException> { engineMoveProvider.getContinuationCandidates(fen) }
     }
 }

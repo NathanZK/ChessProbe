@@ -636,6 +636,7 @@ class StockfishServiceTest {
                 on { inputStream }.thenReturn(java.io.ByteArrayInputStream("uciok\nreadyok\nbestmove e2e4\n".toByteArray()))
                 on { outputStream }.thenReturn(java.io.ByteArrayOutputStream())
                 on { isAlive }.thenReturn(false)
+                on { onExit() }.thenReturn(java.util.concurrent.CompletableFuture())
             }
         val properties = StockfishProperties(path = "scripts/test-double/mock-stockfish.js", requireMock = true)
         val service =

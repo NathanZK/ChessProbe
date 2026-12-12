@@ -33,7 +33,8 @@ class EngineAnalysisOrchestrator(
      * using a single batch query, then delegates analysis per position with isolated failure handling.
      *
      * A failure on one position is logged and recorded in [AnalysisOutcome.failedPositionIds]; it never
-     * aborts the others and is not rethrown.
+     * aborts the others and is not rethrown. A launch that did not happen ([EngineCapacityException], [EngineLaunchRefusedException]) is the exception: nothing ran,
+     * so it propagates and the remaining positions are left for a later run.
      *
      * @param affectedPositionIds Set of distinct position IDs to analyze.
      * @param analysisMultiPv Optional MultiPV override; null uses the engine default.
@@ -66,6 +67,8 @@ class EngineAnalysisOrchestrator(
                     engineAnalysisService.analyzePosition(position, analysisMultiPv)
                 }
             } catch (ex: Exception) {
+                // A launch that did not happen is not a failed position: stop, so the caller can report it as out of capacity.
+                if (ex.launchRefused()) throw ex
                 failedPositionIds += position.id
                 log.error("Failed to perform engine analysis for position ${position.id}", ex)
             }

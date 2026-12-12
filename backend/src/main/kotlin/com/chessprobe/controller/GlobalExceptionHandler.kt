@@ -7,6 +7,7 @@ import com.chessprobe.service.AccountSelectionMismatchException
 import com.chessprobe.service.AccountSelectionRequiredException
 import com.chessprobe.service.ActiveImportJobException
 import com.chessprobe.service.ChessComUnavailableException
+import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.ForbiddenAccountException
 import com.chessprobe.service.PlayerNotFoundException
 import com.chessprobe.service.PuzzleSubmissionConflictException
@@ -18,6 +19,7 @@ import com.chessprobe.service.weakness.ClusterSupersededException
 import com.chessprobe.service.weakness.DiscoveryJobConflictException
 import com.chessprobe.web.CsrfException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -96,6 +98,14 @@ class GlobalExceptionHandler {
         ResponseEntity
             .status(HttpStatus.NOT_FOUND)
             .body(ErrorResponse(error = "NOT_FOUND", details = listOf(ex.message ?: "Resource not found")))
+
+    /** 503 `ENGINE_BUSY` with `Retry-After: 5` when every Stockfish process slot stayed busy; no engine ran. */
+    @ExceptionHandler(EngineCapacityException::class)
+    fun handleEngineBusy(ex: EngineCapacityException): ResponseEntity<ErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(HttpHeaders.RETRY_AFTER, "5")
+            .body(ErrorResponse(error = "ENGINE_BUSY", details = listOf("The chess engine is busy; try again shortly")))
 
     /** 404 `CLUSTER_SUPERSEDED` when a rebuild replaced the requested cluster, so the client can reload the library. */
     @ExceptionHandler(ClusterSupersededException::class)

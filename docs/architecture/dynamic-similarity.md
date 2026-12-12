@@ -37,6 +37,7 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
 - Permit acquisition and release is managed strictly inside `try ... finally` in `withPermitOrFallback()`.
 - The live query and the candidate batch each take their own permit.
 - Without a permit, a query that needs the engine returns nothing with `CAPACITY_EXCEEDED`; an unchecked candidate list is returned with the same reason. Dynamic never becomes structural.
+- A permit is work admission, not a process. `StockfishService` also limits live engine processes (`chess.stockfish.max-processes`, default 4). When no process slot is free in time, the live query or the batch reports the same `CAPACITY_EXCEEDED`, and a batch restart that finds no slot returns the results gathered so far with that reason.
 
 ## Watchdog & Recovery Lifecycle
 
