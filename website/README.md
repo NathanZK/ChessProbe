@@ -36,7 +36,8 @@ The page says only what exists. Update it when these change:
 - **Platforms.** macOS (Apple silicon) is the only build that has been run; Windows and Linux are unbuilt (#894).
 - **License.** The footer says ChessProbe's original material is MIT-licensed and that third-party components keep their own licences (`LICENSE` at the repository root). Keep it in step with `LICENSE`. The footer links to `https://github.com/NathanZK/ChessProbe/blob/main/LICENSE`, which answers 404 until `LICENSE` is on `main`, so the licence change must be merged before (or in the same merge as) the site that carries this footer is deployed; it cannot be made to resolve earlier. A fork's page still points at the upstream file.
 - **Demo.** It answers from recorded sample data. The page says so; do not describe it as the full application.
-- **Chess.com.** The footer says the project is not affiliated with Chess.com.
+- **Chess.com.** The footer says the project is not affiliated with Chess.com (`licenses/lib/statements.mjs` holds the sentence; a test keeps it the same on the README, the footer and the notices page).
+- **Notices.** The footer links to `third-party-notices/`, a page `docs.yml` generates from `licenses/policy.json` and the demo build, and credits the Cburnett chess pieces. A new font, image or icon on the page is listed in `licenses/policy.json` by hand.
 
 ## Checks
 

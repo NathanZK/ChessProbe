@@ -13,7 +13,7 @@ const SITE = path.join(ROOT, 'website');
 const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(SITE, 'assets/site/site.css'), 'utf8');
 // Routes the rest of the Pages build provides next to the landing page (docs.yml): the demo, the docs home, the API contract.
-const SITE_ROUTES = ['demo/', 'docs/', 'API_CONTRACT.html'];
+const SITE_ROUTES = ['demo/', 'docs/', 'API_CONTRACT.html', 'third-party-notices/'];
 
 /** Pixel size of a WebP file, read from its header (lossy VP8, lossless VP8L or extended VP8X). */
 function webpSize(file) {
@@ -100,6 +100,8 @@ test('the footer states the licence of the code and that third-party components 
   assert.match(license, /^MIT License\n/, 'the repository licence is the MIT License');
   assert.match(html, /released under the <a href="https:\/\/github\.com\/NathanZK\/ChessProbe\/blob\/main\/LICENSE">MIT License<\/a>/);
   assert.match(html, /Third-party components keep their own licences/);
+  assert.match(html, /<a href="third-party-notices\/">third-party notices<\/a>/);
+  assert.match(html, /pieces in the screenshots are by Cburnett, used under the BSD licence/);
 });
 
 test('the built site has the landing page at its root and a docs home whose links all resolve', () => {
