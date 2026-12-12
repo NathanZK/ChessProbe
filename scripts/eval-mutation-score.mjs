@@ -104,12 +104,39 @@ export function calculateAdjustedScore({
 
   const denominator = killed + timedOutProven + survived + noCoverage;
   if (denominator === 0) {
-    return { ok: true, score: 100.0, reason: 'Zero active candidate mutants evaluated' };
+    // A run that judged nothing has no score; 100 % would read as a perfect result.
+    return { ok: false, score: 0, reason: 'Zero active candidate mutants evaluated' };
   }
 
   const numerator = killed + timedOutProven;
   const score = (numerator / denominator) * 100.0;
   return { ok: true, score: Math.round(score * 100) / 100 };
+}
+
+// A broad run has thousands of mutants, so a per-mutant ledger entry for every contention timeout is not workable.
+// Unproven timeouts are scored as not detected, and the run fails when they or the run errors exceed these shares.
+export const MAX_RUN_ERROR_SHARE = 0.02;
+export const MAX_UNPROVEN_TIMEOUT_SHARE = 0.05;
+
+/**
+ * Checks that a stack's parsed report is a trustworthy measurement and applies the timeout policy.
+ * Returns the counts to score (unproven timeouts moved to survived) and the reasons the run is not trustworthy.
+ */
+export function applyRunPolicy(data) {
+  const judged = data.killed + data.survived + data.noCoverage + data.timeout + (data.runErrors ?? 0);
+  const problems = [];
+  if (judged === 0) problems.push('no mutants were evaluated');
+  const share = (n) => (judged ? n / judged : 0);
+  if (share(data.runErrors ?? 0) > MAX_RUN_ERROR_SHARE) {
+    problems.push(`${data.runErrors} of ${judged} mutants ended in a runner error or never ran (limit ${MAX_RUN_ERROR_SHARE * 100} %)`);
+  }
+  if (share(data.unresolvedTimeouts) > MAX_UNPROVEN_TIMEOUT_SHARE) {
+    problems.push(`${data.unresolvedTimeouts} of ${judged} mutants timed out without proof (limit ${MAX_UNPROVEN_TIMEOUT_SHARE * 100} %)`);
+  }
+  return {
+    data: { ...data, survived: data.survived + data.unresolvedTimeouts, unresolvedTimeouts: 0 },
+    problems,
+  };
 }
 
 export function buildLedgerIndex(verifiedLedger = []) {
@@ -219,7 +246,8 @@ export function buildLedgerIndex(verifiedLedger = []) {
   return { equivalentIds, provenTimeoutIds };
 }
 
-export function parseStrykerJson(jsonString, verifiedLedger = []) {
+// collect, when given, is called for every mutant with {file, status, proven}, so per-file figures use the same timeout proof as the totals.
+export function parseStrykerJson(jsonString, verifiedLedger = [], collect = null) {
   const data = JSON.parse(jsonString);
   let killed = 0;
   let timedOutProven = 0;
@@ -229,6 +257,7 @@ export function parseStrykerJson(jsonString, verifiedLedger = []) {
   let unresolvedTimeouts = 0;
   let ignored = 0;
   let compileError = 0;
+  let runErrors = 0;
   let unresolvedExclusions = 0;
 
   const { equivalentIds, provenTimeoutIds } = buildLedgerIndex(verifiedLedger);
@@ -239,6 +268,7 @@ export function parseStrykerJson(jsonString, verifiedLedger = []) {
       const status = mutant.status;
       const mutantId = String(mutant.id ?? '').trim();
       const locId = `${filePath}:${mutant.location?.start?.line}`;
+      const provenBefore = timedOutProven;
 
       if (status === 'Killed') {
         killed++;
@@ -258,7 +288,10 @@ export function parseStrykerJson(jsonString, verifiedLedger = []) {
         }
       } else if (status === 'CompileError') {
         compileError++;
-      } else if (status === 'Ignored') {
+      } else if (status !== 'Ignored') {
+        // RuntimeError, Pending or anything unknown: the mutant was never judged, so it must not vanish from the totals.
+        runErrors++;
+      } else {
         ignored++;
         // A mutator excluded in stryker.config.mjs is a deliberate config decision, not an unproven exclusion.
         const excludedByConfig = String(mutant.statusReason ?? '').startsWith('Ignored because of excluded mutation');
@@ -268,6 +301,7 @@ export function parseStrykerJson(jsonString, verifiedLedger = []) {
           unresolvedExclusions++;
         }
       }
+      collect?.({ file: filePath, status, proven: timedOutProven > provenBefore });
     }
   }
 
@@ -280,11 +314,12 @@ export function parseStrykerJson(jsonString, verifiedLedger = []) {
     unresolvedTimeouts,
     ignored,
     compileError,
+    runErrors,
     unresolvedExclusions,
   };
 }
 
-export function parsePitestXml(xmlString, verifiedLedger = []) {
+export function parsePitestXml(xmlString, verifiedLedger = [], collect = null) {
   let killed = 0;
   let timedOutProven = 0;
   let survived = 0;
@@ -292,6 +327,7 @@ export function parsePitestXml(xmlString, verifiedLedger = []) {
   let timeout = 0;
   let unresolvedTimeouts = 0;
   let nonViable = 0;
+  let runErrors = 0;
   let unresolvedExclusions = 0;
 
   const { equivalentIds, provenTimeoutIds } = buildLedgerIndex(verifiedLedger);
@@ -323,6 +359,7 @@ export function parsePitestXml(xmlString, verifiedLedger = []) {
     const locId1 = `${sourceFile}:${lineNumber}`;
     const locId2 = `${mutatedClass}:${lineNumber}`;
 
+    const provenBefore = timedOutProven;
     if (status === 'KILLED') {
       killed++;
     } else if (status === 'SURVIVED') {
@@ -346,7 +383,12 @@ export function parsePitestXml(xmlString, verifiedLedger = []) {
       }
     } else if (status === 'NON_VIABLE') {
       nonViable++;
+    } else {
+      // RUN_ERROR, MEMORY_ERROR, STARTED, NOT_STARTED: never judged, so counted instead of dropped.
+      runErrors++;
     }
+    // PIT names the class, not the path: the file is the class's package directory plus its source file.
+    collect?.({ file: `${mutatedClass.split('.').slice(0, -1).join('/')}/${sourceFile}`, status, proven: timedOutProven > provenBefore });
   }
 
   return {
@@ -357,6 +399,7 @@ export function parsePitestXml(xmlString, verifiedLedger = []) {
     timeout,
     unresolvedTimeouts,
     nonViable,
+    runErrors,
     unresolvedExclusions,
   };
 }
@@ -498,10 +541,10 @@ export function runSelfTests() {
   if (r1.ok && r1.score === 80.0) passed++;
   else throw new Error(`Test 1 failed: expected 80.0, got ${JSON.stringify(r1)}`);
 
-  // Test 2: Division by zero returns 100.0%
+  // Test 2: a run that judged no mutant has no score, not a perfect one
   const r2 = calculateAdjustedScore({ killed: 0, survived: 0, noCoverage: 0 });
-  if (r2.ok && r2.score === 100.0) passed++;
-  else throw new Error(`Test 2 failed: expected 100.0, got ${JSON.stringify(r2)}`);
+  if (!r2.ok && r2.reason.includes('Zero active')) passed++;
+  else throw new Error(`Test 2 failed: expected a failure for zero mutants, got ${JSON.stringify(r2)}`);
 
   // Test 3: Unproven timeouts fail
   const r3 = calculateAdjustedScore({ killed: 50, survived: 10, noCoverage: 0, unresolvedTimeouts: 1 });
@@ -880,6 +923,17 @@ export function main() {
     process.exit(1);
   }
 
+  const policyProblems = [];
+  const strykerPolicy = applyRunPolicy(strykerData);
+  const pitestPolicy = applyRunPolicy(pitestData);
+  strykerData = strykerPolicy.data;
+  pitestData = pitestPolicy.data;
+  policyProblems.push(...strykerPolicy.problems.map((p) => `Stryker: ${p}`), ...pitestPolicy.problems.map((p) => `Pitest: ${p}`));
+  if (policyProblems.length) {
+    for (const p of policyProblems) console.error(`ERROR [Run policy]: ${p}`);
+    process.exit(1);
+  }
+
   const strykerScore = calculateAdjustedScore(strykerData);
   const pitestScore = calculateAdjustedScore(pitestData);
 
@@ -930,21 +984,28 @@ Execute 3 baseline campaigns and run with --calibrate to establish empirical flo
     process.exit(1);
   }
 
+  // Provisional floors were placeholders chosen for the two-class pilot. They are reported but do not fail the run
+  // (docs/testing/mutation-analysis.md): enforcing them against a broad scope would fail every week without saying anything
+  // about regressions. Explicit --stryker-min/--pitest-min and calibrated floors still fail it.
+  const enforced = !isProvisional || args.strykerMin !== undefined || args.pitestMin !== undefined;
+  const report = enforced ? console.error : console.warn;
   let failed = false;
   if (strykerScore.score < strykerMin) {
-    console.error(`FAILURE: Stryker score ${strykerScore.score}% is below threshold floor ${strykerMin}%`);
-    failed = true;
+    report(`${enforced ? 'FAILURE' : 'BELOW PROVISIONAL FLOOR (not enforced)'}: Stryker score ${strykerScore.score}% is below threshold floor ${strykerMin}%`);
+    failed = enforced;
   }
   if (pitestScore.score < pitestMin) {
-    console.error(`FAILURE: Pitest score ${pitestScore.score}% is below threshold floor ${pitestMin}%`);
-    failed = true;
+    report(`${enforced ? 'FAILURE' : 'BELOW PROVISIONAL FLOOR (not enforced)'}: Pitest score ${pitestScore.score}% is below threshold floor ${pitestMin}%`);
+    failed = failed || enforced;
   }
 
   if (failed) {
     process.exit(1);
   }
 
-  console.log(`SUCCESS: Both mutation suites meet or exceed ${isProvisional ? 'provisional' : 'calibrated'} threshold floors (Stryker >= ${strykerMin}%, Pitest >= ${pitestMin}%).`);
+  console.log(isProvisional
+    ? `Provisional floors (Stryker >= ${strykerMin}%, Pitest >= ${pitestMin}%) are uncalibrated placeholders and are not enforced; this is not a quality verdict.`
+    : `SUCCESS: Both mutation suites meet or exceed calibrated threshold floors (Stryker >= ${strykerMin}%, Pitest >= ${pitestMin}%).`);
   process.exit(0);
 }
 

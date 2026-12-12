@@ -1,4 +1,8 @@
 // @ts-check
+// The weekly run passes --mutate per shard (config/mutation-shards.json) and MUTATION_TIER (logic | presentation).
+// Run locally without --mutate and every production file is mutated, which takes hours: pass --mutate for one file.
+const presentation = process.env.MUTATION_TIER === 'presentation';
+
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 const config = {
   packageManager: 'npm',
@@ -12,27 +16,13 @@ const config = {
   // runner's CPUs across workers, so they take more than the default 1.5x of the uncontended dry run.
   // The factor scales with that slowdown; real infinite loops are still stopped by Stryker's hit limit.
   timeoutFactor: 3,
-  mutate: [
-    'src/utils/urlUtils.ts',
-    'src/utils/chessGame.ts',
-    'src/utils/positionImport.ts',
-    'src/utils/decisionTimingComparison.ts',
-    'src/hooks/useLineExploration.ts',
-  ],
+  mutate: ['src/**/*.ts', 'src/**/*.tsx', '!src/**/*.d.ts', '!src/__tests__/**', '!src/**/*.test.*'],
   mutator: {
-    excludedMutations: [
-      'ArithmeticOperator',
-      'ArrowFunction',
-      'AssignmentOperator',
-      'LogicalOperator',
-      'MethodExpression',
-      'ObjectLiteral',
-      'OptionalChaining',
-      'Regex',
-      'StringLiteral',
-      'UnaryOperator',
-      'UpdateOperator',
-    ],
+    // Every mutator is on for logic code. Presentation code (components, pages) leaves out the two families whose mutants
+    // are about markup rather than behaviour: StringLiteral (class names, copy and aria text that jsdom tests do not pin)
+    // and ObjectLiteral (inline style and prop objects). ArrowFunction stays on, because a handler replaced by a no-op is
+    // exactly what an interaction test must catch.
+    excludedMutations: presentation ? ['StringLiteral', 'ObjectLiteral'] : [],
   },
   thresholds: {
     high: 80,

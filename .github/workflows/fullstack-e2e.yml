@@ -51,7 +51,8 @@ jobs:
       - name: Build backend image with layer cache
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: .
+          file: backend/Dockerfile
           tags: chessprobe-backend:e2e
           load: true
           cache-from: type=gha,scope=backend-e2e-amd64

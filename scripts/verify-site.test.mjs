@@ -9,9 +9,11 @@ import { verify, serve, referencedUrls } from './verify-site.mjs';
 const site = (assetBase) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-'));
   fs.mkdirSync(path.join(dir, 'demo'));
+  fs.mkdirSync(path.join(dir, 'third-party-notices'));
   fs.writeFileSync(path.join(dir, 'a.css'), '');
   fs.writeFileSync(path.join(dir, 'index.html'), `<link href="${assetBase}/a.css"><a href="https://other.example/x">`);
   fs.writeFileSync(path.join(dir, 'demo', 'index.html'), `<script src="${assetBase}/a.css"></script>`);
+  fs.writeFileSync(path.join(dir, 'third-party-notices', 'index.html'), `<link href="${assetBase}/a.css">`);
   return dir;
 };
 

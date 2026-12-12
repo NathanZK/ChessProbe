@@ -2,9 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 
-import { DEMO_MESSAGE, onDemoUnsupported } from './demoMode';
+import { DEMO_MESSAGE, onDemoUnsupported, withBasePath } from './demoMode';
 
 const REPOSITORY = 'https://github.com/NathanZK/ChessProbe';
+// The notices page sits at the root of the Pages site, next to the demo (docs.yml), which is served under `<base>/demo`.
+const NOTICES = `${withBasePath('')}/../third-party-notices/`;
 
 /**
  * The static demo's notice (#890), on every page: the data is a made-up sample, and the full app is on GitHub. It
@@ -29,6 +31,10 @@ export function DemoNotice() {
         Demo with sample data from made-up games: nothing you do here is saved.{' '}
         <a className="font-bold underline" href={REPOSITORY} target="_blank" rel="noopener noreferrer">
           Get ChessProbe on GitHub
+        </a>
+        {' · '}
+        <a className="font-bold underline" href={NOTICES}>
+          Third-party notices
         </a>
       </div>
       {explaining && (

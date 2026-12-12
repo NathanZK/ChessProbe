@@ -64,11 +64,29 @@ class CiWorkflowStructureTest(unittest.TestCase):
         docker_steps = docker_job.get("steps", [])
         build_step = next(s for s in docker_steps if "docker/build-push-action" in s.get("uses", ""))
         build_with = build_step.get("with", {})
-        self.assertEqual(build_with.get("context"), "backend")
+        # The repository root, so the image can carry /licenses (generated from licenses/ and LICENSE).
+        self.assertEqual(build_with.get("context"), ".")
+        self.assertEqual(build_with.get("file"), "backend/Dockerfile")
+        self.assertIn("VCS_REF=${{ github.sha }}", build_with.get("build-args", ""))
         self.assertEqual(build_with.get("tags"), "chessprobe-backend:test")
         self.assertTrue(build_with.get("load"))
         self.assertIn("type=gha", build_with.get("cache-from", ""))
         self.assertIn("type=gha", build_with.get("cache-to", ""))
+
+    def test_docker_job_checks_the_image_carries_its_licences(self):
+        steps = self.workflow["jobs"]["docker"]["steps"]
+        smoke = " ".join(s.get("run", "") for s in steps)
+        for needle in ("/licenses", "THIRD-PARTY-NOTICES.md", "nn-1a298aa575a0.nnue", "org.opencontainers.image.revision", "uciok"):
+            self.assertIn(needle, smoke)
+        licences = next(s for s in steps if "carries its licences" in s.get("name", ""))
+        self.assertIn("set -eo pipefail", licences["run"])
+        self.assertNotIn("|| true", licences["run"])
+        self.assertTrue(any("licenses/test/docker.test.mjs" in s.get("run", "") for s in steps))
+        alpine = next(s for s in steps if "Alpine inventory" in s.get("name", ""))
+        self.assertIn("CHESSPROBE_REQUIRE_ALPINE=1", alpine["run"])
+        self.assertIn("/lib/apk/db/installed", alpine["run"])
+        self.assertIn("licenses/test/alpine.test.mjs", alpine["run"])
+        self.assertIn("set -eo pipefail", alpine["run"])
 
     def test_docker_publish_is_paused_unless_explicitly_enabled(self):
         steps = self.workflow["jobs"]["docker"]["steps"]

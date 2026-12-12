@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PAGES = ['', 'demo/'];
+const PAGES = ['', 'demo/', 'third-party-notices/'];
 
 // shortcut: regex scan of href/src on the root and demo pages only; CSS url(), srcset and other pages are not followed. Upgrade if a miss ships.
 export function referencedUrls(html, pageUrl) {

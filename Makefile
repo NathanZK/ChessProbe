@@ -12,7 +12,7 @@ db-down:
 
 # Application commands
 app-build:
-	docker build -t $(LOCAL_IMAGE) backend
+	docker build -f backend/Dockerfile -t $(LOCAL_IMAGE) .
 
 # Pulls the latest image published by main; never builds locally.
 app-up:
