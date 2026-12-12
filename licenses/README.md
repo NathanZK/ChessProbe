@@ -13,6 +13,7 @@ ships and writes the notices. It is shared by every distribution: the website an
 | `lib/statements.mjs` | Statements made in the same words on every surface (non-affiliation with Chess.com). |
 | `build-web-notices.mjs` | Writes the notices page of the website and the demo. |
 | `build-notices.mjs`, `lib/image-notices.mjs` | Write the notices of the Docker image (`/licenses/THIRD-PARTY-NOTICES.md`): the head from the policy (Stockfish, base images, Hibernate) and the Java libraries generated from the image's own jar. |
+| `build-alpine-notices.mjs`, `lib/alpine.mjs`, `alpine.json`, `texts/alpine/` | The Alpine package notices of the Docker image: `alpine.json` is the reviewed policy (every installed package with its version and declared licence, every licence identifier and how it is covered, each origin's upstream notice files with their SHA-256), `texts/alpine/` holds the canonical SPDX texts and the verbatim upstream notice files, and the generator checks the image's own `/lib/apk/db/installed` against them. `tools/alpine_sources.py` re-derives the sources when Alpine moves, and `--check-policy` re-extracts every notice from its upstream archive and compares it with the committed file. |
 | `test/` | Tests, including adversarial ones and, where the artifacts are built, the real demo export and backend jar. `test/docker.test.mjs` binds `backend/Dockerfile` (Stockfish tag, commit and network hash, every base image digest) to the policy. |
 
 ## Changing it

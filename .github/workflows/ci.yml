@@ -172,6 +172,14 @@ jobs:
           node-version: '20'
       - name: Check the Dockerfile against the licence inventory
         run: node --test licenses/test/docker.test.mjs
+      # The licence inventory of the Alpine packages in the image just built, read from the image itself: every package,
+      # version and licence identifier must be covered by licenses/alpine.json, and /licenses must hold every expected file.
+      - name: Check the image's Alpine inventory and /licenses against the licence policy
+        run: |
+          set -eo pipefail
+          docker run --rm --entrypoint cat chessprobe-backend:test /lib/apk/db/installed > "$RUNNER_TEMP/installed"
+          docker run --rm --entrypoint find chessprobe-backend:test /licenses -type f > "$RUNNER_TEMP/licence-files"
+          CHESSPROBE_REQUIRE_ALPINE=1 CHESSPROBE_APK_DB="$RUNNER_TEMP/installed" CHESSPROBE_IMAGE_LICENCE_FILES="$RUNNER_TEMP/licence-files" node --test licenses/test/alpine.test.mjs
       # PUBLISHING IS PAUSED BY DEFAULT while the image's third-party licence compliance is resolved (#977).
       # The image is built and smoke-tested on every run; it is pushed to Docker Hub only when the repository
       # variable DOCKER_PUBLISH_ENABLED is 'true' (GitHub compares strings case-insensitively; unset = paused).
