@@ -1,0 +1,14 @@
+# The build context is the repository root (see backend/Dockerfile): send only what the image build uses.
+*
+!backend/
+!licenses/
+!LICENSE
+backend/.gradle/
+backend/build/
+backend/.git
+backend/.gitignore
+backend/Dockerfile
+backend/Dockerfile.dockerignore
+**/*.iml
+**/.idea/
+licenses/test/

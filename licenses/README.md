@@ -2,7 +2,7 @@
 
 One reviewed inventory of what ChessProbe's distributions include, and one generator that checks it against what actually
 ships and writes the notices. It is shared by every distribution: the website and the demo use it today
-(`node licenses/build-web-notices.mjs`); the Docker image and the desktop application are to use the same files.
+(`node licenses/build-web-notices.mjs`) and so does the Docker image (`node licenses/build-notices.mjs`, run by `backend/Dockerfile` on the jar it builds); the desktop application is to use the same files.
 
 | Path | What it is |
 |---|---|
@@ -12,7 +12,8 @@ ships and writes the notices. It is shared by every distribution: the website an
 | `lib/npm-inventory.mjs`, `lib/zip.mjs`, `lib/woff2.mjs`, `lib/bundle-packages.mjs` | The lockfile closure, the interface export check, a defensive ZIP reader, font name tables, and source-map package listing. |
 | `lib/statements.mjs` | Statements made in the same words on every surface (non-affiliation with Chess.com). |
 | `build-web-notices.mjs` | Writes the notices page of the website and the demo. |
-| `test/` | Tests, including adversarial ones and, where the artifacts are built, the real demo export and backend jar. |
+| `build-notices.mjs`, `lib/image-notices.mjs` | Write the notices of the Docker image (`/licenses/THIRD-PARTY-NOTICES.md`): the head from the policy (Stockfish, base images, Hibernate) and the Java libraries generated from the image's own jar. |
+| `test/` | Tests, including adversarial ones and, where the artifacts are built, the real demo export and backend jar. `test/docker.test.mjs` binds `backend/Dockerfile` (Stockfish tag, commit and network hash, every base image digest) to the policy. |
 
 ## Changing it
 
@@ -33,8 +34,8 @@ ships and writes the notices. It is shared by every distribution: the website an
 - Which npm packages' code is inside the minified bundle is not derived from the build. To re-check the exclusions in
   `policy.json` after a dependency change, build with `productionBrowserSourceMaps` and run
   `node licenses/lib/bundle-packages.mjs <folder with the .map files>`; it is evidence, not proof.
-- The Java check runs against the built jar (the `licence-inventory` job of `docs.yml` builds it and requires the test); the Docker and desktop packaging
-  steps do not use it yet.
+- The Java check runs against the built jar (the `licence-inventory` job of `docs.yml` builds it and requires the test) and, for the Docker
+  image, inside `backend/Dockerfile` (the build fails on a library the policy does not account for). The desktop packaging does not use it yet.
 
 ## Running it
 

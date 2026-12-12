@@ -698,6 +698,12 @@
       "item": "Knight glyph (the brand mark of the interface header and the website, and the website favicon)",
       "status": "origin not established: the path was added to frontend/src/components/Header.tsx in the rebrand commit dfedeba6 (2026-10-29) with no source recorded; it is not in lucide-react or the Material Design Icons chess-knight icon, and no other source has been identified",
       "issue": 1024
+    },
+    {
+      "item": "Licence texts of the Alpine system packages in the Docker image (GPL-2.0, LGPL-2.1, LGPL-3.0, MPL-2.0 and others named in alpine-packages.txt) and of the GCC runtime exception",
+      "status": "not carried in the image; the package records and the aports source tag are named, and whether that is enough is a legal question",
+      "issue": 1018,
+      "docker": true
     }
   ],
   "stockfish": {
@@ -1028,5 +1034,40 @@
       "note": "plain sine tones with an envelope; the earlier four files, whose origin is not recorded, are replaced and remain only in the git history",
       "where": "the interface (desktop application, demo)"
     }
-  ]
+  ],
+  "docker": {
+    "bases": [
+      {
+        "image": "eclipse-temurin:21-jdk-alpine",
+        "digest": "sha256:1ff763083f2993d57d0bf374ab10bb3e2cb873af6c13a04458ebbd3e0337dc76",
+        "role": "build",
+        "contents": "Eclipse Temurin 21.0.11+10 JDK on Alpine Linux 3.23.5 (musl); compiles the backend and Stockfish. Nothing from it is in the image except the backend jar and the Stockfish binary it built.",
+        "sources": [
+          "https://github.com/adoptium/jdk21u/tree/jdk-21.0.11%2B10",
+          "https://github.com/alpinelinux/aports/tree/v3.23.5"
+        ]
+      },
+      {
+        "image": "node:22-alpine",
+        "digest": "sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498",
+        "role": "build",
+        "contents": "Node.js 22.24.0 on Alpine Linux 3.25.0; runs licenses/build-notices.mjs to write the notices. Nothing from it is in the image except the notices it wrote.",
+        "sources": [
+          "https://github.com/nodejs/node/tree/v22.24.0",
+          "https://github.com/alpinelinux/aports/tree/v3.25.0"
+        ]
+      },
+      {
+        "image": "eclipse-temurin:21-jre-alpine",
+        "digest": "sha256:3f08b13888f595cc49edabea7250ba69499ba25602b267da591720769400e08c",
+        "role": "runtime",
+        "contents": "Eclipse Temurin 21.0.11+10 JRE (GPL-2.0 with the Classpath Exception) on Alpine Linux 3.23.5 (musl)",
+        "sources": [
+          "https://github.com/adoptium/jdk21u/tree/jdk-21.0.11%2B10",
+          "https://github.com/alpinelinux/aports/tree/v3.23.5"
+        ]
+      }
+    ],
+    "comment": "Every image in a FROM line of backend/Dockerfile, by digest, with the upstream source tag its contents come from (checked against the Dockerfile by licenses/test/docker.test.mjs). Reviewed 2026-12-12 against the images themselves (/opt/java/openjdk/release, /etc/alpine-release, node -v); the source tags exist in the upstream repositories."
+  }
 }
