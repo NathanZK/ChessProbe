@@ -2,7 +2,10 @@
 
 ChessProbe's original material is under the MIT License, which applies only to material the project has the rights to; its text is in
 `ChessProbe-LICENSE.txt`, in the same folder as this file. The licences below are those of the separate components listed. The MIT License
-does not replace them or relicense them, and this list is not yet complete.
+does not replace them or relicense them, and this list is not yet complete: the items still being resolved are named
+under "Not yet resolved" below.
+
+ChessProbe is an independent project. It is not affiliated with or endorsed by Chess.com.
 
 ChessProbe's desktop package bundles the separately licensed programs and libraries below. Each remains
 under its own licence; this file says where its licence text and source code are.
@@ -10,7 +13,7 @@ under its own licence; this file says where its licence text and source code are
 ## Stockfish (chess engine)
 
 - Bundled build: {{STOCKFISH_BUILD}}.
-- Licence: GNU General Public License, version 3 or later (the licence statement in Stockfish's source files). The full text of version 3 is in `Copying.txt` next to this file.
+- Licence: GNU General Public License, version 3 or later (the licence statement in Stockfish's source files). The full text of version 3 is in `Copying.txt` and the authors are in `Stockfish-AUTHORS.txt`, next to this file.
 - It is installed as `engine/stockfish` (`stockfish.exe` on Windows) in the application's resources.
 - Stockfish is a separate program. ChessProbe starts it as its own process and talks to it only through the
   text-based UCI protocol over that process's standard input and output; ChessProbe is not linked with it.
@@ -19,12 +22,12 @@ under its own licence; this file says where its licence text and source code are
 ## Java runtime (OpenJDK)
 
 - A reduced OpenJDK runtime image built with `jlink`, in `runtime/` in the application's resources. Its
-  exact Java version is in `runtime/release`. Release builds use an Eclipse Temurin 21 JDK.
+  exact Java version is in `runtime/release`. Release builds use the Eclipse Temurin JDK {{JAVA_BUILD}}, pinned in `jdk.lock.json`; the build fails if the JDK it runs is another build.
 - Licence: GNU General Public License, version 2, with the Classpath Exception. The licence and the
   additional notices of each included module are in `runtime/legal/`.
-- Source code: <https://openjdk.org/>; Eclipse Temurin publishes the source of each build at
-  <https://github.com/adoptium>. Which exact Temurin build each release contains, and where its source is kept for
-  that release, is not yet pinned (issue #1023).
+- Source code: <https://openjdk.org/>; the source of the pinned build is the tarball that Eclipse Temurin publishes for it,
+  <{{JAVA_SOURCE_URL}}> (SHA-256 `{{JAVA_SOURCE_SHA256}}`), also at <https://github.com/adoptium/jdk21u/tree/{{JAVA_SOURCE_TAG}}>.
+  Whether a pointer to it is enough for the GPL-2.0 licence of the runtime is a legal question that has not been settled (issue #1023).
 
 ## Electron and Chromium
 
@@ -35,8 +38,9 @@ under its own licence; this file says where its licence text and source code are
   `LICENSES.chromium.html` (Chromium and everything it includes); they are included with the application.
 - Source code: <https://github.com/electron/electron> and <https://www.chromium.org/>.
 - Electron's `libffmpeg` is a separate library under the GNU Lesser General Public License, version 2.1 or later;
-  ChessProbe does not modify it. The macOS application also contains the frameworks Mantle and ReactiveObjC, which
-  have no entry in `LICENSES.chromium.html`; their notices are not yet included (issue #1023).
+  ChessProbe does not modify it; its source and the pinned revision are under "Runtime components" below. The macOS
+  application also contains the frameworks Mantle and ReactiveObjC, which have no entry in `LICENSES.chromium.html`;
+  their licence texts are under "Runtime components" below.
 
 ## SQLite and the Xerial SQLite JDBC driver
 
@@ -67,5 +71,17 @@ under its own licence; this file says where its licence text and source code are
   `zip -0 chessprobe-backend.jar BOOT-INF/lib/hibernate-core-6.5.3.Final.jar` run from a folder that contains that path); a
   compressed nested jar is not loaded. This was tested on a copy of the macOS application, where the edited bundle then has to be
   signed again (`codesign --force --deep --sign - ChessProbe.app`). On Linux the AppImage must first be extracted
-  (`--appimage-extract`) and run from the extracted folder. The Windows, Linux and Docker procedures have not been
-  tested yet (issue #1025).
+  (`--appimage-extract`) and run from the extracted folder. The Windows and Linux procedures of the desktop
+  application have not been tested yet (issue #1025). Why Hibernate is pinned at 6.5.3.Final is
+  recorded in `docs/architecture/licensing.md` of the ChessProbe repository. Whether this satisfies section 6 of the LGPL for
+  a jar that contains the library is a legal question that has not been settled.
+
+## Where the licences of the libraries are
+
+The backend archive contains its libraries as jars inside it (`BOOT-INF/lib/`), two archive levels below the installed
+application, so a file manager cannot open them. Every library is therefore listed in the section "Java libraries inside the
+backend archive" below, with its version, its licence, where the licence text was read from and where its source is; each
+licence text is reproduced once in the appendix at the end of this file and referenced by its number. Libraries that carry
+a NOTICE file have it quoted under their entry. The `licenses/` folder next to this file holds ChessProbe's own licence
+(`ChessProbe-LICENSE.txt`), the GNU General Public License text of Stockfish (`Copying.txt`) and this file; the Java runtime
+carries the licence and notices of each of its modules in `runtime/legal/`.

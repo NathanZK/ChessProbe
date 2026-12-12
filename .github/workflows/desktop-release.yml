@@ -103,7 +103,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$APPROVED"
       - uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '21.0.11+10.0.LTS'
           distribution: 'temurin'
       - run: ./gradlew ktlintCheck
       - run: ./gradlew detektMain detektTest
@@ -175,9 +175,39 @@ jobs:
       - run: node desktop/scripts/check-dependencies.mjs
         working-directory: .
 
+  # The corresponding source of the GPL and LGPL components of the release (#1023): the Stockfish source archive of the
+  # pinned tag, its authors and licence, its network file and the Temurin source tarball of the pinned JDK build, each
+  # checked against the reviewed hashes. Uploaded as a run artifact next to the installers; this job publishes nothing.
+  sources:
+    name: Corresponding source
+    needs: guard
+    if: ${{ github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
+      - name: Check this is the commit the guard approved
+        env:
+          APPROVED: ${{ needs.guard.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$APPROVED"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Collect the sources
+        working-directory: desktop
+        run: node scripts/release-sources.mjs --out="$RUNNER_TEMP/sources"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chessprobe-desktop-${{ needs.guard.outputs.version }}-sources
+          path: ${{ runner.temp }}/sources
+          if-no-files-found: error
+          retention-days: 14
+
   package:
     name: Installer (${{ matrix.os }})
-    needs: [guard, backend, frontend, shell]
+    # The installers are not built unless the corresponding source of what they contain could be collected.
+    needs: [guard, backend, frontend, shell, sources]
     if: ${{ github.actor == github.repository_owner }}
     strategy:
       fail-fast: false
@@ -194,7 +224,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$APPROVED"
       - uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '21.0.11+10.0.LTS'
           distribution: 'temurin'
       - uses: actions/setup-node@v4
         with:

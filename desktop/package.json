@@ -75,6 +75,12 @@
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }]
     },
+    "nsis": {
+      "license": "build/stage/licenses/ChessProbe-LICENSE.txt"
+    },
+    "dmg": {
+      "license": "build/stage/licenses/ChessProbe-LICENSE.txt"
+    },
     "linux": {
       "target": [
         { "target": "AppImage", "arch": ["x64"] }
