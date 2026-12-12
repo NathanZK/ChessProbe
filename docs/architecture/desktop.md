@@ -242,12 +242,39 @@ shell killed during analysis and during an import, an import with no network, an
 
 A pull request into the desktop branch runs `CI` (backend and frontend checks, including `sqliteTest`),
 `Journey Tests`, `CodeQL`, `Dependency Review` and `Desktop`. `Desktop` runs the shell build, lint and tests, the
-dependency check and, on macOS arm64, builds the unpacked app (no installers), smoke-tests it and runs
-`npm run test:desktop`. It has no trigger path filter: a `changes` job picks what runs and `Desktop Gate` always
-reports, failing when a job that should have run was skipped. `CI Gate`, `Journey Gate` and `Desktop Gate` are
-required by the branch protection, which also requires pull requests, up-to-date branches and applies to
+dependency check and, by tier, one of two package validations (below). It has no trigger path filter: a `changes`
+job runs `desktop/scripts/ci-tiers.mjs` and `Desktop Gate` always reports, failing when a job that should have run
+was skipped or the tiers are inconsistent (`scripts/desktop_gate.sh`, tested in `scripts/tests/test_desktop_tiers.py`).
+`CI Gate`, `Journey Gate` and `Desktop Gate` are required by the branch protection, which also requires pull requests, up-to-date branches and applies to
 administrators, so nothing reaches the branch without them and no push-triggered run exists. A pull request that
 changes documentation also runs the `Docs` build and link check, which deploys nothing.
+
+#### Validation tiers
+
+The tiers are decided from the files the merge changes (`git diff HEAD^1 HEAD` of the pull request's merge commit)
+by two plain path lists, with no file contents read:
+
+| Tier | When | What runs |
+| --- | --- | --- |
+| Documentation | only `docs/`, `website/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, issue and pull-request templates | the dependency check |
+| Staged package (Linux) | any other change that does not reach the packaged app | jar, desktop interface export, pinned-JDK runtime, staging and the notices check on the real staged package, as `CI` also runs the backend and frontend suites |
+| Packaged app (macOS arm64) | a change to what is packaged or to what the packaged journeys drive | the unpacked app (no installer), `npm run smoke`, `npm run test:desktop` |
+
+A change needs the packaged app when it touches `desktop/`, `licenses/`, `LICENSE`, `API_CONTRACT.md`, a `desktop*.yml`
+workflow, `frontend/src/desktop/` and the few shared frontend files with desktop branches (`api.ts`, `layout.tsx`, the account hooks and menu), the backend's `desktop` and `config` packages, `EngineAnalysisService` or `src/main/resources/` (profile, SQLite
+migrations), the Gradle build, `frontend/package*.json`, `next.config.*`, `frontend/public/`, or the journeys the
+packaged run imports (`journeys/desktop`, `support`, `happy`, `fixtures`, `playwright.desktop.config.ts`), or a local action in `.github/actions/`. A path in neither list is
+treated as packaging: the safe direction for a forgotten file. A pull request labelled `ci:package` always gets the
+packaged app. An empty diff is an error, never an ordinary change. The script and its tests sit in `desktop/`, so
+changing the rules runs the packaged app too, and the `changes` job runs the classifier's own tests before it uses
+its answer (the script comes from the pull request itself). `Desktop Gate` also rejects a run in which an app change selected
+no package validation or both tiers were selected.
+
+Cost, measured on a full run: the macOS job took about 15 minutes, of which packaging was about one and the
+journeys about eleven. The staged tier therefore saves macOS runner time, not wall-clock, and the journeys are the
+only per-pull-request end-to-end run against the real backend, SQLite and engine of this branch. An ordinary
+frontend or backend change skips them; `desktop-release.yml` runs them before any installer is built, and the label
+requests them earlier. Installers (DMG, AppImage, NSIS) and their smoke tests are built only there.
 
 The desktop branch builds no web artifact and no installer on a pull request. The Docker image (built only for
 `main`, published only by a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`;
