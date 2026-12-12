@@ -12,6 +12,11 @@ describe('DemoNotice', () => {
     expect(screen.getByRole('link', { name: /github/i })).toHaveAttribute('href', 'https://github.com/NathanZK/ChessProbe');
   });
 
+  it('links to the third-party notices page, which sits next to the demo', () => {
+    render(<DemoNotice />);
+    expect(screen.getByRole('link', { name: /third-party notices/i })).toHaveAttribute('href', expect.stringMatching(/\/\.\.\/third-party-notices\/$/));
+  });
+
   it('explains an action the demo cannot do, and Back returns to the page', async () => {
     render(<DemoNotice />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
