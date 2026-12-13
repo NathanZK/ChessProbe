@@ -797,6 +797,16 @@ class StockfishService(
         return ml.toSan().trim()
     }
 
+    /** Starts an engine process (taking a slot of the process limit) for a [ReusableEngine]. */
+    internal fun startEngineContext(): SubprocessContext = SubprocessContext(::launch, resolvedExecutablePath).also { it.start() }
+
+    /** Waits until the engine of [context] has answered `isready`; kills it and throws when it does not answer in time. */
+    internal fun awaitReady(context: SubprocessContext) {
+        val proc = context.process ?: throw IOException("Stockfish process not available")
+        val reader = context.reader ?: throw IOException("Stockfish output not available")
+        waitForToken(proc, reader, "readyok")
+    }
+
     /**
      * Runs a single-line Stockfish search on [fen] to [targetDepth] and returns the full, untruncated principal
      * variation.
@@ -807,7 +817,8 @@ class StockfishService(
      * the process is always closed. A launch that never happens is not an engine answer and throws: no free slot
      * ([EngineCapacityException]), shutdown or `require-mock` ([EngineLaunchRefusedException]), or an interrupt while waiting. When [reader] is supplied (test seam),
      * no subprocess is started; commands go to [sendCommand], output is parsed from [reader] with no timeout, and
-     * exceptions propagate.
+     * exceptions propagate. With [engine] the search runs on that kept process instead of a new one: it is not closed
+     * afterwards, only killed when the search fails or times out, and its start-up is outside [timeoutMs].
      */
     fun analyzeFullPv(
         fen: String,
@@ -815,42 +826,64 @@ class StockfishService(
         timeoutMs: Long = 5000L,
         reader: BufferedReader? = null,
         sendCommand: (String) -> Unit = {},
+        engine: ReusableEngine? = null,
     ): FullPvAnalysisResult {
         val safeFen = toEngineFen(fen)
-        return if (reader != null) {
+        if (reader != null) {
             sendCommand("uci\nisready\nposition fen $safeFen\ngo depth $targetDepth")
-            FullPvParser.parseFullPvOutput(reader)
-        } else {
-            val context = SubprocessContext(::launch, resolvedExecutablePath)
-            try {
-                context.start()
-                context.send("uci\n$UCI_OPTION_COMMANDS\nisready")
-                val proc = context.process ?: throw IOException("Stockfish process not available")
-                context.reader?.let { waitForToken(proc, it, "readyok") }
-                context.send("position fen $safeFen\ngo depth $targetDepth")
-                val future =
-                    engineExecutor.submit(
-                        java.util.concurrent.Callable { FullPvParser.parseFullPvOutput(context.reader!!) },
-                    )
-                future.get(timeoutMs, TimeUnit.MILLISECONDS)
-            } catch (e: Exception) {
-                // A refused launch (no slot, shutdown, require-mock) is not an engine answer and must not look like one.
-                if (context.process == null && e !is IOException) throw e
-                if (e is InterruptedException) Thread.currentThread().interrupt()
-                logger.warn("analyzeFullPv failed for FEN {}", fen, e)
-                FullPvAnalysisResult(0, emptyList())
-            } finally {
-                context.close()
-            }
+            return FullPvParser.parseFullPvOutput(reader)
+        }
+        val context = fullPvContext(engine, fen) ?: return FullPvAnalysisResult(0, emptyList())
+        return try {
+            if (engine == null) handshakeOneShot(context)
+            context.send("position fen $safeFen\ngo depth $targetDepth")
+            val future =
+                engineExecutor.submit(
+                    java.util.concurrent.Callable { FullPvParser.parseFullPvOutput(context.reader!!) },
+                )
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            // A process that failed or missed its answer may still send output later: never reuse it.
+            engine?.discard()
+            // A refused launch (no slot, shutdown, require-mock) is not an engine answer and must not look like one.
+            if (context.process == null && e !is IOException) throw e
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            logger.warn("analyzeFullPv failed for FEN {}", fen, e)
+            FullPvAnalysisResult(0, emptyList())
+        } finally {
+            if (engine == null) context.close()
         }
     }
 
+    /** The reused engine, ready for a search, or a not yet started one-shot context; null when the engine could not be started. */
+    private fun fullPvContext(
+        engine: ReusableEngine?,
+        fen: String,
+    ): SubprocessContext? =
+        try {
+            engine?.acquire() ?: SubprocessContext(::launch, resolvedExecutablePath)
+        } catch (e: IOException) {
+            logger.warn("analyzeFullPv could not start the engine for FEN {}", fen, e)
+            null
+        }
+
+    /** Starts a one-shot process and waits until it answers `isready`. */
+    private fun handshakeOneShot(context: SubprocessContext) {
+        context.start()
+        context.send("uci\n$UCI_OPTION_COMMANDS\nisready")
+        val proc = context.process ?: throw IOException("Stockfish process not available")
+        context.reader?.let { waitForToken(proc, it, "readyok") }
+    }
+
     /**
-     * Resolves a tactical continuation from a position using bounded Stockfish search and forcing PV replay.
+     * Resolves a tactical continuation from a position using bounded Stockfish search and forcing PV replay. With [engine]
+     * the search runs on that kept process (see [analyzeFullPv]); output that ends before `bestmove` is then an engine
+     * error, never a shorter answer.
      */
     fun resolveForcingPvContinuation(
         fen: String,
         options: QuiescenceOptions = QuiescenceOptions(),
+        engine: ReusableEngine? = null,
     ): PvContinuationResult {
         val safeFen = toEngineFen(fen)
         val board = validateAndLoadBoard(fen)
@@ -860,22 +893,23 @@ class StockfishService(
         }
 
         val context = SubprocessContext(processStarter = { _ -> launch(listOf(properties.path)) }, executablePath = resolvedExecutablePath)
-        try {
-            context.start()
-        } catch (e: Exception) {
-            context.close()
-            if (e !is IOException) throw e
-            logger.warn("Forcing PV search failed to start process for FEN {}", fen, e)
-            return buildFallbackResult(fen, TerminationReason.ENGINE_ERROR)
-        }
+        val searchContext =
+            try {
+                engine?.acquire() ?: context.also { it.start() }
+            } catch (e: Exception) {
+                context.close()
+                if (e !is IOException) throw e
+                logger.warn("Forcing PV search failed to start process for FEN {}", fen, e)
+                return buildFallbackResult(fen, TerminationReason.ENGINE_ERROR)
+            }
 
         val task =
             engineExecutor.submit<PvContinuationResult> {
                 try {
-                    val output = executeSearchWithOutput(context, safeFen, options)
+                    val output = executeSearchWithOutput(searchContext, safeFen, options, reused = engine != null)
                     replayForcingPv(board, fen, output.pvMoves, output.score, options, output.nodeLimitReached)
                 } finally {
-                    context.close()
+                    if (engine == null) searchContext.close()
                 }
             }
 
@@ -883,13 +917,13 @@ class StockfishService(
             task.get(options.timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
             task.cancel(true)
-            context.close()
+            (engine ?: searchContext).close() // killed, never reused
             logger.debug("Forcing PV search timed out after {}ms for FEN {}", options.timeoutMs, fen, e)
             buildFallbackResult(fen, TerminationReason.TIMEOUT)
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
             task.cancel(true)
-            context.close()
+            (engine ?: searchContext).close() // a process that failed or missed its answer is killed, never reused
             logger.warn("Forcing PV search failed for FEN {}", fen, e)
             buildFallbackResult(fen, TerminationReason.ENGINE_ERROR)
         }
@@ -916,73 +950,43 @@ class StockfishService(
         return replayForcingPv(board, fen, output.pvMoves, output.score, options, output.nodeLimitReached)
     }
 
-    private data class SearchOutput(
-        val pvMoves: List<String>,
-        val score: EvalScore?,
-        val nodeLimitReached: Boolean,
-    )
-
+    /**
+     * With [reused] the process was already handshaken and cleared by [ReusableEngine.acquire] and stays alive afterwards: no
+     * handshake is sent, no `quit` follows, and output that ends before `bestmove` is an error, not a shorter answer.
+     */
     private fun executeSearchWithOutput(
         context: SubprocessContext,
         fen: String,
         options: QuiescenceOptions,
+        reused: Boolean = false,
     ): SearchOutput {
         if (context.isClosed()) {
+            if (reused) throw IOException("Stockfish was closed before the search")
             return SearchOutput(emptyList(), null, false)
         }
-        context.send("uci\n$UCI_OPTION_COMMANDS\nisready\nposition fen $fen\ngo depth ${options.maxDepth} nodes ${options.maxNodes}")
+        val handshake = if (reused) "" else "uci\n$UCI_OPTION_COMMANDS\nisready\n"
+        context.send("${handshake}position fen $fen\ngo depth ${options.maxDepth} nodes ${options.maxNodes}")
         val r = context.reader ?: throw IllegalStateException("Reader unavailable")
-        return readSearchOutput(r, context::send, options)
+        return readSearchOutput(r, context::send, options, quitAfter = !reused)
     }
 
     private fun readSearchOutput(
         reader: BufferedReader,
         sendCommand: (String) -> Unit,
         options: QuiescenceOptions,
+        quitAfter: Boolean = true,
     ): SearchOutput {
         var state = SearchOutput(emptyList(), null, false)
         while (true) {
-            val line = reader.readLine() ?: break
+            val line = reader.readLine() ?: if (quitAfter) break else throw IOException("Stockfish closed its output before bestmove")
             if (line.startsWith("info ")) {
                 state = parseSearchInfo(line, options.maxNodes, state)
             } else if (line.startsWith("bestmove")) {
                 break
             }
         }
-        sendCommand("quit")
+        if (quitAfter) sendCommand("quit")
         return state
-    }
-
-    private fun parseSearchInfo(
-        line: String,
-        maxNodes: Long,
-        current: SearchOutput,
-    ): SearchOutput {
-        val score = parseEngineScore(line, invert = true) ?: current.score
-        val nodeLimitReached = current.nodeLimitReached || isNodeLimitLine(line, maxNodes)
-        val extractedPv = extractPvMoves(line)
-        val pvMoves = if (extractedPv.isNotEmpty()) extractedPv else current.pvMoves
-        return SearchOutput(pvMoves, score, nodeLimitReached)
-    }
-
-    private fun isNodeLimitLine(
-        line: String,
-        maxNodes: Long,
-    ): Boolean {
-        if (!line.contains(" nodes ")) return false
-        val tokens = line.split("\\s+".toRegex())
-        val idx = tokens.indexOf("nodes")
-        if (idx == -1 || idx + 1 >= tokens.size) return false
-        val nodes = tokens[idx + 1].toLongOrNull() ?: return false
-        return nodes >= maxNodes
-    }
-
-    private fun extractPvMoves(line: String): List<String> {
-        if (!line.contains(" pv ")) return emptyList()
-        val tokens = line.split("\\s+".toRegex())
-        val idx = tokens.indexOf("pv")
-        if (idx == -1 || idx + 1 >= tokens.size) return emptyList()
-        return tokens.subList(idx + 1, tokens.size).filter { it.isNotBlank() }
     }
 
     private fun replayForcingPv(
@@ -1170,7 +1174,7 @@ class StockfishService(
 }
 
 /** The engine options every launch path sends right after `uciok`. */
-private const val UCI_OPTION_COMMANDS: String =
+internal const val UCI_OPTION_COMMANDS: String =
     "setoption name Threads value ${StockfishService.UCI_THREADS}\n" +
         "setoption name Hash value ${StockfishService.UCI_HASH_MB}\n" +
         "setoption name Ponder value ${StockfishService.UCI_PONDER}"
@@ -1185,7 +1189,7 @@ private fun requireMockPath(path: String) {
     }
 }
 
-private class SubprocessContext(
+internal class SubprocessContext(
     private val processStarter: (List<String>) -> Process,
     private val executablePath: String,
 ) : AutoCloseable {
@@ -1220,6 +1224,8 @@ private class SubprocessContext(
     override fun close() {
         synchronized(lock) {
             closed = true
+            // Killed first: closing the reader waits for a thread blocked in readLine, which only the process ending releases.
+            process?.destroyForcibly()
             try {
                 reader?.close()
             } catch (e: Exception) {
@@ -1232,7 +1238,6 @@ private class SubprocessContext(
             }
             val proc = process
             if (proc != null) {
-                proc.destroyForcibly()
                 try {
                     proc.waitFor()
                 } catch (e: InterruptedException) {

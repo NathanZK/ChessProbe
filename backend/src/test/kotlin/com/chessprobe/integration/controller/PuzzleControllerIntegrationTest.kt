@@ -6,9 +6,11 @@ import com.chessprobe.dto.ContinuationResponse
 import com.chessprobe.service.EngineCandidate
 import com.chessprobe.service.EvalScore
 import com.chessprobe.service.PvContinuationResult
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
@@ -86,7 +88,9 @@ class PuzzleControllerIntegrationTest {
                 isTerminal = false,
                 terminationReason = TerminationReason.QUIET_STOP,
             )
-        whenever(stockfishService.resolveForcingPvContinuation(eq(bb5Fen), any())).thenReturn(continuationResult)
+        whenever(
+            stockfishService.resolveForcingPvContinuation(eq(bb5Fen), any(), anyOrNull<ReusableEngine>()),
+        ).thenReturn(continuationResult)
 
         val response =
             restTemplate.exchange(

@@ -4,6 +4,7 @@ import com.chessprobe.domain.continuation.TerminationReason
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import com.chessprobe.service.similarity.PreparationState
 import com.chessprobe.service.similarity.SimilarityPreparationService
@@ -38,7 +39,7 @@ class GameImportPreparationIntegrationTest : GameImportServiceBaseIntegrationTes
         @Primary
         fun gatedStockfishService(): StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer { inv ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { inv ->
                     gate.await(60, TimeUnit.SECONDS)
                     val move =
                         Board()
@@ -48,7 +49,7 @@ class GameImportPreparationIntegrationTest : GameImportServiceBaseIntegrationTes
                             .toString()
                     FullPvAnalysisResult(achievedDepth = inv.getArgument(1), moves = listOf(move))
                 }
-                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>()) } doAnswer { inv ->
+                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()) } doAnswer { inv ->
                     val fen = inv.getArgument<String>(0)
                     PvContinuationResult(fen, fen, emptyList(), emptyList(), null, 0, false, TerminationReason.QUIET_STOP)
                 }

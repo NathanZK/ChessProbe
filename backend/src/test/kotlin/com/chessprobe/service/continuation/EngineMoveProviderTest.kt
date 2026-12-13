@@ -8,9 +8,11 @@ import com.chessprobe.service.EvalScore
 import com.chessprobe.service.PositionAnalysis
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -311,8 +313,10 @@ class EngineMoveProviderTest {
                 terminationReason = TerminationReason.QUIET_STOP,
             )
 
-        whenever(stockfishService.resolveForcingPvContinuation(eq(ba4Fen), any())).thenReturn(ba4Continuation)
-        whenever(stockfishService.resolveForcingPvContinuation(eq(bxc6Fen), any())).thenReturn(bxc6Continuation)
+        whenever(stockfishService.resolveForcingPvContinuation(eq(ba4Fen), any(), anyOrNull<ReusableEngine>())).thenReturn(ba4Continuation)
+        whenever(
+            stockfishService.resolveForcingPvContinuation(eq(bxc6Fen), any(), anyOrNull<ReusableEngine>()),
+        ).thenReturn(bxc6Continuation)
 
         val results = engineMoveProvider.getContinuationCandidates(fen)
 
@@ -339,8 +343,8 @@ class EngineMoveProviderTest {
         assertEquals(TerminationReason.QUIET_STOP, cand2.terminationReason)
 
         // Verify independent search calls
-        verify(stockfishService).resolveForcingPvContinuation(eq(ba4Fen), any())
-        verify(stockfishService).resolveForcingPvContinuation(eq(bxc6Fen), any())
+        verify(stockfishService).resolveForcingPvContinuation(eq(ba4Fen), any(), anyOrNull<ReusableEngine>())
+        verify(stockfishService).resolveForcingPvContinuation(eq(bxc6Fen), any(), anyOrNull<ReusableEngine>())
     }
 
     @Test
@@ -369,9 +373,9 @@ class EngineMoveProviderTest {
             )
 
         // Ba4 continuation throws an exception (e.g. process crash or I/O failure)
-        whenever(stockfishService.resolveForcingPvContinuation(eq(ba4Fen), any()))
+        whenever(stockfishService.resolveForcingPvContinuation(eq(ba4Fen), any(), anyOrNull<ReusableEngine>()))
             .thenThrow(RuntimeException("Engine subprocess crash"))
-        whenever(stockfishService.resolveForcingPvContinuation(eq(bxc6Fen), any()))
+        whenever(stockfishService.resolveForcingPvContinuation(eq(bxc6Fen), any(), anyOrNull<ReusableEngine>()))
             .thenReturn(bxc6Continuation)
 
         val results = engineMoveProvider.getContinuationCandidates(fen)
@@ -404,7 +408,7 @@ class EngineMoveProviderTest {
         val fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
         whenever(stockfishService.analyzeMultiPv(eq(fen), eq(16), eq(5)))
             .thenReturn(listOf(EngineCandidate("e5", EvalScore(cp = 100, mate = null))))
-        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>()))
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()))
             .thenThrow(EngineCapacityException("all slots busy"))
 
         assertFailsWith<EngineCapacityException> { engineMoveProvider.getContinuationCandidates(fen) }
@@ -415,7 +419,7 @@ class EngineMoveProviderTest {
         val fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
         whenever(stockfishService.analyzeMultiPv(eq(fen), eq(16), eq(5)))
             .thenReturn(listOf(EngineCandidate("e5", EvalScore(cp = 100, mate = null))))
-        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>()))
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()))
             .thenThrow(EngineLaunchRefusedException("shutting down"))
 
         assertFailsWith<EngineLaunchRefusedException> { engineMoveProvider.getContinuationCandidates(fen) }

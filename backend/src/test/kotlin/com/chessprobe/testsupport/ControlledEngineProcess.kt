@@ -21,6 +21,7 @@ import kotlin.concurrent.thread
  * @property goDelayMs how long every `go` waits after the gate before it answers.
  * @property silentOnUci never answers `uci`, so the handshake stalls.
  * @property closeAfterUciok closes stdout right after `uciok`, so the next read sees end of file.
+ * @property closeAfterGo answers `go` with one `info` line and then closes stdout without a `bestmove`.
  * @property exitOnQuit exits when it reads `quit` or when its stdin is closed.
  * @property exitOnDestroy exits when `destroyForcibly` is called; false models a process that outlives the call.
  */
@@ -29,6 +30,7 @@ data class EngineBehavior(
     val goDelayMs: Long = 0,
     val silentOnUci: Boolean = false,
     val closeAfterUciok: Boolean = false,
+    val closeAfterGo: Boolean = false,
     val exitOnQuit: Boolean = true,
     val exitOnDestroy: Boolean = true,
 )
@@ -121,6 +123,10 @@ class ControlledEngineProcess(
                 .first()
                 .toString()
         stdout.emit("info depth $depth seldepth $depth multipv 1 score cp 20 nodes 100 nps 1000 tbhits 0 time 1 pv $move")
+        if (behavior.closeAfterGo) {
+            stdout.eof()
+            return
+        }
         stdout.emit("bestmove $move")
     }
 

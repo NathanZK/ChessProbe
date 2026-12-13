@@ -7,12 +7,14 @@ import com.chessprobe.repository.PositionRepository
 import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.springframework.transaction.support.TransactionTemplate
@@ -26,7 +28,7 @@ class DynamicContinuationCoordinatorNotationTest {
         }
     private val stockfishService: StockfishService =
         mock {
-            on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>()) } doReturn
+            on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()) } doReturn
                 PvContinuationResult(
                     originalFen = "fen",
                     terminalFen = "fen",

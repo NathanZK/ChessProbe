@@ -19,6 +19,7 @@ import com.chessprobe.repository.clustering.PositionContinuationArtifactReposito
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import com.chessprobe.testsupport.WeaknessTestFixtures
 import org.junit.jupiter.api.AfterEach
@@ -59,12 +60,12 @@ class PositionClusteringServiceDynamicTest : AbstractIntegrationTest() {
         @Primary
         fun fakeStockfishService(): StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer { invocation ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { invocation ->
                     val fen = invocation.getArgument<String>(0)
                     val moves = nominalByFen[fen] ?: error("No engine line registered for $fen")
                     FullPvAnalysisResult(achievedDepth = invocation.getArgument(1), moves = moves)
                 }
-                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>()) } doAnswer { invocation ->
+                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()) } doAnswer { invocation ->
                     val fen = invocation.getArgument<String>(0)
                     PvContinuationResult(
                         originalFen = fen,
