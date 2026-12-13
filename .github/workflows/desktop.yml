@@ -5,49 +5,49 @@ name: Desktop
 # started by hand. There is no push-triggered run: the branch accepts pull requests only, administrators included.
 #   - The workflow has no trigger path filter, so `Desktop Gate` always reports; `changes` decides what runs.
 #   - Shell: build, lint and unit tests.
-#   - Packaged app (macOS, Apple silicon): the unpacked app (no installers) is started once (`npm run smoke`: it must
-#     come up, let its page reach the backend, exit 0 and leave no process behind), then `npm run test:desktop`.
+#   - Validation tiers (docs/architecture/desktop.md): `desktop/scripts/ci-tiers.mjs` sorts the changed files. An app change
+#     builds and stages the package on Linux and checks its notices (Staged package). A change to what is packaged, or to
+#     what the journeys drive, builds the unpacked app on macOS instead (no installers), starts it once
+#     (`npm run smoke`: it must come up, let its page reach the backend, exit 0 and leave no process behind) and runs
+#     `npm run test:desktop`. Installers and their smoke tests belong to desktop-release.yml.
+#   - The label `ci:package` forces the macOS packaged build on any pull request.
 # This file lives on the desktop branch only, so a pull request into `main` never runs it.
 'on':
   pull_request:
     branches:
       - desktop/local-application
+    # `labeled`/`unlabeled`: adding or removing `ci:package` re-decides the tiers.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:package' && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      shell: ${{ steps.filter.outputs.shell }}
-      app: ${{ steps.filter.outputs.app }}
+      shell: ${{ steps.tiers.outputs.shell }}
+      app: ${{ steps.tiers.outputs.app }}
+      staged: ${{ steps.tiers.outputs.staged }}
+      package: ${{ steps.tiers.outputs.package }}
     steps:
+      # The merge commit of the pull request: its first parent is the base, so the diff is exactly what merging changes.
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - uses: dorny/paths-filter@v3
-        id: filter
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
         with:
-          filters: |
-            shell:
-              - 'desktop/**'
-              # The shared licence inventory and generator the desktop notices are made from.
-              - 'licenses/**'
-              - 'LICENSE'
-              - '.github/workflows/desktop.yml'
-            app:
-              - 'desktop/**'
-              - 'licenses/**'
-              - 'LICENSE'
-              - 'frontend/**'
-              - 'backend/**'
-              - 'API_CONTRACT.md'
-              - '.github/workflows/desktop.yml'
+          node-version: '22'
+      # The classifier is read from the pull request itself, so it is tested here, before its answer is used.
+      - run: node --test desktop/scripts/ci-tiers.test.mjs
+      - id: tiers
+        run: node desktop/scripts/ci-tiers.mjs
+        env:
+          FORCE_PACKAGE: ${{ contains(github.event.pull_request.labels.*.name, 'ci:package') }}
 
   shell:
     name: Shell build, lint and tests
@@ -85,10 +85,52 @@ jobs:
         working-directory: desktop
       - run: node desktop/scripts/check-dependencies.mjs
 
+  # Ordinary application changes: the same jar, interface export, runtime and staging as the packaged app, and its notices
+  # checked, without electron-builder or the journeys (the packaged app is built when the change reaches what it packages).
+  staged-package:
+    name: Staged package (Linux)
+    needs: changes
+    if: ${{ needs.changes.outputs.staged == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21.0.11+10.0.LTS'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the backend jar
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+          npm run backend
+      - name: Build the desktop interface export
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+        env:
+          NEXT_PUBLIC_DESKTOP_MODE: 'true'
+      - name: Build the Java runtime and stage the package
+        working-directory: desktop
+        run: |
+          npm run runtime
+          npm run stage
+      - name: Check the generated third-party notices of the staged package
+        working-directory: desktop
+        run: node --test scripts/notices.test.mjs
+        env:
+          CHESSPROBE_REQUIRE_STAGED: '1'
+
   packaged-app:
     name: Packaged app (macOS arm64)
     needs: changes
-    if: ${{ needs.changes.outputs.app == 'true' }}
+    if: ${{ needs.changes.outputs.package == 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -143,25 +185,21 @@ jobs:
 
   desktop-gate:
     name: Desktop Gate
-    needs: [changes, shell, dependencies, packaged-app]
+    needs: [changes, shell, dependencies, staged-package, packaged-app]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: Verify every job that should have run did, and succeeded
+        run: scripts/desktop_gate.sh
         env:
           CHANGES: ${{ needs.changes.result }}
           SHELL_FILTER: ${{ needs.changes.outputs.shell }}
           SHELL_RESULT: ${{ needs.shell.result }}
           APP_FILTER: ${{ needs.changes.outputs.app }}
-          APP_RESULT: ${{ needs.packaged-app.result }}
+          STAGED_FILTER: ${{ needs.changes.outputs.staged }}
+          STAGED_RESULT: ${{ needs.staged-package.result }}
+          PACKAGE_FILTER: ${{ needs.changes.outputs.package }}
+          PACKAGE_RESULT: ${{ needs.packaged-app.result }}
           DEPENDENCIES_RESULT: ${{ needs.dependencies.result }}
-        run: |
-          echo "changes=$CHANGES shell=$SHELL_FILTER/$SHELL_RESULT packaged-app=$APP_FILTER/$APP_RESULT"
-          [ "$CHANGES" = "success" ] || { echo "::error::Change detection did not succeed."; exit 1; }
-          check() { # name filter result: success when the filter is true, skipped when it is false, else fail
-            case "$2:$3" in true:success | false:skipped) ;; *) echo "::error::$1 was '$3' with filter '$2'."; exit 1 ;; esac
-          }
-          check shell "$SHELL_FILTER" "$SHELL_RESULT"
-          check packaged-app "$APP_FILTER" "$APP_RESULT"
-          [ "$DEPENDENCIES_RESULT" = "success" ] || { echo "::error::The dependency check was '$DEPENDENCIES_RESULT'."; exit 1; }
