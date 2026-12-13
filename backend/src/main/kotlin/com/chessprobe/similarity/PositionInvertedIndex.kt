@@ -1,6 +1,7 @@
 package com.chessprobe.similarity
 
 import com.chessprobe.similarity.clustering.isPawnToken
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.ln
 
@@ -9,10 +10,57 @@ import kotlin.math.ln
  * shared tokens (term weights are ignored); full BM25 scoring happens later in [PositionSimilarityScorer].
  *
  * Not thread-safe for writes: build it with [index] before sharing; concurrent queries afterwards are safe.
+ *
+ * Documents get a dense ordinal and postings hold ordinals, so a query adds up its scores in a reused array instead of
+ * a map keyed by UUID: the same sums in the same order, without a boxed entry per shared token. This is what keeps
+ * building a similarity graph over tens of thousands of positions (one query per position) within a desktop's memory.
  */
 class PositionInvertedIndex : PositionSimilarityCandidateGenerator {
-    private val documents = mutableMapOf<UUID, PositionDocument>()
-    private val postings = mutableMapOf<String, MutableList<UUID>>()
+    private val ordinals = mutableMapOf<UUID, Int>()
+    private val documents = mutableListOf<PositionDocument>()
+    private val postings = mutableMapOf<String, IntPostings>()
+    private val scratch = ThreadLocal<ScoreScratch>()
+
+    /** A growing list of document ordinals that does not box them. */
+    private class IntPostings {
+        var values = IntArray(4)
+        var size = 0
+
+        fun add(value: Int) {
+            if (size == values.size) values = values.copyOf(size * 2)
+            values[size++] = value
+        }
+    }
+
+    /** One thread's score array; [stamp] marks which entries belong to the query being answered, so nothing is cleared. */
+    private class ScoreScratch(
+        capacity: Int,
+    ) {
+        val scores = DoubleArray(capacity)
+        val stamp = IntArray(capacity)
+        var touched = IntArray(64)
+        var touchedCount = 0
+        var generation = 0
+
+        fun begin() {
+            generation++
+            touchedCount = 0
+        }
+
+        fun add(
+            ordinal: Int,
+            weight: Double,
+        ) {
+            if (stamp[ordinal] != generation) {
+                stamp[ordinal] = generation
+                scores[ordinal] = weight
+                if (touchedCount == touched.size) touched = touched.copyOf(touchedCount * 2)
+                touched[touchedCount++] = ordinal
+            } else {
+                scores[ordinal] += weight
+            }
+        }
+    }
 
     /**
      * Adds [docs] to the index. A position indexed twice replaces its document but keeps duplicate
@@ -20,9 +68,18 @@ class PositionInvertedIndex : PositionSimilarityCandidateGenerator {
      */
     fun index(docs: Collection<PositionDocument>) {
         docs.forEach { doc ->
-            documents[doc.positionId] = doc
+            val ordinal = ordinals[doc.positionId]
+            val own =
+                if (ordinal == null) {
+                    documents.add(doc)
+                    documents.size - 1
+                } else {
+                    documents[ordinal] = doc
+                    ordinal
+                }
+            ordinals[doc.positionId] = own
             doc.terms.keys.forEach { term ->
-                postings.computeIfAbsent(term) { mutableListOf() }.add(doc.positionId)
+                postings.computeIfAbsent(term) { IntPostings() }.add(own)
             }
         }
     }
@@ -76,30 +133,49 @@ class PositionInvertedIndex : PositionSimilarityCandidateGenerator {
         val totalDocs = documents.size
         if (queryTerms.isEmpty() || totalDocs == 0) return emptyList()
 
-        val candidateScores = accumulatePostingScores(queryTerms, totalDocs, alpha)
-        if (candidateScores.isEmpty()) return emptyList()
+        val scores = accumulatePostingScores(queryTerms, totalDocs, alpha)
+        if (scores.touchedCount == 0) return emptyList()
 
-        val normalizedActiveTurn = activeTurn.lowercase()
-        return candidateScores.entries
-            .asSequence()
-            .mapNotNull { (id, score) -> documents[id]?.let { it to score } }
-            .filter { (doc, _) -> doc.sideToMove == normalizedActiveTurn }
-            .sortedWith(
-                compareByDescending<Pair<PositionDocument, Double>> { it.second }
-                    .thenBy { it.first.canonicalFen },
-            ).take(maxCandidates)
-            .map { it.first }
-            .toList()
+        return bestCandidates(scores, activeTurn.lowercase(), maxCandidates)
+    }
+
+    /** The best [maxCandidates] scored documents on the side to move: highest score first, then canonical FEN, then id. */
+    private fun bestCandidates(
+        scores: ScoreScratch,
+        sideToMove: String,
+        maxCandidates: Int,
+    ): List<PositionDocument> {
+        if (maxCandidates <= 0) return emptyList()
+        val better =
+            compareByDescending<Pair<PositionDocument, Double>> { it.second }
+                .thenBy { it.first.canonicalFen }
+                .thenBy { it.first.positionId }
+        // The head of this queue is the worst candidate kept so far.
+        val kept = PriorityQueue(minOf(maxCandidates, 256) + 1, better.reversed())
+        for (i in 0 until scores.touchedCount) {
+            val ordinal = scores.touched[i]
+            val doc = documents[ordinal]
+            if (doc.sideToMove != sideToMove) continue
+            val entry = doc to scores.scores[ordinal]
+            if (kept.size < maxCandidates) {
+                kept.add(entry)
+            } else if (better.compare(entry, kept.peek()) < 0) {
+                kept.poll()
+                kept.add(entry)
+            }
+        }
+        return kept.sortedWith(better).map { it.first }
     }
 
     private fun accumulatePostingScores(
         queryTerms: Set<String>,
         totalDocs: Int,
         alpha: Double?,
-    ): Map<UUID, Double> {
+    ): ScoreScratch {
         val pawnMultiplier = computePawnMultiplier(queryTerms, alpha)
         val pieceMultiplier = computePieceMultiplier(queryTerms, alpha)
-        val candidateScores = mutableMapOf<UUID, Double>()
+        val candidateScores = scratchFor(totalDocs)
+        candidateScores.begin()
 
         queryTerms.forEach { term ->
             val factor = resolveTermFactor(term, alpha, pawnMultiplier, pieceMultiplier)
@@ -108,6 +184,12 @@ class PositionInvertedIndex : PositionSimilarityCandidateGenerator {
             }
         }
         return candidateScores
+    }
+
+    private fun scratchFor(capacity: Int): ScoreScratch {
+        val existing = scratch.get()
+        if (existing != null && existing.scores.size >= capacity) return existing
+        return ScoreScratch(capacity).also { scratch.set(it) }
     }
 
     private fun computePawnMultiplier(
@@ -145,14 +227,14 @@ class PositionInvertedIndex : PositionSimilarityCandidateGenerator {
         term: String,
         factor: Double,
         totalDocs: Int,
-        scores: MutableMap<UUID, Double>,
+        scores: ScoreScratch,
     ) {
         val postingList = postings[term] ?: return
         val df = postingList.size
         val idf = ln(1.0 + ((totalDocs - df + 0.5) / (df + 0.5)))
         val weightedIdf = factor * idf
-        postingList.forEach { id ->
-            scores.merge(id, weightedIdf, Double::plus)
+        for (i in 0 until postingList.size) {
+            scores.add(postingList.values[i], weightedIdf)
         }
     }
 }
