@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
-export const JVM_FLAGS = ['-Xms64m', '-Xmx768m', '-XX:+UseSerialGC', '-Dfile.encoding=UTF-8'];
+export const JVM_FLAGS = ['-Xms64m', '-Xmx768m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Dfile.encoding=UTF-8'];
 
 export interface Resources {
   command: string;

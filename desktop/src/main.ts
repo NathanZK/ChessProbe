@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions, type
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { type Backend, backendEnv, LAUNCH_COOKIE, LOG_FILE, rotateLog, startBackend } from './backend';
+import { type Backend, backendEnv, describeExit, LAUNCH_COOKIE, LOG_FILE, rotateLog, startBackend } from './backend';
 import { isAppUrl, isExternalAllowed } from './links';
 import { helpMenu, licencesDir } from './menu';
 import { dataDirFor, readEngineBuildId, resolveResources } from './paths';
@@ -168,7 +168,11 @@ async function start(): Promise<void> {
   const status = await started.ready;
   log(`backend ${status.version} ready on port ${port}`);
   if (status.engine?.available === false) log(`engine unavailable: ${status.engine.message ?? 'no details'}`);
-  void started.exited.then(() => fail(started.fatalMessage() ?? 'The ChessProbe backend stopped unexpectedly.'));
+  void started.exited.then((exit) => {
+    // Not asked for (quitting is set before the backend is stopped on purpose): a crash, never a restart.
+    if (!quitting) log(`backend exited unexpectedly, ${describeExit(exit)}`);
+    return fail(started.fatalMessage() ?? `The ChessProbe backend stopped unexpectedly (${describeExit(exit)}).`);
+  });
 
   if (quitting || !win || win.isDestroyed()) return;
   // A session cookie: it is not written to disk and is replaced on every launch.
@@ -227,6 +231,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   // A single-window app: closing the window quits it on every OS, macOS included.
   app.on('window-all-closed', () => app.quit());
+  // Logged, never answered with a restart: a gone process must show up as a failure, not be hidden.
+  app.on('render-process-gone', (_event, _contents, details) => {
+    log(`page process gone: ${details.reason}, exit code ${details.exitCode}`);
+    if (!quitting && details.reason !== 'clean-exit') void fail(`The ChessProbe window stopped (${details.reason}, exit code ${details.exitCode}).`);
+  });
+  app.on('child-process-gone', (_event, details) => log(`${details.type} process gone: ${details.reason}, exit code ${details.exitCode}`));
   app.on('before-quit', (event) => {
     if (quitting) return;
     quitting = true;
@@ -234,7 +244,15 @@ if (!app.requestSingleInstanceLock()) {
     flushStorage();
     if (!backend) return;
     event.preventDefault();
-    void backend.stop().finally(() => app.quit());
+    // After a reported failure the backend is already gone: say nothing that would read as a clean quit.
+    if (!failing) log('quit requested, stopping the backend');
+    void backend
+      .stop()
+      .then((exit) => {
+        if (failing) return;
+        log(exit.code === 0 ? `backend stopped on request, ${describeExit(exit)}` : `backend stopped with an error while quitting, ${describeExit(exit)}`);
+      })
+      .finally(() => app.quit());
   });
   app
     .whenReady()

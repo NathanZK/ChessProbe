@@ -78,3 +78,7 @@ test('data directory: local, non-roaming storage per OS; the override wins every
     assert.equal(dataDirFor({ ...ctx, platform, env }), resolve('some', 'dir'));
   }
 });
+
+test('the backend JVM exits on an OutOfMemoryError instead of lingering unable to serve', () => {
+  assert.ok(JVM_FLAGS.includes('-XX:+ExitOnOutOfMemoryError'));
+});
