@@ -62,6 +62,7 @@
     "mac": {
       "target": ["dmg", "zip"],
       "category": "public.app-category.board-games",
+      "icon": "resources/icon-mac.png",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "resources/entitlements.mac.plist",
@@ -86,7 +87,10 @@
         { "target": "AppImage", "arch": ["x64"] }
       ],
       "category": "Game",
-      "executableName": "chessprobe"
+      "executableName": "chessprobe",
+      "extraResources": [
+        { "from": "resources/icon.png", "to": "icon.png" }
+      ]
     }
   }
 }

@@ -52,7 +52,7 @@ describe('Targeted Mutation & Invariant Guards', () => {
   });
 
   describe('1. Brand Logo Consistency Mutants', () => {
-    it('kills mutant: Header renders unified SVG knight icon and no placeholder pawn', () => {
+    it('kills mutant: Header renders the unified SVG brand icon and no placeholder pawn', () => {
       const { container } = render(
         <Header
           activeTab="weaknesses"
@@ -65,26 +65,26 @@ describe('Targeted Mutation & Invariant Guards', () => {
       expect(heading).toBeInTheDocument();
       expect(heading).toHaveClass('font-sans', 'font-extrabold', 'text-primary');
 
-      // Assert SVG knight icon presence
+      // Assert the brand glyph is present
       const svg = container.querySelector('svg');
       expect(svg).toBeInTheDocument();
       const path = svg?.querySelector('path');
-      expect(path?.getAttribute('d')).toContain('M19 22H5v-2h14v2');
+      expect(path?.getAttribute('d')).toContain('M180-140h600v-120H180v120Z');
 
       // Assert no unicode pawn anywhere in header
       expect(container.textContent).not.toContain('♟');
     });
 
-    it('kills mutant: Login and Register pages share identical SVG knight logo', async () => {
+    it('kills mutant: Login and Register pages share identical SVG brand logo', async () => {
       const { container: loginContainer } = render(<LoginPage />);
       await waitFor(() => expect(loginContainer.querySelector('svg path')).not.toBeNull());
-      expect(loginContainer.querySelector('svg path')?.getAttribute('d')).toContain('M19 22H5v-2h14v2');
+      expect(loginContainer.querySelector('svg path')?.getAttribute('d')).toContain('M180-140h600v-120H180v120Z');
       expect(loginContainer.textContent).not.toContain('♟');
       expect(loginContainer.textContent).toContain('ChessProbe');
 
       const { container: registerContainer } = render(<RegisterPage />);
       await waitFor(() => expect(registerContainer.querySelector('svg path')).not.toBeNull());
-      expect(registerContainer.querySelector('svg path')?.getAttribute('d')).toContain('M19 22H5v-2h14v2');
+      expect(registerContainer.querySelector('svg path')?.getAttribute('d')).toContain('M180-140h600v-120H180v120Z');
       expect(registerContainer.textContent).not.toContain('♟');
       expect(registerContainer.textContent).toContain('ChessProbe');
     });

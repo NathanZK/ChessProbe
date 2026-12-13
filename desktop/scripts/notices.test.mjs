@@ -82,13 +82,13 @@ test('the generated notices for the real staged package are complete and keep th
   assert.match(text, /This product includes the following softwares developed by David Crawshaw/);
   assert.match(text, /Embedded code: fastutil/);
   // Items still being resolved are named, not hidden.
-  assert.match(text, /## Not yet resolved[\s\S]*Template favicon[\s\S]*Kotlin standard library[\s\S]*Knight glyph/);
+  assert.match(text, /## Not yet resolved[\s\S]*Kotlin standard library/);
   // The owner's elections are recorded with their evidence.
   assert.match(text, /### logback-classic[\s\S]*?the project takes EPL-2\.0/);
   assert.match(text, /### jakarta\.persistence-api[\s\S]*?the project takes BSD-3-Clause/);
   assert.equal(text.includes('not yet chosen among these options'), false);
   // The artwork, the generated sounds and the Electron runtime components are listed.
-  assert.match(text, /## Artwork[\s\S]*Cburnett/);
+  assert.match(text, /## Artwork[\s\S]*Cburnett[\s\S]*Material Symbols "chess" glyph/);
   assert.match(text, /## Generated media[\s\S]*generate-sounds\.mjs/);
   assert.match(text, /## Runtime components[\s\S]*### Mantle[\s\S]*### ReactiveObjC[\s\S]*### libffmpeg/);
   // The font checks bite on the real fonts.
