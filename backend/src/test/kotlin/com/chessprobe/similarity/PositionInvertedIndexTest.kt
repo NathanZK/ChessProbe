@@ -1,9 +1,17 @@
 package com.chessprobe.similarity
 
+import com.chessprobe.similarity.clustering.isPawnToken
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+
+private data class ShortlistCase(
+    val query: PositionDocument,
+    val alpha: Double?,
+    val limit: Int,
+    val side: String,
+)
 
 class PositionInvertedIndexTest {
     private val extractor = RelationalPawnTokenExtractor()
@@ -203,5 +211,117 @@ class PositionInvertedIndexTest {
 
         val pieceFirst = index.queryCandidates(queryTerms, activeTurn = "w", alpha = 0.0)
         assertEquals(docPiece.positionId, pieceFirst[0].positionId)
+    }
+
+    private fun termFactors(
+        queryTerms: Set<String>,
+        alpha: Double?,
+    ): (String) -> Double {
+        if (alpha == null) return { 1.0 }
+        val pawns = queryTerms.count { isPawnToken(it) }
+        val pieces = queryTerms.size - pawns
+        val pawnShare = if (pawns > 0 && alpha > 0.0) alpha / pawns else 0.0
+        val pieceShare = if (pieces > 0 && alpha < 1.0) (1.0 - alpha) / pieces else 0.0
+        return { term -> if (isPawnToken(term)) pawnShare else pieceShare }
+    }
+
+    /**
+     * The scoring the index used before it kept scores in an array: a UUID-keyed map of summed IDF, sorted in full.
+     * Its order among equal scores and equal canonical FENs was map order; the oracle breaks that tie by position id,
+     * which is the one fixed order the index now guarantees.
+     */
+    private fun mapBasedShortlist(
+        docs: List<PositionDocument>,
+        queryTerms: Set<String>,
+        side: String,
+        maxCandidates: Int,
+        alpha: Double?,
+    ): List<UUID> {
+        val postings = HashMap<String, MutableList<UUID>>()
+        docs.forEach { d -> d.terms.keys.forEach { postings.getOrPut(it) { mutableListOf() }.add(d.positionId) } }
+        val factorOf = termFactors(queryTerms, alpha)
+        val scores = HashMap<UUID, Double>()
+        queryTerms.forEach { term ->
+            val list = postings[term]
+            if (factorOf(term) > 0.0 && list != null) {
+                val idf = kotlin.math.ln(1.0 + ((docs.size - list.size + 0.5) / (list.size + 0.5)))
+                list.forEach { scores.merge(it, factorOf(term) * idf, Double::plus) }
+            }
+        }
+        val byId = docs.associateBy { it.positionId }
+        return scores.entries
+            .map { byId.getValue(it.key) to it.value }
+            .filter { it.first.sideToMove == side }
+            .sortedWith(
+                compareByDescending<Pair<PositionDocument, Double>> {
+                    it.second
+                }.thenBy { it.first.canonicalFen }.thenBy { it.first.positionId },
+            ).take(maxCandidates)
+            .map { it.first.positionId }
+    }
+
+    @Test
+    fun `the array based shortlist is the same as summing scores in a map, for every query, alpha and limit`() {
+        val random = java.util.Random(20261213)
+        val vocabulary = (0 until 40).map { if (it % 2 == 0) "Ie$it" else "piece|white|knight|s$it" }
+        var previousTerms: Map<String, Double> = emptyMap()
+        val docs =
+            (0 until 400).map { n ->
+                // Every tenth position repeats the term set of the one before it, so equal scores really occur.
+                val terms =
+                    vocabulary.filter { random.nextInt(100) < 30 }.associateWith { 1.0 }.let {
+                        if (n % 10 ==
+                            9
+                        ) {
+                            previousTerms
+                        } else {
+                            it
+                        }
+                    }
+                previousTerms = terms
+                // Several positions share a canonical FEN and a score, so ties are exercised.
+                val side = if (random.nextBoolean()) "w" else "b"
+                PositionDocument(UUID(0, n.toLong()), "f$n $side - -", "tie${n % 7} $side - -", terms)
+            }
+        val index = PositionInvertedIndex()
+        index.index(docs)
+
+        val cases =
+            docs.take(120).flatMap { query ->
+                listOf(null, 0.0, 0.35, 1.0).flatMap { alpha ->
+                    listOf(1, 7, 50, 1000).flatMap { limit -> listOf("w", "b").map { side -> ShortlistCase(query, alpha, limit, side) } }
+                }
+            }
+        cases.forEach { (query, alpha, limit, side) ->
+            val expected = mapBasedShortlist(docs, query.terms.keys, side, limit, alpha)
+            val actual = index.queryCandidates(query.terms.keys, side, limit, alpha).map { it.positionId }
+            assertEquals(expected, actual, "side=$side alpha=$alpha limit=$limit query=${query.positionId}")
+        }
+    }
+
+    @Test
+    fun `an empty query, no side match and a zero limit give no candidates`() {
+        val index = PositionInvertedIndex()
+        val doc = PositionDocument(UUID.randomUUID(), "f w - -", "f w - -", mapOf("Ie4" to 1.0))
+        index.index(listOf(doc))
+        assertTrue(index.queryCandidates(emptySet(), "w").isEmpty())
+        assertTrue(index.queryCandidates(setOf("Ie4"), "b").isEmpty())
+        assertTrue(index.queryCandidates(setOf("Ie4"), "w", maxCandidates = 0).isEmpty())
+    }
+
+    @Test
+    fun `a position indexed twice keeps its duplicate postings, and indexing after a query is seen by the next query`() {
+        val index = PositionInvertedIndex()
+        val a = PositionDocument(UUID(0, 1), "a w - -", "a w - -", mapOf("Ie4" to 1.0, "Id4" to 1.0))
+        val b = PositionDocument(UUID(0, 2), "b w - -", "b w - -", mapOf("Ie4" to 1.0))
+        index.index(listOf(a, b))
+        assertEquals(listOf(a.positionId, b.positionId), index.queryCandidates(setOf("Ie4", "Id4"), "w").map { it.positionId })
+
+        // Indexing a again doubles its postings (as before the array change), and a new document is found at once.
+        val c = PositionDocument(UUID(0, 3), "c w - -", "c w - -", mapOf("Id4" to 1.0, "Ie4" to 1.0, "Ic4" to 1.0))
+        index.index(listOf(a, c))
+        val ranked = index.queryCandidates(setOf("Ie4", "Id4", "Ic4"), "w").map { it.positionId }
+        assertEquals(setOf(a.positionId, b.positionId, c.positionId), ranked.toSet())
+        assertTrue(ranked.indexOf(a.positionId) < ranked.indexOf(b.positionId), "a has doubled postings and shares more terms than b")
     }
 }
