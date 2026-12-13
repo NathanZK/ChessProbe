@@ -1,5 +1,10 @@
 import React from 'react';
 
+/** The one panel for a page's loading and empty states, and for a card grid's failed load. */
+export const NOTICE_PANEL = 'mx-auto max-w-lg space-y-4 rounded-xl border border-outline-variant bg-surface-container-low p-8 py-16 text-center shadow-xl';
+/** The panel's one way forward. */
+export const NOTICE_PRIMARY_BUTTON = 'rounded-xl bg-primary-container px-5 py-2.5 text-caption font-bold text-on-primary-container shadow-lg transition hover:bg-primary cursor-pointer';
+
 export interface StatusBannerProps {
   variant: 'loading' | 'empty' | 'error' | 'warning';
   message: string;
@@ -26,11 +31,11 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
     return (
       <div
         role="status"
-        className={`py-16 text-center space-y-4 max-w-lg mx-auto bg-slate-900/60 p-8 rounded-2xl border border-slate-800 shadow-xl ${className}`}
+        className={`${NOTICE_PANEL} ${className}`}
       >
-        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
-        {title && <h3 className="text-section font-bold text-slate-100">{title}</h3>}
-        <p className="text-slate-400 font-medium text-body">{message}</p>
+        <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+        {title && <h3 className="text-section font-bold text-on-surface">{title}</h3>}
+        <p className="text-on-surface-variant font-medium text-body">{message}</p>
       </div>
     );
   }
@@ -38,16 +43,15 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
   if (variant === 'empty') {
     return (
       <div
-        className={`py-16 text-center space-y-4 max-w-lg mx-auto bg-slate-900/60 p-8 rounded-2xl border border-slate-800 shadow-xl ${className}`}
+        className={`${NOTICE_PANEL} ${className}`}
       >
-        <div className="text-page">♟</div>
-        {title && <h3 className="text-section font-bold text-slate-100">{title}</h3>}
-        <p className="text-slate-400 font-medium text-body">{message}</p>
+        {title && <h3 className="text-section font-bold text-on-surface">{title}</h3>}
+        <p className="text-on-surface-variant font-medium text-body">{message}</p>
         {action && (
           <button
             type="button"
             onClick={action.onClick}
-            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-body transition cursor-pointer"
+            className={NOTICE_PRIMARY_BUTTON}
           >
             {action.label}
           </button>

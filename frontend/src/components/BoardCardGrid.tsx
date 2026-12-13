@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { StatusBanner } from './StatusBanner';
+import { NOTICE_PANEL, StatusBanner } from './StatusBanner';
 import { authPageHrefForTab } from '@/utils/postAuthRedirect';
 
-const PANEL = 'mx-auto max-w-lg space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-8 py-16 text-center shadow-xl';
 const PANEL_BUTTON = 'inline-block rounded-xl border border-outline-variant bg-surface-container-high hover:bg-surface-bright px-4 py-2 text-caption font-bold text-on-surface transition cursor-pointer';
 
 function Panel({ message, children, alert, testId }: { message: string; children: React.ReactNode; alert?: boolean; testId?: string }) {
   return (
-    <div className={PANEL} role={alert ? 'alert' : undefined} data-testid={testId}>
+    <div className={NOTICE_PANEL} role={alert ? 'alert' : undefined} data-testid={testId}>
       <p className="text-body font-medium text-on-surface-variant">{message}</p>
       <div className="flex justify-center gap-2">{children}</div>
     </div>

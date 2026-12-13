@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback } from 'react';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { BAND_FILL, BoardCard, CARD_BUTTON, CARD_LEAD, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { Meter, StatTile } from './Panel';
+import { History, Trophy } from 'lucide-react';
 import { OccurrenceList } from './OccurrenceList';
 import { sideOf } from '@/utils/weaknessPuzzle';
 import { fetchPositionOccurrences, type OccurrenceFilters, type PracticalEvidenceResponse, type WeaknessResponse } from '@/services/api';
@@ -35,10 +37,21 @@ function Results({ evidence }: { evidence?: PracticalEvidenceResponse | null }) 
     return <p>{`No score available from actual games (${evidence.eligibleGames} eligible games)`}</p>;
   }
   return (
-    <>
+    <StatTile
+      icon={Trophy}
+      meter={
+        <Meter
+          segments={[
+            { value: evidence.wins, fill: 'bg-primary' },
+            { value: evidence.draws, fill: 'bg-outline' },
+            { value: evidence.losses, fill: 'bg-error' },
+          ]}
+        />
+      }
+    >
       <p className="text-on-surface">{`Wins ${evidence.wins} · Draws ${evidence.draws} · Losses ${evidence.losses}`}</p>
       <p>{`${formatScoreRate(evidence.scoreRate)} score rate · ${evidence.eligibleGames} eligible games`}</p>
-    </>
+    </StatTile>
   );
 }
 
@@ -81,11 +94,17 @@ export function ExactPositionCard({ weakness, accountSelector, minEvalLoss, filt
         </>
       }
     >
-      <p className="font-semibold text-on-surface">
+      <p className={CARD_LEAD}>
         {`${rateName} rate ${formatDecimal(weakness.mistakeRate, 1)}% (${weakness.mistakeCount} of ${weakness.timesReached})`}
       </p>
+      <Meter total={100} segments={[{ value: weakness.mistakeRate, fill: (weakness.headlineBand && BAND_FILL[weakness.headlineBand]) || 'bg-outline' }]} />
       <Results evidence={weakness.practicalEvidence} />
-      {lastPlayed && <p>{lastPlayed}</p>}
+      {lastPlayed && (
+        <p className="flex items-center gap-1.5">
+          <History aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+          {lastPlayed}
+        </p>
+      )}
       <OccurrenceList count={weakness.timesReached} load={load} />
     </BoardCard>
   );

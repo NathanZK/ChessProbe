@@ -2,11 +2,13 @@
 
 import React, { useState, useSyncExternalStore } from 'react';
 import { Chess } from 'chess.js';
+import { Download, SlidersHorizontal, Target, Trophy, type LucideIcon } from 'lucide-react';
 import type { TabType } from '@/components/Header';
 import { TAB_NAMES } from '@/utils/tabNames';
 import type { PositionExplorationStart } from '@/components/ExplorePositionModal';
 import { PracticeWorkspace } from './PracticeWorkspace';
 import { AccountNeeded } from './BoardCardGrid';
+import { NOTICE_PANEL, NOTICE_PRIMARY_BUTTON } from './StatusBanner';
 import { EvalBar } from '@/components/EvalBar';
 import { ChessBoardArea, type ChessBoardHistorySnapshot } from '@/components/ChessBoardArea';
 import { NotationExchangeUI } from '@/components/NotationExchangeUI';
@@ -130,20 +132,21 @@ const subscribeNever = () => () => {};
 
 const WEAKNESS_BUTTON =
   'px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container hover:bg-surface-container-high text-caption text-on-surface cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
-const MESSAGE_BUTTON =
-  'px-5 py-2.5 bg-primary-container hover:bg-primary text-on-primary-container font-bold text-caption rounded-xl transition shadow-lg cursor-pointer';
 
 /** What the page says when there is no puzzle to show, and the ways on from it. */
-function QueueMessage({ title, detail, actions }: { title: string; detail?: string; actions: Array<[string, () => void]> }) {
+function QueueMessage({ title, detail, icon: Icon, actions }: { title: string; detail?: string; icon: LucideIcon; actions: Array<[string, () => void]> }) {
   return (
-    <div className="py-16 text-center space-y-4 max-w-lg mx-auto bg-surface-container-low p-8 rounded-xl border border-outline-variant shadow-xl">
+    <div className={NOTICE_PANEL}>
+      <div aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-xl border border-outline-variant bg-surface-container-lowest shadow-inner">
+        <Icon className="h-7 w-7 text-on-surface-variant" />
+      </div>
       <div>
         <h3 className="text-section font-bold text-on-surface">{title}</h3>
         {detail && <p className="text-caption text-on-surface-variant mt-1">{detail}</p>}
       </div>
       <div className="flex justify-center gap-3">
         {actions.map(([label, onClick]) => (
-          <button key={label} type="button" onClick={onClick} className={MESSAGE_BUTTON}>{label}</button>
+          <button key={label} type="button" onClick={onClick} className={NOTICE_PRIMARY_BUTTON}>{label}</button>
         ))}
       </div>
     </div>
@@ -1338,7 +1341,7 @@ export function PracticePuzzlesView({
 
   let message: React.ReactNode = null;
   if (queueStatus === 'finished') {
-    message = <QueueMessage title="You've practised every weakness." actions={[['Start again', () => { setRebuilt(false); startPass(); }], toLibrary]} />;
+    message = <QueueMessage icon={Trophy} title="You've practised every weakness." actions={[['Start again', () => { setRebuilt(false); startPass(); }], toLibrary]} />;
   } else if (queueStatus === 'empty') {
     if (!activeUsername) {
       // Until the session is known it is not known which of the two no-account lines applies.
@@ -1346,11 +1349,11 @@ export function PracticePuzzlesView({
         ? null
         : <AccountNeeded signedOut={sessionStatus === 'unauthenticated'} tab="puzzles" onGoToImport={() => onNavigateTab('import')} />;
     } else if (emptyReason === 'no-match') {
-      message = <QueueMessage title="No puzzles match these filters." actions={[['Clear filters', () => changeFilters(DEFAULT_QUEUE_FILTERS)]]} />;
+      message = <QueueMessage icon={SlidersHorizontal} title="No puzzles match these filters." actions={[['Clear filters', () => changeFilters(DEFAULT_QUEUE_FILTERS)]]} />;
     } else if (emptyReason === 'no-games') {
-      message = <QueueMessage title="Import your games to start practising." actions={[toImport]} />;
+      message = <QueueMessage icon={Download} title="Import your games to start practising." actions={[toImport]} />;
     } else if (emptyReason === 'no-weaknesses') {
-      message = <QueueMessage title="No weaknesses to practise yet." actions={[toLibrary]} />;
+      message = <QueueMessage icon={Target} title="No weaknesses to practise yet." actions={[toLibrary]} />;
     }
   }
 

@@ -1,4 +1,6 @@
 import React from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import { PANEL, PanelHeader } from './Panel';
 import { FilterSelect, SideButtons } from '@/components/ExactPositionFilterBar';
 import type { PuzzleFilters } from '@/services/api';
 import type { ColorFilter, PuzzleTag, PuzzleWeakness } from '@/types/puzzle';
@@ -30,31 +32,34 @@ export const queryOf = ({ color, type, tag, speed, minMistakes }: QueueFilters):
 export function PuzzleFilterBar({ value, onChange }: { value: QueueFilters; onChange: (next: QueueFilters) => void }) {
   const change = (part: Partial<QueueFilters>) => onChange({ ...value, ...part });
   return (
-    <section role="region" aria-label="Filter puzzles" className="flex flex-wrap items-center gap-2">
-      <SideButtons value={value.color} onChange={(color) => change({ color })} />
-      <FilterSelect label="Filter by Type" value={value.type} onChange={(type) => change({ type: type as QueueFilters['type'] })}>
-        <option value="">Type: All</option>
-        <option value="STRUCTURAL">Structural</option>
-        <option value="DYNAMIC">Dynamic</option>
-      </FilterSelect>
-      <FilterSelect label="Filter by Weakness" value={value.tag} onChange={(tag) => change({ tag: tag as QueueFilters['tag'] })}>
-        <option value="">Weakness: All</option>
-        <option value="LOSS">Loss</option>
-        <option value="DECISION_TIME">Decision timing</option>
-        <option value="BOTH">Loss and decision timing</option>
-      </FilterSelect>
-      <FilterSelect label="Filter by Speed" value={value.speed} onChange={(speed) => change({ speed: speed as QueueFilters['speed'] })}>
-        <option value="">Speed: All</option>
-        <option value="RAPID">Rapid</option>
-        <option value="BLITZ">Blitz</option>
-        <option value="BULLET">Bullet</option>
-      </FilterSelect>
-      <FilterSelect label="Filter by Min Mistakes" value={value.minMistakes} onChange={(next) => change({ minMistakes: Number(next) })}>
-        <option value={0}>Min mistakes: Any</option>
-        <option value={1}>Min mistakes: 1</option>
-        <option value={3}>Min mistakes: 3</option>
-        <option value={5}>Min mistakes: 5+</option>
-      </FilterSelect>
+    <section role="region" aria-label="Filter puzzles" className={PANEL}>
+      <PanelHeader icon={SlidersHorizontal} title="Filter puzzles" />
+      <div className="flex flex-wrap items-center gap-2">
+        <SideButtons value={value.color} onChange={(color) => change({ color })} />
+        <FilterSelect label="Filter by Type" value={value.type} onChange={(type) => change({ type: type as QueueFilters['type'] })}>
+          <option value="">Type: All</option>
+          <option value="STRUCTURAL">Structural</option>
+          <option value="DYNAMIC">Dynamic</option>
+        </FilterSelect>
+        <FilterSelect label="Filter by Weakness" value={value.tag} onChange={(tag) => change({ tag: tag as QueueFilters['tag'] })}>
+          <option value="">Weakness: All</option>
+          <option value="LOSS">Loss</option>
+          <option value="DECISION_TIME">Decision timing</option>
+          <option value="BOTH">Loss and decision timing</option>
+        </FilterSelect>
+        <FilterSelect label="Filter by Speed" value={value.speed} onChange={(speed) => change({ speed: speed as QueueFilters['speed'] })}>
+          <option value="">Speed: All</option>
+          <option value="RAPID">Rapid</option>
+          <option value="BLITZ">Blitz</option>
+          <option value="BULLET">Bullet</option>
+        </FilterSelect>
+        <FilterSelect label="Filter by Min Mistakes" value={value.minMistakes} onChange={(next) => change({ minMistakes: Number(next) })}>
+          <option value={0}>Min mistakes: Any</option>
+          <option value={1}>Min mistakes: 1</option>
+          <option value={3}>Min mistakes: 3</option>
+          <option value={5}>Min mistakes: 5+</option>
+        </FilterSelect>
+      </div>
     </section>
   );
 }

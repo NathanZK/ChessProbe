@@ -2,6 +2,9 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SectionHeader } from './SectionHeader';
+import { SegmentedControl } from './SegmentedControl';
+import { FilterSelect } from './ExactPositionFilterBar';
+import { PANEL } from './Panel';
 import { PositionInput, usePositionInput } from './PositionInput';
 import { SimilarResults } from './SimilarResults';
 import { AccountNeeded } from './BoardCardGrid';
@@ -71,36 +74,17 @@ function SearchSettings({ mode, limit, canSearch, onMode, onLimit }: {
   onLimit: (limit: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center rounded-xl bg-surface-container border border-outline-variant p-0.5 text-caption" role="group" aria-label="Retrieval Mode">
-        {MODES.map((option) => (
-          <button
-            key={option.mode}
-            type="button"
-            aria-pressed={mode === option.mode}
-            onClick={() => onMode(option.mode)}
-            className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-              mode === option.mode ? 'bg-surface-container-high text-primary font-semibold shadow-sm' : 'text-on-surface-variant hover:text-on-surface'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      <select
-        aria-label="Results limit"
-        value={limit}
-        onChange={(event) => onLimit(Number(event.target.value))}
-        className="bg-surface-container border border-outline-variant rounded-xl text-caption px-3 py-2.5 text-on-surface focus:outline-none focus:border-primary cursor-pointer"
-      >
+    <div className="flex flex-wrap items-center gap-3">
+      <SegmentedControl label="Retrieval Mode" options={MODES.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onChange={onMode} />
+      <FilterSelect label="Results limit" value={limit} onChange={(next) => onLimit(Number(next))}>
         {SIMILAR_COUNTS.map((option) => (
           <option key={option} value={option}>{option}</option>
         ))}
-      </select>
+      </FilterSelect>
       <button
         type="submit"
         disabled={!canSearch}
-        className="inline-flex items-center gap-2 rounded-xl bg-primary-container hover:bg-primary px-5 py-2.5 text-body font-semibold text-on-primary-container shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+        className="ml-auto inline-flex items-center gap-2 rounded-xl bg-primary-container hover:bg-primary px-5 py-2.5 text-body font-semibold text-on-primary-container shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
       >
         <span className="material-symbols-outlined text-emphasis" aria-hidden="true">search</span>
         <span>Search</span>
@@ -234,11 +218,13 @@ export const SimilarPositionsView: React.FC<SimilarPositionsViewProps> = (props)
           event.preventDefault();
           page.submit();
         }}
-        className="space-y-4 rounded-xl border border-outline-variant bg-surface-container-low p-6 shadow-xl"
+        className={PANEL}
       >
         <PositionInput input={input} onSideAdded={page.submit} onSample={page.searchIfPossible} />
-        <SearchSettings mode={mode} limit={page.limit} canSearch={Boolean(input.fen.trim() && page.owner)} onMode={page.changeMode} onLimit={page.changeLimit} />
-        {mode === 'STRUCTURAL' && !isDemo && <StructuralAlphaControl alpha={page.alpha} onAlphaChange={page.changeAlpha} />}
+        <div className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+          <SearchSettings mode={mode} limit={page.limit} canSearch={Boolean(input.fen.trim() && page.owner)} onMode={page.changeMode} onLimit={page.changeLimit} />
+          {mode === 'STRUCTURAL' && !isDemo && <StructuralAlphaControl alpha={page.alpha} onAlphaChange={page.changeAlpha} />}
+        </div>
       </form>
 
       {!page.owner && !accountLoading && (props.signedOut

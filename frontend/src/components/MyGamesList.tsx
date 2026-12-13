@@ -2,16 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Chess } from 'chess.js';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { BookOpen, CalendarDays } from 'lucide-react';
+import { BoardCard, CARD_BUTTON, CARD_LEAD, CARD_LINK, CARD_PRIMARY_BUTTON, CardStatus, type CardStatusTone } from './BoardCard';
 import { BoardCardGrid } from './BoardCardGrid';
 import { RetryAfter } from './GameAnalysisStatusBanner';
 import { SectionHeader } from './SectionHeader';
+import { SegmentedControl } from './SegmentedControl';
 import { SimilarPrefsLine } from './SimilarPrefsLine';
 import { usePagedList } from '@/hooks/usePagedList';
 import { GAME_POLL_MS, startFailureMessage, startGame } from '@/hooks/useGameAnalysis';
 import { fetchGames, GAMES_PAGE_SIZE, type GameSummary } from '@/services/api';
 import { readAnalysisToken, similarPrefsStore } from '@/utils/browserStores';
-import { gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
+import { type GameAnalysisStatus, gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
 import { formatPlayedDate } from '@/utils/formatters';
 import {
   buildExternalGameUrl,
@@ -38,6 +40,18 @@ function finalPosition(pgn?: string | null): string {
 
 const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 
+/** The result word's colour: a win in the brand green, a loss in the error colour, anything else as before. */
+const RESULT_TONE: Record<string, string> = { win: 'text-primary', loss: 'text-error' };
+
+/** The status dot of a card: nothing done, working now, stopped part-way, finished. The words come from gameCardStatus. */
+const STATUS_TONE: Record<GameAnalysisStatus, CardStatusTone> = {
+  NOT_ANALYZED: 'idle',
+  WAITING: 'running',
+  IN_PROGRESS: 'running',
+  PARTLY_ANALYZED: 'partial',
+  ANALYZED: 'done',
+};
+
 /** What a card offers, by where its analysis stands. */
 function actionsOf(game: GameSummary): { label: string; start: boolean }[] {
   switch (game.analysisStatus) {
@@ -51,6 +65,28 @@ function actionsOf(game: GameSummary): { label: string; start: boolean }[] {
     default:
       return [{ label: 'Analyze', start: true }];
   }
+}
+
+/** Who played, the opening, and when and how long: three groups, the players leading. */
+function GameFacts({ game }: { game: GameSummary }) {
+  const facts = [game.playedAt && formatPlayedDate(game.playedAt), game.moveCount != null && `${game.moveCount} moves`].filter(Boolean).join(' · ');
+  return (
+    <>
+      <p className={CARD_LEAD}>{game.whiteUsername} vs {game.blackUsername}</p>
+      {game.openingName && (
+        <p className="flex items-start gap-1.5 text-body text-on-surface-variant">
+          <BookOpen aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+          {game.openingName}
+        </p>
+      )}
+      {facts && (
+        <p data-mono className="flex items-center gap-1.5">
+          <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+          {facts}
+        </p>
+      )}
+    </>
+  );
 }
 
 function GameCard({ game, username, onAnalyze, onView }: {
@@ -78,6 +114,7 @@ function GameCard({ game, username, onAnalyze, onView }: {
         orientation={username && game.blackUsername?.toLowerCase() === username.toLowerCase() ? 'BLACK' : 'WHITE'}
         badge={TIME_CONTROL_CHIPS.find((chip) => chip.category === speed)?.label ?? speed}
         headline={game.result ? titleCase(game.result) : undefined}
+        headlineClass={RESULT_TONE[game.result?.toLowerCase() ?? ''] ?? undefined}
         actions={
           <>
             {actions.map((action, index) => (
@@ -91,16 +128,13 @@ function GameCard({ game, username, onAnalyze, onView }: {
               </button>
             ))}
             {url && (
-              <a className={CARD_BUTTON} href={url} target="_blank" rel="noopener noreferrer">View game</a>
+              <a className={CARD_LINK} href={url} target="_blank" rel="noopener noreferrer">View game</a>
             )}
           </>
         }
       >
-        <p className="truncate text-body font-bold text-on-surface">{game.whiteUsername} vs {game.blackUsername}</p>
-        {game.playedAt && <p>{formatPlayedDate(game.playedAt)}</p>}
-        {game.openingName && <p>{game.openingName}</p>}
-        {game.moveCount != null && <p>{game.moveCount} moves</p>}
-        <p className="font-semibold text-on-surface">{gameCardStatus(game)}</p>
+        <GameFacts game={game} />
+        <CardStatus tone={STATUS_TONE[game.analysisStatus ?? 'NOT_ANALYZED']}>{gameCardStatus(game)}</CardStatus>
       </BoardCard>
     </div>
   );
@@ -207,22 +241,13 @@ export function MyGamesList(props: MyGamesListProps) {
           )
         }
       />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Time-control filters">
-        {TIME_CONTROL_CHIPS.map((chip) => (
-          <button
-            key={chip.category}
-            type="button"
-            aria-pressed={category === chip.category}
-            onClick={() => onSelectCategory(chip.category)}
-            className={`rounded-full border px-3 py-1.5 text-caption font-semibold transition cursor-pointer ${
-              category === chip.category
-                ? 'bg-primary text-on-primary border-primary'
-                : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:text-on-surface'
-            }`}
-          >
-            {chip.label}
-          </button>
-        ))}
+      <div className="flex">
+        <SegmentedControl
+          label="Time-control filters"
+          options={TIME_CONTROL_CHIPS.map((chip) => ({ value: chip.category, label: chip.label }))}
+          value={category}
+          onChange={onSelectCategory}
+        />
       </div>
       <SimilarPrefsLine prefs={prefs} onChange={similarPrefsStore.set} />
       {message && <p role="alert" className="text-caption text-error">{message}</p>}
