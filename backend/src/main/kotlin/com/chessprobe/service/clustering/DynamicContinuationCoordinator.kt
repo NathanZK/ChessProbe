@@ -11,6 +11,7 @@ import com.chessprobe.repository.clustering.PositionContinuationArtifactReposito
 import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishExecutableResolver
 import com.chessprobe.service.StockfishService
 import com.chessprobe.service.engineNeverRan
@@ -181,6 +182,17 @@ class DynamicContinuationCoordinator(
             thread
         }
 
+    /**
+     * The one engine process of the precompute worker, reused across positions (see [ReusableEngine]).
+     * Only the worker thread searches with it; it is released whenever the worker has nothing to search or yields to
+     * interactive work, so it never holds a process slot or memory while the user is doing something else.
+     */
+    private val precomputeEngine = ReusableEngine(stockfishService)
+
+    /** Only touched by the worker thread: when the queue was last refilled, and whether a position was processed since. */
+    private var lastRefillNanos = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(MIN_REFILL_INTERVAL_MS)
+    private var processedSinceRefill = false
+
     init {
         precomputeExecutor.submit {
             try {
@@ -205,6 +217,8 @@ class DynamicContinuationCoordinator(
             logger.info("Interrupted during executor termination, forcing shutdown", e)
             precomputeExecutor.shutdownNow()
             Thread.currentThread().interrupt()
+        } finally {
+            precomputeEngine.close()
         }
     }
 
@@ -301,19 +315,18 @@ class DynamicContinuationCoordinator(
     }
 
     private fun processSingleQueueItem() {
-        workerIdle = true
-        val positionId =
-            try {
-                precomputeQueue.poll(2, TimeUnit.SECONDS)
-            } finally {
-                workerIdle = false
-            }
+        var positionId = precomputeQueue.poll() ?: refillAfterProgress()
+        if (positionId == null) {
+            precomputeEngine.discard() // nothing to search: give the process slot back
+            positionId = pollIdle(IDLE_POLL_MS)
+        }
         if (positionId != null) {
+            processedSinceRefill = true
             try {
                 awaitIdleEngine()
                 val position = if (isShuttingDown) null else positionRepository.findById(positionId).orElse(null)
                 if (position != null) {
-                    getOrComputeContinuation(position)
+                    getOrComputeContinuation(position, engine = precomputeEngine)
                 }
             } finally {
                 queuedPositions.remove(positionId)
@@ -324,11 +337,40 @@ class DynamicContinuationCoordinator(
     }
 
     /**
+     * Refills a queue the worker has just drained, without the idle wait: with the engine kept running a batch of 100 takes about
+     * a second, so waiting 2 s per batch would cap the throughput. Only after progress (an idle backend queries as before), and
+     * at most once per [MIN_REFILL_INTERVAL_MS] (positions that fail at once without counting a retry stay eligible and must not
+     * be queried in a tight loop): the rest of that interval is waited out on the queue. Null when there was no progress or
+     * nothing is eligible.
+     */
+    private fun refillAfterProgress(): UUID? {
+        if (!processedSinceRefill) return null
+        val remainingMs = MIN_REFILL_INTERVAL_MS - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastRefillNanos)
+        val arrived = if (remainingMs > 0) pollIdle(remainingMs) else null
+        if (arrived != null) return arrived
+        processedSinceRefill = false
+        lastRefillNanos = System.nanoTime()
+        return if (recoverEligiblePositions(batchSize = 100) > 0) precomputeQueue.poll() else null
+    }
+
+    /** Waits up to [millis] for a queued position; counts as idle for [destroy], whose interrupt ends the wait. */
+    private fun pollIdle(millis: Long): UUID? {
+        workerIdle = true
+        try {
+            return precomputeQueue.poll(millis, TimeUnit.MILLISECONDS)
+        } finally {
+            workerIdle = false
+        }
+    }
+
+    /**
      * Blocks while an engine permit is held elsewhere (see [SimilarityConcurrencyManager.isIdle]) or until shutdown.
      * Counts as idle for [destroy], whose interrupt ends the wait with an [InterruptedException].
      */
     private fun awaitIdleEngine() {
         val gate = concurrencyManager ?: return
+        if (gate.isIdle()) return
+        precomputeEngine.discard() // interactive work needs the process slots
         workerIdle = true
         try {
             while (!gate.isIdle() && !isShuttingDown) Thread.sleep(YIELD_POLL_MS)
@@ -356,6 +398,7 @@ class DynamicContinuationCoordinator(
         quiescenceOptions: QuiescenceOptions = precomputeOptions,
         quiescenceReader: BufferedReader? = null,
         quiescenceSendCommand: (String) -> Unit = {},
+        engine: ReusableEngine? = null,
     ): TacticalContinuation {
         val board = Board()
         board.loadFromFen(rootFen)
@@ -379,7 +422,7 @@ class DynamicContinuationCoordinator(
             )
         }
 
-        val qResult = executeQuiescence(postNominalFen, quiescenceOptions, quiescenceReader, quiescenceSendCommand)
+        val qResult = executeQuiescence(postNominalFen, quiescenceOptions, quiescenceReader, quiescenceSendCommand, engine)
         val resolutionStatus = mapTerminationReason(qResult.terminationReason)
 
         return TacticalContinuation(
@@ -429,6 +472,7 @@ class DynamicContinuationCoordinator(
         options: QuiescenceOptions,
         reader: BufferedReader?,
         sendCommand: (String) -> Unit,
+        engine: ReusableEngine? = null,
     ): PvContinuationResult =
         if (reader != null) {
             stockfishService.resolveForcingPvContinuation(
@@ -441,6 +485,7 @@ class DynamicContinuationCoordinator(
             stockfishService.resolveForcingPvContinuation(
                 fen = fen,
                 options = options,
+                engine = engine,
             )
         }
 
@@ -469,10 +514,11 @@ class DynamicContinuationCoordinator(
         rootFen: String,
         targetDepth: Int = 10,
         quiescenceOptions: QuiescenceOptions = precomputeOptions,
+        engine: ReusableEngine? = null,
     ): TacticalContinuation {
         val budgetMs = quiescenceOptions.timeoutMs * 4
         val startedNanos = System.nanoTime()
-        val nominal = stockfishService.analyzeFullPv(rootFen, targetDepth, budgetMs)
+        val nominal = stockfishService.analyzeFullPv(rootFen, targetDepth, budgetMs, engine = engine)
         if (nominal.achievedDepth < targetDepth) {
             val usedBudget = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos) >= budgetMs
             throw NominalSearchAbortedException(
@@ -485,6 +531,7 @@ class DynamicContinuationCoordinator(
             nominalMoves = nominal.moves,
             achievedDepth = nominal.achievedDepth,
             quiescenceOptions = quiescenceOptions,
+            engine = engine,
         )
     }
 
@@ -497,6 +544,7 @@ class DynamicContinuationCoordinator(
     fun getOrComputeContinuation(
         position: Position,
         configHash: String = defaultConfigHash,
+        engine: ReusableEngine? = null,
     ): PositionContinuationArtifact {
         val existing = artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
         if (existing != null && existing.status == PositionContinuationStatus.COMPLETED) {
@@ -523,7 +571,7 @@ class DynamicContinuationCoordinator(
         }
 
         val targetId = artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)?.id ?: artifactId
-        return executeAndPersistContinuation(position, targetId, leaseToken, configHash)
+        return executeAndPersistContinuation(position, targetId, leaseToken, configHash, engine)
     }
 
     /**
@@ -640,6 +688,7 @@ class DynamicContinuationCoordinator(
         targetId: UUID,
         leaseToken: String,
         configHash: String,
+        engine: ReusableEngine? = null,
     ): PositionContinuationArtifact =
         try {
             val continuation =
@@ -647,6 +696,7 @@ class DynamicContinuationCoordinator(
                     rootFen = position.fen,
                     targetDepth = 10,
                     quiescenceOptions = precomputeOptions,
+                    engine = engine,
                 )
 
             val status =
@@ -732,7 +782,12 @@ class DynamicContinuationCoordinator(
         /** Reclaims allowed per artifact; after this many, a stale or failed artifact is no longer retried. */
         const val MAX_RETRIES = 3
 
+        /** Shortest pause between two immediate refills of a drained queue (see [refillAfterProgress]). */
+        const val MIN_REFILL_INTERVAL_MS = 1_000L
+
         private const val YIELD_POLL_MS = 250L
+
+        private const val IDLE_POLL_MS = 2_000L
 
         private val SAN_PATTERN = Regex("^([KQRBN])?([a-h])?([1-8])?x?([a-h][1-8])(?:=?\\(?([QRBNqrbn])\\)?)?$")
 

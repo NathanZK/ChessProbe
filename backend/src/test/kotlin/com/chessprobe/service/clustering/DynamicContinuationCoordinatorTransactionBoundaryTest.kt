@@ -10,6 +10,7 @@ import com.chessprobe.repository.clustering.PositionContinuationArtifactReposito
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -84,11 +85,11 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
             observed["claim"] = transactionManager.isActive()
             1
         }
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any())).thenAnswer {
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull())).thenAnswer {
             observed["nominal"] = transactionManager.isActive()
             FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6"))
         }
-        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>())).thenAnswer {
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>())).thenAnswer {
             observed["quiescence"] = transactionManager.isActive()
             quietQuiescenceResult(listOf("d2d4"))
         }
@@ -137,9 +138,9 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
             observedDepth["claim"] = transactionManager.depth()
             1
         }
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6")))
-        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>()))
+        whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()))
             .thenReturn(quietQuiescenceResult(listOf("d2d4")))
         whenever(
             artifactRepository.completeLeasedArtifact(
@@ -185,7 +186,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
                 ),
             )
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any())).thenAnswer {
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull())).thenAnswer {
             engineInTx = transactionManager.isActive()
             throw IllegalStateException("engine crashed")
         }

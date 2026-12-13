@@ -54,7 +54,7 @@ class DynamicContinuationCoordinatorCapacityTest {
             .thenReturn(null)
             .thenReturn(pending)
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
             .thenThrow(EngineCapacityException("all slots busy"))
 
         try {

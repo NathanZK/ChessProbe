@@ -7,6 +7,7 @@ import com.chessprobe.domain.continuation.TerminationReason
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
+import com.chessprobe.service.ReusableEngine
 import com.chessprobe.service.StockfishService
 import com.chessprobe.service.clustering.DynamicContinuationCoordinator
 import com.chessprobe.testsupport.AbstractContinuationPreparationTest
@@ -159,7 +160,7 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
         val release = CountDownLatch(1)
         val engine: StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer { inv ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { inv ->
                     release.await(30, TimeUnit.SECONDS)
                     val move =
                         Board()
@@ -169,7 +170,7 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
                             .toString()
                     FullPvAnalysisResult(achievedDepth = inv.getArgument(1), moves = listOf(move))
                 }
-                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>()) } doAnswer { inv ->
+                on { resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()) } doAnswer { inv ->
                     val fen = inv.getArgument<String>(0)
                     PvContinuationResult(fen, fen, emptyList(), emptyList(), null, 0, false, TerminationReason.QUIET_STOP)
                 }
