@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Primary Navigation Tabs */}
-          <nav className="hidden xl:flex space-x-3 h-full items-center text-caption">
+          <nav className="hidden xl:flex space-x-3 h-full items-center text-caption min-[1440px]:text-body">
             {/* Primary Tab 1: Weakness Library */}
             <button
               type="button"
