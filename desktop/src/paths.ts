@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
-export const JVM_FLAGS = ['-Xms64m', '-Xmx768m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Dfile.encoding=UTF-8'];
+/**
+ * The heap grows to 40% of the machine's memory, not to a fixed size: building the clusters of a large import (about 34,000
+ * positions) needs more than the 768 MB it used to be capped at, which ran it out of memory (#1043). SerialGC only takes
+ * what the work needs, so a small import still stays small.
+ */
+export const JVM_FLAGS = ['-Xms64m', '-XX:MaxRAMPercentage=40', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Dfile.encoding=UTF-8'];
 
 export interface Resources {
   command: string;

@@ -82,3 +82,8 @@ test('data directory: local, non-roaming storage per OS; the override wins every
 test('the backend JVM exits on an OutOfMemoryError instead of lingering unable to serve', () => {
   assert.ok(JVM_FLAGS.includes('-XX:+ExitOnOutOfMemoryError'));
 });
+
+test('the backend heap scales with the machine instead of a fixed cap that large imports outgrow', () => {
+  assert.ok(JVM_FLAGS.some((flag) => flag.startsWith('-XX:MaxRAMPercentage=')));
+  assert.equal(JVM_FLAGS.some((flag) => flag.startsWith('-Xmx')), false);
+});
