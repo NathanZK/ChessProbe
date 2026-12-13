@@ -152,6 +152,5 @@ page's saved state is written to disk every 3 seconds, so a crash loses at most 
 - Code signing and macOS notarisation. The configuration is ready for signing (hardened runtime,
   entitlements, nested binaries listed), but no certificate is configured and local builds are unsigned.
 - Automatic updates.
-- An application icon: packages use Electron's default icon.
 - A licence audit of the Java libraries inside the backend jar.
 - Windows and Linux packages, and the smoke test on them, have not been run by anyone yet.

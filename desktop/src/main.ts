@@ -20,6 +20,8 @@ const dataDir = dataDirFor({
   home: app.getPath('home'),
 });
 const logDir = join(dataDir, 'logs');
+// macOS and Windows take the icon from the package; a Linux window needs it passed (the packaged copy is an extra resource).
+const WINDOW_ICON = join(app.isPackaged ? process.resourcesPath : join(__dirname, '..', '..', 'resources'), 'icon.png');
 
 // `--smoke-test`: start, check that the page can reach the backend, and exit 0 or 1 without any dialog. For CI.
 const smokeTest = app.commandLine.hasSwitch('smoke-test');
@@ -91,6 +93,7 @@ function createWindow(ses: Session, origin: string): BrowserWindow {
     minHeight: 720,
     title: 'ChessProbe',
     backgroundColor: '#161512',
+    ...(process.platform === 'linux' ? { icon: WINDOW_ICON } : {}),
     webPreferences: {
       session: ses,
       contextIsolation: true,

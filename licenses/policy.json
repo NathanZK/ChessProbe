@@ -736,11 +736,6 @@
   ],
   "pending": [
     {
-      "item": "Template favicon (frontend/src/app/favicon.ico, the create-next-app icon)",
-      "status": "waiting for owner-supplied artwork (#993)",
-      "issue": 1024
-    },
-    {
       "item": "Kotlin standard library and kotlin-reflect: whether the upstream NOTICE and the notices of the code derived from GWT, Guava, boost and protobuf are legally required for the compiled jars",
       "status": "the conservative set is carried (Apache-2.0 text, the Kotlin NOTICE, the Boost text, the protobuf licence); JetBrains' own jars carry none of them, and whether Apache-2.0 section 4(d) or the BSD attribution applies to the binary jars is a legal question that has not been settled; the protobuf attribution is inferred from the artifact being protobuf 2.6.1 and is not stated by the Kotlin repository",
       "issue": 1031,
@@ -751,11 +746,6 @@
       "status": "the notices that swagger-ui publishes for these files (its NOTICE and the four *.LICENSE.txt files of swagger-ui-dist 5.31.0, whose bundle files are byte-identical to the webjar's) are carried; they are the banner comments of the bundled packages, not their full licence texts, and whether that is enough is a legal question that has not been settled; the desktop profile has the Swagger UI disabled but the files remain in the jar",
       "issue": 1019,
       "java": true
-    },
-    {
-      "item": "Knight glyph (the brand mark of the interface header and the website, and the website favicon)",
-      "status": "origin not established: the path was added to frontend/src/components/Header.tsx in the rebrand commit dfedeba6 (2026-10-29) with no source recorded; it is not in lucide-react or the Material Design Icons chess-knight icon, and no other source has been identified",
-      "issue": 1024
     },
     {
       "item": "Copyright notices of Alpine packages in the Docker image: alpine-base, alpine-keys and musl-locales-lang (MIT, no copyright holder is published), any third-party code compiled into other Alpine packages that the search did not find, and the corresponding-source analysis of the GPL, LGPL and MPL packages",
@@ -886,9 +876,8 @@
     },
     {
       "pattern": "favicon.ico",
-      "status": "pending",
-      "issue": 1024,
-      "note": "the create-next-app template favicon"
+      "status": "artwork",
+      "note": "the ChessProbe mark (Material Symbols chess glyph on a rounded square, see artwork), rendered at 16 to 256 px"
     }
   ],
   "components": [
@@ -1087,6 +1076,17 @@
       "textFile": "BSD-3-cburnett-chess-pieces.txt",
       "where": "the board of the desktop application, the demo, the website screenshots, the README demo animation",
       "note": "The licence text is reproduced as the file pages publish it (the words are unchanged; the page's ordered list of three conditions is written as 1. to 3., and a double space after the copyright sign is collapsed); its \"The author\" is the template's placeholder for the copyright holder, who is the file pages' author, Cburnett. ChessProbe does not use the author's name to endorse or promote itself."
+    },
+    {
+      "name": "ChessProbe brand mark (the Material Symbols \"chess\" glyph on a rounded square)",
+      "author": "Google LLC (Material Symbols; the glyph outline is unchanged from upstream)",
+      "spdx": "Apache-2.0",
+      "source": "The `chess` symbol of Material Symbols Outlined (weight 400, fill 0), from the outline published in the npm package @material-symbols/svg-400 0.51.0 (Apache-2.0), which converts google/material-design-icons (https://github.com/google/material-design-icons); the rounded square and the colours come from the project's own design",
+      "licenceSource": "https://github.com/google/material-design-icons/blob/master/LICENSE (the repository has no NOTICE file, so Apache-2.0 section 4(d) adds nothing to carry)",
+      "retrieved": "2026-12-13",
+      "textFile": "Apache-2.0.txt",
+      "where": "the desktop application's icons and window icon, the interface header and sign-in cards, the website header and favicon, favicon.ico",
+      "note": "Modified as section 4(b) requires us to say: the glyph is composited on a rounded square and recoloured; the outline itself is byte-identical to upstream. Google's licence grants no trademark rights, and ChessProbe claims none in the glyph. The licence text is the standard Apache-2.0 text, word for word the one in the upstream LICENSE file. The macOS icon uses Apple's 824-in-1024 icon grid (a transparent margin, the tile 80.5% of the canvas); every other use is the full tile. The mark is the same stock glyph other applications may use; it is not exclusive to ChessProbe."
     }
   ],
   "generated": [
