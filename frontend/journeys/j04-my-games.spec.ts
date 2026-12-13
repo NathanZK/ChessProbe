@@ -577,7 +577,8 @@ test.describe('Journey J04: agreed list size and guests', () => {
   test('games are newest first, and Load more games fetches the next 50', async ({ page }) => {
     const many = Array.from({ length: 50 }, (_, i) => ({ ...MOCK_GAMES[0], id: `game-${i}`, platformGameId: `chesscom-${i}` }));
     // PROVISIONAL: order by date played, newest first.
-    const first = page.waitForRequest((r) => /\/api\/games\?/.test(r.url()) && r.url().includes('sort=playedAt'));
+    // The wait starts before the page opens, so it must outlast navigation and hydration, not only a click's request.
+    const first = page.waitForRequest((r) => /\/api\/games\?/.test(r.url()) && r.url().includes('sort=playedAt'), { timeout: 30_000 });
     await openMyGames(page, { ...MOCKS, games: many });
     await first;
     const next = page.waitForRequest((r) => /\/api\/games\?/.test(r.url()) && r.url().includes('page=1'));

@@ -53,8 +53,10 @@ test.describe('Journey J06: Decision Timing Practice & Return Flow', () => {
 
   test('the page opens on all speeds and "Significant and above", and asks the server for exactly that', async ({ page }) => {
     await setupJourneyApiMocks(page, { authenticated: true, longDecisions: [DEFAULT_MOCK_LONG_DECISION] });
+    // The wait starts before the page opens, so it must outlast navigation and hydration, not only a click's request.
     const request = page.waitForRequest(
-      (r) => LONG_DECISION_REQUEST.test(r.url()) && r.url().includes('minSeverity=SIGNIFICANT') && !r.url().includes('timeControl=')
+      (r) => LONG_DECISION_REQUEST.test(r.url()) && r.url().includes('minSeverity=SIGNIFICANT') && !r.url().includes('timeControl='),
+      { timeout: 30_000 }
     );
     await page.goto('/#long-decisions', { waitUntil: 'domcontentloaded' });
     await request;
