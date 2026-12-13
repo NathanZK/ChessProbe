@@ -11,6 +11,9 @@ vi.mock('@/services/api', async () => {
     fetchPuzzles: vi.fn(),
     fetchPuzzleContinuation: vi.fn(),
     evaluateMove: vi.fn(),
+    // The count reads are mocked too: left real, they are connections to localhost that fail after a real delay, and the hook waits for them.
+    fetchAttemptCountByFen: vi.fn(),
+    fetchPuzzleAttemptCount: vi.fn(),
     submitTrainingAttempt: vi.fn().mockResolvedValue({
       attemptId: 'test-attempt',
       puzzleId: 'puzzle-1',
@@ -58,6 +61,8 @@ vi.mock('react-chessboard', () => ({
 describe('PracticePuzzlesView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.fetchAttemptCountByFen).mockResolvedValue({ solvedCount: 0, failedCount: 0 });
+    vi.mocked(api.fetchPuzzleAttemptCount).mockResolvedValue({ solvedCount: 0, failedCount: 0 });
     vi.mocked(api.submitTrainingAttempt).mockResolvedValue({
       attemptId: 'test-attempt',
       puzzleId: 'puzzle-1',
@@ -883,8 +888,13 @@ describe('PracticePuzzlesView', () => {
       expect(screen.getByText('Puzzle Solved! 🎉')).toBeInTheDocument();
     });
 
-    // Verify submitTrainingAttempt was invoked via the mock rather than live network
-    expect(api.submitTrainingAttempt).toHaveBeenCalledTimes(1);
+    // The attempt is stored after the screen shows the result (the hook first waits for its count read), so wait for it,
+    // and count only this puzzle's attempts: a previous test's unmounted view can still deliver a late one to the shared mock.
+    const thisPuzzle = () => vi.mocked(api.submitTrainingAttempt).mock.calls.filter(([attempt]) => attempt.puzzleId === 'puzzle-isolation-check');
+    await vi.waitFor(() => expect(thisPuzzle()).toHaveLength(1));
+    // Let anything still pending settle: a second submit for the same solve would arrive now.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(thisPuzzle()).toHaveLength(1);
     expect(api.submitTrainingAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         puzzleId: 'puzzle-isolation-check',
