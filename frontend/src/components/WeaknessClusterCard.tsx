@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { BAND_FILL, BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON, CardStatus } from './BoardCard';
+import { Meter, StatTile } from './Panel';
+import { Clock3, Target, Trophy } from 'lucide-react';
 import type { RecurringWeaknessResponse } from '@/services/api';
 import { formatDecimal } from '@/utils/formatters';
 import { decisionSeverityLabel, evaluationLossLabel } from '@/utils/severityNames';
@@ -9,12 +11,7 @@ import { clusterTypeName } from '@/utils/puzzleQueue';
 
 
 /** Best to worst, with the fill of the one band ramp (see BAND_BORDER). */
-const SHARES = [
-  ['NO_CONCERN', 'bg-[#22c55e]'],
-  ['INACCURACY', 'bg-[#eab308]'],
-  ['MISTAKE', 'bg-[#f97316]'],
-  ['BLUNDER', 'bg-[#ef4444]'],
-] as const;
+const SHARES = (['NO_CONCERN', 'INACCURACY', 'MISTAKE', 'BLUNDER'] as const).map((band) => [band, BAND_FILL[band] ?? ''] as const);
 
 /** One bar of the four shares over the analysed occurrences, named in the line under it. */
 function Shares({ cluster }: { cluster: RecurringWeaknessResponse }) {
@@ -22,27 +19,27 @@ function Shares({ cluster }: { cluster: RecurringWeaknessResponse }) {
   return (
     <>
       {percentages && (
-        <>
-          <div data-testid="loss-share-bar" aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-surface-container-lowest">
+        <StatTile icon={Target}>
+          <div data-testid="loss-share-bar" aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-surface-container">
             {SHARES.map(([band, fill]) => (
               <div key={band} className={fill} style={{ width: `${percentages[band] ?? 0}%` }} />
             ))}
           </div>
-          <p className="text-on-surface">
+          <p className="flex flex-wrap gap-1.5 pt-1 text-on-surface">
             {SHARES.map(([band, fill], index) => (
               <React.Fragment key={band}>
-                {index > 0 && ' · '}
-                <span className="whitespace-nowrap">
-                  <span aria-hidden="true" className={`mr-1 inline-block h-2 w-2 rounded-full ${fill}`} />
+                {index > 0 && <span className="sr-only">{' · '}</span>}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-surface-container px-1.5 py-0.5">
+                  <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full ${fill}`} />
                   {`${evaluationLossLabel(band)} ${Math.round(percentages[band] ?? 0)}%`}
                 </span>
               </React.Fragment>
             ))}
           </p>
-        </>
+        </StatTile>
       )}
       {cluster.unevaluatedOccurrences > 0 && (
-        <p>{`${cluster.unevaluatedOccurrences} of ${cluster.totalOccurrences} not analysed yet`}</p>
+        <CardStatus tone="partial">{`${cluster.unevaluatedOccurrences} of ${cluster.totalOccurrences} not analysed yet`}</CardStatus>
       )}
     </>
   );
@@ -81,16 +78,31 @@ export function WeaknessClusterCard({ cluster, isStartingPractice, onSeeVariatio
         }
       >
         <Shares cluster={cluster} />
-        {cluster.timeControlDecisionStats?.map((stat) => (
-          <p key={stat.timeControl}>
-            {`${stat.timeControl.charAt(0)}${stat.timeControl.slice(1).toLowerCase()}: ${Math.round(stat.averageDecisionTimeMs / 1000)} s, ${decisionSeverityLabel(stat.decisionSeverity)}`}
-          </p>
-        ))}
+        {cluster.timeControlDecisionStats && cluster.timeControlDecisionStats.length > 0 && (
+          <StatTile icon={Clock3}>
+            {cluster.timeControlDecisionStats.map((stat) => (
+              <p key={stat.timeControl}>
+                {`${stat.timeControl.charAt(0)}${stat.timeControl.slice(1).toLowerCase()}: ${Math.round(stat.averageDecisionTimeMs / 1000)} s, ${decisionSeverityLabel(stat.decisionSeverity)}`}
+              </p>
+            ))}
+          </StatTile>
+        )}
         {results && results.scoreRate !== null ? (
-          <>
+          <StatTile
+            icon={Trophy}
+            meter={
+              <Meter
+                segments={[
+                  { value: results.wins, fill: 'bg-primary' },
+                  { value: results.draws, fill: 'bg-outline' },
+                  { value: results.losses, fill: 'bg-error' },
+                ]}
+              />
+            }
+          >
             <p className="text-on-surface">{`Wins ${results.wins} · Draws ${results.draws} · Losses ${results.losses}`}</p>
             <p>{`${formatDecimal(results.scoreRate, 1)}% score rate`}</p>
-          </>
+          </StatTile>
         ) : (
           <p>No score available from actual games</p>
         )}

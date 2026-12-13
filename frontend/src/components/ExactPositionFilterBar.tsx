@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { PANEL, PanelHeader } from './Panel';
+import { SegmentedControl } from './SegmentedControl';
 import { EVALUATION_LOSS_LOWER_BOUNDS_PAWNS, EVALUATION_LOSS_NAMES } from '@/utils/severityNames';
 import type { ColorFilter } from '@/types/puzzle';
 
@@ -27,7 +29,7 @@ export function FilterSelect({ label, value, onChange, children }: { label: stri
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="appearance-none bg-surface-container hover:bg-surface-container-high border border-outline-variant rounded-lg pl-2.5 pr-7 py-1 text-caption text-on-surface cursor-pointer outline-none"
+        className="appearance-none bg-surface-container hover:bg-surface-container-high border border-outline-variant rounded-lg pl-2.5 pr-7 py-1 text-caption text-on-surface cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-primary"
       >
         {children}
       </select>
@@ -37,23 +39,7 @@ export function FilterSelect({ label, value, onChange, children }: { label: stri
 }
 
 export function SideButtons({ value, onChange }: { value: ColorFilter; onChange: (color: ColorFilter) => void }) {
-  return (
-    <div className="flex rounded-lg border border-outline-variant bg-surface-container-lowest p-0.5 text-caption">
-      {COLORS.map((color) => (
-        <button
-          key={color.value}
-          type="button"
-          aria-pressed={value === color.value}
-          onClick={() => onChange(color.value)}
-          className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-            value === color.value ? 'bg-surface-container text-primary' : 'text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          {color.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl label="Side" options={COLORS} value={value} onChange={onChange} />;
 }
 
 export interface ExactPositionFilters {
@@ -66,34 +52,37 @@ export interface ExactPositionFilters {
 
 export function ExactPositionFilterBar({ value, onChange }: { value: ExactPositionFilters; onChange: (change: Partial<ExactPositionFilters>) => void }) {
   return (
-    <section role="region" aria-label="Filter positions" className="flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant/80 bg-surface-container-low p-4 shadow-sm">
-      <SideButtons value={value.color} onChange={(color) => onChange({ color })} />
-      <FilterSelect label="Filter by Phase" value={value.phase} onChange={(phase) => onChange({ phase: phase as PhaseFilter })}>
-        <option value="ALL">Phase: All Phases</option>
-        <option value="OPENING">Opening</option>
-        <option value="MIDDLEGAME">Middlegame</option>
-        <option value="ENDGAME">Endgame</option>
-      </FilterSelect>
-      <FilterSelect label="Filter by Speed" value={value.speed} onChange={(speed) => onChange({ speed: speed as SpeedFilter })}>
-        <option value="ALL">Speed: All Speeds</option>
-        <option value="BULLET">Bullet</option>
-        <option value="BLITZ">Blitz</option>
-        <option value="RAPID">Rapid</option>
-        <option value="CLASSICAL">Classical</option>
-      </FilterSelect>
-      <FilterSelect label="Filter by Threshold" value={value.minEvalLoss} onChange={(next) => onChange({ minEvalLoss: Number(next) })}>
-        {THRESHOLDS.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </FilterSelect>
-      <span className="flex items-center gap-1.5 text-caption text-on-surface-variant">
-        Min mistakes
-        <FilterSelect label="Filter by Min Mistakes" value={value.minMistakeCount} onChange={(next) => onChange({ minMistakeCount: Number(next) })}>
-          <option value={1}>1</option>
-          <option value={3}>3</option>
-          <option value={5}>5+</option>
+    <section role="region" aria-label="Filter positions" className={PANEL}>
+      <PanelHeader icon={SlidersHorizontal} title="Filter positions" />
+      <div className="flex flex-wrap items-center gap-3">
+        <SideButtons value={value.color} onChange={(color) => onChange({ color })} />
+        <FilterSelect label="Filter by Phase" value={value.phase} onChange={(phase) => onChange({ phase: phase as PhaseFilter })}>
+          <option value="ALL">Phase: All Phases</option>
+          <option value="OPENING">Opening</option>
+          <option value="MIDDLEGAME">Middlegame</option>
+          <option value="ENDGAME">Endgame</option>
         </FilterSelect>
-      </span>
+        <FilterSelect label="Filter by Speed" value={value.speed} onChange={(speed) => onChange({ speed: speed as SpeedFilter })}>
+          <option value="ALL">Speed: All Speeds</option>
+          <option value="BULLET">Bullet</option>
+          <option value="BLITZ">Blitz</option>
+          <option value="RAPID">Rapid</option>
+          <option value="CLASSICAL">Classical</option>
+        </FilterSelect>
+        <FilterSelect label="Filter by Threshold" value={value.minEvalLoss} onChange={(next) => onChange({ minEvalLoss: Number(next) })}>
+          {THRESHOLDS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </FilterSelect>
+        <span className="flex items-center gap-1.5 text-caption font-semibold text-on-surface-variant">
+          Min mistakes
+          <FilterSelect label="Filter by Min Mistakes" value={value.minMistakeCount} onChange={(next) => onChange({ minMistakeCount: Number(next) })}>
+            <option value={1}>1</option>
+            <option value={3}>3</option>
+            <option value={5}>5+</option>
+          </FilterSelect>
+        </span>
+      </div>
     </section>
   );
 }

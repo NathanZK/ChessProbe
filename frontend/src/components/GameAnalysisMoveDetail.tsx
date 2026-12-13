@@ -31,7 +31,7 @@ export const GameAnalysisMoveDetail: React.FC<GameAnalysisMoveDetailProps> = ({ 
       )}
       <div className="flex flex-wrap gap-2 pt-1">
         {onPractice && (
-          <button type="button" onClick={onPractice} className="flex items-center gap-2 rounded bg-primary px-3 py-1.5 font-bold text-on-primary hover:bg-primary/90 cursor-pointer">
+          <button type="button" onClick={onPractice} className="flex items-center gap-2 rounded bg-primary px-3 py-1.5 font-bold text-on-primary-container hover:bg-primary/90 cursor-pointer">
             <Swords className="w-4 h-4" />
             <span>{isMistake ? 'Practice this mistake' : 'Practice this position'}</span>
           </button>

@@ -13,6 +13,8 @@ import {
 } from './progressReports';
 import { SectionHeader } from './SectionHeader';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
+import { PILL, PILL_TONE } from './Panel';
+import { ChevronRight, Crosshair, Hourglass, MoveRight, Swords, Target, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import { StatusBanner } from './StatusBanner';
 import { singlePosition } from './PracticePuzzlesView';
 import { NOTHING_TO_PRACTISE, REBUILT } from './WeaknessLibraryView';
@@ -75,15 +77,19 @@ function SignInPrompt() {
   );
 }
 
-function Row({ onOpen, onPractise, children }: { onOpen: () => void; onPractise: () => void; children: React.ReactNode }) {
+function Row({ onOpen, onPractise, icon: Icon = Target, children }: { onOpen: () => void; onPractise: () => void; icon?: LucideIcon; children: React.ReactNode }) {
   return (
     <li className="flex items-center gap-3">
       <button
         type="button"
         onClick={onOpen}
-        className="flex-1 flex flex-wrap items-center gap-x-6 gap-y-1 text-left text-body p-4 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container transition cursor-pointer"
+        className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left text-body transition hover:border-primary/40 hover:bg-surface-container cursor-pointer"
       >
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-outline-variant bg-surface-container-lowest">
+          <Icon className="h-4 w-4 text-primary" />
+        </span>
         {children}
+        <ChevronRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-outline" />
       </button>
       <button
         type="button"
@@ -97,13 +103,24 @@ function Row({ onOpen, onPractise, children }: { onOpen: () => void; onPractise:
 }
 
 /** Headline rate, trend and games, as both sections write them. */
+/** The trend word's pill colour and icon; an unknown trend stays neutral. */
+const TREND_TONE: Record<string, keyof typeof PILL_TONE> = { IMPROVING: 'good', WORSE: 'bad' };
+const TREND_ICON: Record<string, LucideIcon> = { IMPROVING: TrendingUp, WORSE: TrendingDown, STEADY: MoveRight };
+
 function Measures({ headline, row }: { headline: string | null; row: PracticeProgressSummary }) {
   const games = row.gamesBefore + row.gamesAfter;
+  const TrendIcon = TREND_ICON[row.trend] ?? Hourglass;
   return (
     <>
-      {headline && <span className="font-semibold text-on-surface">{headline}</span>}
-      <span className="text-on-surface-variant">{TREND_WORDS[row.trend]}</span>
-      <span className="text-outline">{games} {games === 1 ? 'game' : 'games'}</span>
+      {headline && <span className="rounded-md bg-surface-container-lowest px-2 py-0.5 font-semibold text-on-surface">{headline}</span>}
+      <span className={`${PILL} ${PILL_TONE[TREND_TONE[row.trend] ?? 'neutral']}`}>
+        <TrendIcon aria-hidden="true" className="h-3 w-3" />
+        {TREND_WORDS[row.trend]}
+      </span>
+      <span className="inline-flex items-center gap-1 text-outline">
+        <Swords aria-hidden="true" className="h-3 w-3" />
+        {games} {games === 1 ? 'game' : 'games'}
+      </span>
     </>
   );
 }
@@ -135,7 +152,7 @@ function ProgressRows({
             <Row key={row.clusterId} onOpen={() => onSelect({ cluster: row })} onPractise={() => onPractise({ cluster: row })}>
               <span className="w-48 font-bold text-on-surface">{weaknessTitle(row)}</span>
               {row.headlineBand && <Measures headline={headlineText(row.headlineBand, row, 0)} row={row} />}
-              {row.unevaluatedOccurrences > 0 && <span className="text-amber-400">{notAnalysedText(row)}</span>}
+              {row.unevaluatedOccurrences > 0 && <span className="text-amber-accent">{notAnalysedText(row)}</span>}
               {noDatedGamesText(row) && <span className="text-outline">{noDatedGamesText(row)}</span>}
             </Row>
           ))}
@@ -143,13 +160,17 @@ function ProgressRows({
       )}
       {positions.length > 0 && (
         <section aria-labelledby="exact-positions-heading" className="space-y-3">
-          <h3 id="exact-positions-heading" className="text-section font-bold text-on-surface">Exact positions</h3>
+          <h3 id="exact-positions-heading" className="flex items-center gap-2 text-section font-bold text-on-surface">
+            <Crosshair aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+            Exact positions
+          </h3>
           <ul className="space-y-3">
             {positions.map((row) => (
               <Row
                 key={`${row.positionId}:${row.playerColor}`}
                 onOpen={() => onSelect({ position: row })}
                 onPractise={() => onPractise({ position: row })}
+                icon={Crosshair}
               >
                 <span className="w-full">
                   <span className="font-bold text-on-surface">As {row.playerColor === 'WHITE' ? 'White' : 'Black'}</span>

@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { PREPARATION_PARTLY_FAILED } from '@/hooks/useSimilarityPreparation';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { BoardCard, CARD_BUTTON, CARD_LEAD, CARD_LINK, CARD_PRIMARY_BUTTON } from './BoardCard';
+import { CalendarDays, Hourglass, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { BoardCardGrid } from './BoardCardGrid';
 import { DEMO_MESSAGE, isDemo } from '@/demo/demoMode';
 import { OccurrenceList } from './OccurrenceList';
@@ -41,16 +42,30 @@ export function SimilarResultCard({ result, samePosition, selector, onPractice }
         <>
           <button type="button" className={CARD_PRIMARY_BUTTON} onClick={() => onPractice(result)}>Practice</button>
           {first?.chessComUrl && (
-            <a className={CARD_BUTTON} href={first.chessComUrl} target="_blank" rel="noopener noreferrer">View game</a>
+            <a className={CARD_LINK} href={first.chessComUrl} target="_blank" rel="noopener noreferrer">View game</a>
           )}
         </>
       }
     >
       {first && (
-        <p>
-          You played <span data-mono className="font-bold text-on-surface">{first.playedMove}</span>
-          {' · '}{formatPlayedDate(first.playedAt)}
-          {first.opponentUsername && <> · vs {first.opponentUsername}</>}
+        <p className="space-y-1">
+          <span className="flex items-baseline gap-1.5 text-body">
+            You played <span data-mono className={CARD_LEAD}>{first.playedMove}</span>
+          </span>
+          <span className="sr-only">{' · '}</span>
+          <span data-mono className="flex items-center gap-1.5">
+            <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+            {formatPlayedDate(first.playedAt)}
+          </span>
+          {first.opponentUsername && (
+            <>
+              <span className="sr-only">{' · '}</span>
+              <span className="flex items-center gap-1.5 text-body">
+                <UserRound aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                {`vs ${first.opponentUsername}`}
+              </span>
+            </>
+          )}
         </p>
       )}
       {count > 1 && <OccurrenceList count={count} load={() => fetchPositionOccurrences(result.positionId, selector, color)} />}
@@ -60,9 +75,10 @@ export function SimilarResultCard({ result, samePosition, selector, onPractice }
 
 const NOTICE = 'flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-body text-on-surface';
 
-function Notice({ message, children }: { message: string; children?: React.ReactNode }) {
+function Notice({ message, icon: Icon, children }: { message: string; icon: LucideIcon; children?: React.ReactNode }) {
   return (
     <div role="status" className={NOTICE}>
+      <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
       <span>{message}</span>
       {children}
     </div>
@@ -83,15 +99,15 @@ export interface SimilarResultsProps {
 
 function PreparationNotice({ preparation }: { preparation: SimilarityPreparation | null }) {
   if (preparation?.state === 'RUNNING') {
-    return <Notice message={`Dynamic search is still getting your games ready: ${preparation.preparedPositions} of ${preparation.totalPositions} positions.`} />;
+    return <Notice icon={Hourglass} message={`Dynamic search is still getting your games ready: ${preparation.preparedPositions} of ${preparation.totalPositions} positions.`} />;
   }
-  return preparation?.state === 'PARTLY_FAILED' ? <Notice message={PREPARATION_PARTLY_FAILED} /> : null;
+  return preparation?.state === 'PARTLY_FAILED' ? <Notice icon={TriangleAlert} message={PREPARATION_PARTLY_FAILED} /> : null;
 }
 
 /** The two ways the engine can fall short, told apart by whether any matches came back (F127). */
 function EngineNotice({ hasResults, onRetry, onSearchByStructure }: { hasResults: boolean; onRetry: () => void; onSearchByStructure: () => void }) {
   return (
-    <Notice message={hasResults ? "These are ordered without the engine's check right now." : "We couldn't analyse this position right now."}>
+    <Notice icon={TriangleAlert} message={hasResults ? "These are ordered without the engine's check right now." : "We couldn't analyse this position right now."}>
       <button type="button" className={CARD_BUTTON} onClick={onRetry}>Try again</button>
       {!hasResults && <button type="button" className={CARD_BUTTON} onClick={onSearchByStructure}>Search by structure instead</button>}
     </Notice>

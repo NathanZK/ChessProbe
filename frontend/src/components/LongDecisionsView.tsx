@@ -2,6 +2,10 @@
 
 import React, { useCallback, useState } from 'react';
 import { SectionHeader } from './SectionHeader';
+import { SegmentedControl } from './SegmentedControl';
+import { FilterSelect } from './ExactPositionFilterBar';
+import { PANEL, PanelHeader, StatTile } from './Panel';
+import { Clock3, SlidersHorizontal } from 'lucide-react';
 import { AccountNeeded, BoardCardGrid } from './BoardCardGrid';
 import { LongDecisionBoardCard, SPEED_NAMES } from './LongDecisionBoardCard';
 import { StatusBanner } from './StatusBanner';
@@ -46,37 +50,26 @@ function Filters({ speed, severity, onSpeed, onSeverity }: {
   onSeverity: (severity: MinSeverity) => void;
 }) {
   return (
-    <section role="region" aria-label="Filter decisions" className="space-y-3 rounded-xl border border-outline-variant/80 bg-surface-container-low p-4 shadow-sm">
+    <section role="region" aria-label="Filter decisions" className={PANEL}>
+      <PanelHeader icon={SlidersHorizontal} title="Filter decisions" />
       <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Speed" className="flex rounded-lg border border-outline-variant bg-surface-container-lowest p-0.5 text-caption">
-          {(['ALL', ...SPEEDS] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={speed === value}
-              onClick={() => onSpeed(value)}
-              className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                speed === value ? 'bg-surface-container text-primary' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              {value === 'ALL' ? 'All' : SPEED_NAMES[value]}
-            </button>
-          ))}
-        </div>
-        <select
-          aria-label="Severity"
-          value={severity}
-          onChange={(event) => onSeverity(event.target.value as MinSeverity)}
-          className="bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1 text-caption text-on-surface cursor-pointer"
-        >
+        <SegmentedControl
+          label="Speed"
+          options={(['ALL', ...SPEEDS] as const).map((value) => ({ value, label: value === 'ALL' ? 'All' : SPEED_NAMES[value] }))}
+          value={speed}
+          onChange={onSpeed}
+        />
+        <FilterSelect label="Severity" value={severity} onChange={(next) => onSeverity(next as MinSeverity)}>
           {SEVERITY_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
-        </select>
+        </FilterSelect>
       </div>
-      <div className="space-y-0.5 text-caption text-on-surface-variant">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {(speed === 'ALL' ? SPEEDS : [speed]).map((value) => (
-          <p key={value}>{bandLine(value)}</p>
+          <StatTile key={value} icon={Clock3} selected={speed !== 'ALL'}>
+            <p className="text-caption text-on-surface-variant">{bandLine(value)}</p>
+          </StatTile>
         ))}
       </div>
     </section>
