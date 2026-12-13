@@ -166,7 +166,8 @@ test.describe('Journey J01: Weakness Library', () => {
 
   test('step 3: one list ranks Structural and Dynamic weaknesses together by cost, with no type picker or filters', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks());
-    const listRequest = page.waitForRequest((r) => LIST_REQUEST.test(r.url()));
+    // The wait starts before the page opens, so it must outlast navigation and hydration, not only a click's request.
+    const listRequest = page.waitForRequest((r) => LIST_REQUEST.test(r.url()), { timeout: 30_000 });
     await openLibrary(page);
     const url = new URL((await listRequest).url());
 
