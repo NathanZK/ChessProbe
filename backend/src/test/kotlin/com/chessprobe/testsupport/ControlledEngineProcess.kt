@@ -223,8 +223,8 @@ class FakeEngineFleet(
     private val live = AtomicInteger()
     private val peak = AtomicInteger()
 
-    /** Processes started so far. */
-    val launches: Int get() = launched.get()
+    /** Processes started so far, all of them already in [processes]. */
+    val launches: Int get() = processes.size
 
     /** Highest number of started processes that had not exited at the same moment. */
     val maxLive: Int get() = peak.get()

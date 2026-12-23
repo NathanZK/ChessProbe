@@ -419,8 +419,8 @@ How the client measures up against Chess.com's published rules is in
   (no certificate), so Gatekeeper still blocks a downloaded copy until the user allows it; Windows SmartScreen
   will warn about the unsigned installer.
 - Automatic updates.
-- Builds verified on Windows and Linux: the packaging configuration and CI job cover them, but only the macOS
-  (Apple silicon) build has been built, run and tested.
+- User journeys on Windows and Linux. The release run installs the Windows installer and the `.deb` (Ubuntu 24.04) and checks
+  that the installed app starts, loads its page and stops cleanly; the journeys run on macOS (Apple silicon) only.
 - A complete third-party licence audit of the bundled Java libraries.
 
 Known limits of the current build:

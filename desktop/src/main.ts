@@ -1,6 +1,6 @@
 // Electron wiring only: start the backend, show its page, route external links, stop the backend on quit.
 // The page gets no preload script and no IPC; everything it can do goes through the backend's HTTP API.
-import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions, type Session, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions, screen, type Session, session, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import { isAppUrl, isExternalAllowed } from './links';
 import { helpMenu, licencesDir } from './menu';
 import { dataDirFor, readEngineBuildId, resolveResources } from './paths';
 import { choosePort } from './port';
+import { windowSize } from './window';
 
 // Automated runs isolate everything, including Electron's own profile, under one directory.
 const dataDirOverride = process.env.CHESSPROBE_DESKTOP_DATA_DIR;
@@ -87,10 +88,7 @@ function openExternal(url: string): void {
 
 function createWindow(ses: Session, origin: string): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1280,
-    minHeight: 720,
+    ...windowSize(screen.getPrimaryDisplay().workAreaSize),
     title: 'ChessProbe',
     backgroundColor: '#161512',
     ...(process.platform === 'linux' ? { icon: WINDOW_ICON } : {}),

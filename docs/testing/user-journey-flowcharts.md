@@ -90,7 +90,7 @@ flowchart TD
     C4 -->|"Never built"| C5["'Build clusters'"]
     C5 -->|"Press"| C7["Build both types: progress,<br/>Cancel, Retry"]
     C7 -->|"Completed"| C4
-    C4 -->|"Built, none big enough"| C6["'No recurring patterns<br/>found in your games yet.'"]
+    C4 -->|"Built, none big enough"| C6["'No recurring patterns<br/>found in your games yet.'<br/>with 'Go to Import'"]
     C4 -->|"Clusters"| W3["One ranked list of weakness cards<br/>(type badge, criticality, rates)"]
 
     W3 -->|"New games since<br/>the last build"| C14["'12 new games since these<br/>clusters were built.' with<br/>'Rebuild clusters'"]
@@ -117,7 +117,7 @@ flowchart TD
 - **One build at a time (Agreed)**: While a build or rebuild runs, "Build clusters" and "Rebuild clusters" are disabled and nothing starts a second job (F38).
 - **A build survives leaving the tab or reloading (Agreed)**: Returning to the library, or reloading (signed in or as a guest), shows the running build's progress at its current stage (F40; needs #887).
 - **Results are reused (Agreed)**: Opening the library or returning to it reads the stored clusters; it never rebuilds them (F34).
-- **Built, but no clusters (Agreed)**: A cluster needs at least 10 positions (fixed). If a build finds none, the library says "No recurring patterns found in your games yet." and does not build again (F39).
+- **Built, but no clusters (Agreed)**: A cluster needs at least 10 positions (fixed). If a build finds none, the library says "No recurring patterns found in your games yet." and, on the next line, "Import a longer period to give ChessProbe more games to compare." with "Go to Import", and does not build again (F39).
 - **Rebuild (Agreed)**: When games have been analyzed since the last build, a notice counts them ("12 new games since these clusters were built.") with "Rebuild clusters", which rebuilds both types. The current clusters stay usable during the rebuild and remain if it is cancelled or fails. If a rebuild replaces the weakness you are practising, Exit lands on the rebuilt list with "These clusters were rebuilt while you were practising." (#887).
 - **Weakness identity across rebuilds (Agreed, PO-DEC-09)**: A weakness has no identity of its own. A rebuild can renumber and reorder clusters, which is harmless because nothing is stored under "weakness 2": practice and progress belong to exact positions, and a cluster's practice history and progress are derived from its current members (see 2.6; backend [#903](https://github.com/NathanZK/ChessProbe/issues/903)).
 - **Loading and errors**: "Loading Weakness Clusters..." while stored clusters load; a failure shows "Failed to load recurring weaknesses: …" with "Retry". The variations modal shows a loading message, and on failure an error with "Retry".
@@ -496,7 +496,7 @@ flowchart TD
 - **Rates (Agreed)**: The rate on a card is for the chosen threshold and is named for it: "Mistake rate 40% (4 of 10)" with Mistake selected, "Blunder rate" with Blunder selected. *Changes from today*: always "Mistake Rate 40% (4x)", which now collides with the Mistake band (F88).
 - **Order (Agreed)**: Most costly first: by average loss, ties by how often the position was reached, then a fixed order. The order does not change as you practise, so scrolling never skips or repeats a position. *Changes from today*: a priority that fuses loss, recurrence and recency and, for a signed-in user, your practice schedule (F89; backend [#899](https://github.com/NathanZK/ChessProbe/issues/899)).
 - **Minimum mistakes (Agreed)**: 3 when the page opens. With few games the list can be empty, which the empty state explains (F80).
-- **Empty (Agreed)**: With no positions for the filters, "No recurring weaknesses found with these filters." with "Clear filters" (the same words as the practice page), replacing "Reset Filters". The two empty states by cause for games not imported and not analysed are in 2.5 (F90).
+- **Empty (Agreed)**: With no positions for the filters, "No recurring weaknesses found with these filters." with "Clear filters" (the same words as the practice page), replacing "Reset Filters". With every filter at its starting value, "Import a longer period to give ChessProbe more games to compare." follows it. The two empty states by cause for games not imported and not analysed are in 2.5 (F90).
 - **Paging (Agreed)**: Positions load as you scroll, with a plain "Load more positions" button after the first 20. A page that fails to load shows its message with "Retry". There is no counter (F81, F91).
 - **No connected account (Agreed)**: "Connect your Chess.com account on the Import page to see your positions." with "Go to Import". *Changes from today*: the text names an "Import Games tab" that is now "Import", and has no button (F92).
 - **Loading and errors (Agreed)**: "Loading positions…" while they load. A failure shows "We couldn't load your positions." with "Retry" (F93).

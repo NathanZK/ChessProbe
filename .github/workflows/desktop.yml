@@ -131,7 +131,7 @@ jobs:
     name: Packaged app (macOS arm64)
     needs: changes
     if: ${{ needs.changes.outputs.package == 'true' }}
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
