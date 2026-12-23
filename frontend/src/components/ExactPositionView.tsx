@@ -6,6 +6,7 @@ import { AccountNeeded, BoardCardGrid } from './BoardCardGrid';
 import { AnalyzeGamesControl, replacesContent } from './AnalyzeGamesControl';
 import { StatusBanner } from './StatusBanner';
 import { ExactPositionCard } from './ExactPositionCard';
+import { MORE_GAMES_HINT } from './WeaknessLibraryView';
 import { ExactPositionGames } from './ExactPositionGames';
 import { ExactPositionFilterBar, type ExactPositionFilters, type PhaseFilter, type SpeedFilter } from './ExactPositionFilterBar';
 import { usePagedList } from '@/hooks/usePagedList';
@@ -16,6 +17,7 @@ import type { Puzzle, ColorFilter } from '@/types/puzzle';
 import type { WeaknessColorFilter, WeaknessesListProps } from './WeaknessesList';
 
 const PAGE_SIZE = 20;
+const NONE_FOUND = 'No recurring weaknesses found with these filters.';
 const weaknessId = (weakness: WeaknessResponse) => `${weakness.positionId}-${sideOf(weakness)}`;
 const normalizeColor = (color?: WeaknessColorFilter): ColorFilter => (!color || color === 'ALL' ? 'BOTH' : color);
 
@@ -44,8 +46,10 @@ function useExactPositionFilters(props: WeaknessesListProps) {
     if (next.minEvalLoss !== undefined) props.onMinEvalLossChange?.(next.minEvalLoss);
     if (next.minMistakeCount !== undefined) props.onMinMistakeCountChange?.(next.minMistakeCount);
   };
-  const clear = () => change({ color: 'BOTH', phase: 'ALL', speed: 'ALL', minEvalLoss: DEFAULT_EVAL_LOSS_THRESHOLD, minMistakeCount: 3 });
-  return { value, change, clear };
+  const defaults: ExactPositionFilters = { color: 'BOTH', phase: 'ALL', speed: 'ALL', minEvalLoss: DEFAULT_EVAL_LOSS_THRESHOLD, minMistakeCount: 3 };
+  const isDefault = (Object.keys(defaults) as (keyof ExactPositionFilters)[]).every((key) => value[key] === defaults[key]);
+  const clear = () => change(defaults);
+  return { value, change, clear, isDefault };
 }
 
 function useWeaknessPages(selector: string | undefined, filters: ExactPositionFilters, refreshKey?: number) {
@@ -92,7 +96,8 @@ function useFoundPositions(analysis: WeaknessesListProps['analysis'], refresh: (
 
 type Pages = ReturnType<typeof useWeaknessPages>;
 
-function PositionGrid({ pages, selector, props, onClearFilters, onViewGames }: {
+function PositionGrid({ pages, selector, props, unfiltered, onClearFilters, onViewGames }: {
+  unfiltered: boolean;
   pages: Pages;
   selector: string;
   props: WeaknessesListProps;
@@ -111,7 +116,7 @@ function PositionGrid({ pages, selector, props, onClearFilters, onViewGames }: {
       failed={pages.failed}
       onRetry={pages.reload}
       isEmpty={pages.rows.length === 0}
-      emptyMessage="No recurring weaknesses found with these filters."
+      emptyMessage={unfiltered ? `${NONE_FOUND} ${MORE_GAMES_HINT}` : NONE_FOUND}
       onClearFilters={onClearFilters}
       hasMore={pages.hasMore}
       isLoadingMore={pages.isLoadingMore}
@@ -152,7 +157,7 @@ export function ExactPositionView(props: WeaknessesListProps) {
         <>
           <AnalyzeGamesControl analysis={props.analysis} page="analysis" onNavigateImport={props.onNavigateImport} />
           {!replacesContent(props.analysis, 'analysis') && !noneFoundYet && (
-            <PositionGrid pages={pages} selector={selector} props={props} onClearFilters={filters.clear} onViewGames={setGamesRow} />
+            <PositionGrid pages={pages} selector={selector} props={props} unfiltered={filters.isDefault} onClearFilters={filters.clear} onViewGames={setGamesRow} />
           )}
         </>
       );

@@ -49,7 +49,7 @@ stack:
   - **Tests**: JUnit 5, Mockito, jqwik, H2, Testcontainers PostgreSQL; Vitest and Testing Library; Playwright journeys (Desktop Chrome, mocked APIs or `JOURNEY_BACKEND=real`).
 
 entry:
-  - Backend: `cd backend && ./gradlew bootRun`; containerized: `docker compose up` (or `make up`). Swagger UI at `/swagger-ui.html`.
+  - Backend: `cd backend && ./gradlew bootRun`; containerized: `make up-local`. Swagger UI at `/swagger-ui.html`.
   - Frontend: `cd frontend && npm ci && npm run dev`; the API base defaults to `http://localhost:8080/api` (`NEXT_PUBLIC_API_URL`).
   - Database: `make db-up`; the schema is `backend/src/main/resources/db/migration/V1__baseline.sql`.
   - Outbound Chess.com requests send `CHESS_PUBAPI_USERNAME` and `CHESS_PUBAPI_CONTACT` in the required User-Agent. See `README.md`.

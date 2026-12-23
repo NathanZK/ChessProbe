@@ -99,7 +99,7 @@ const mockWeaknessItem: WeaknessResponse = {
 
 const RATE = 'Mistake rate 33.3% (5 of 15)';
 const ALL_PHASES_AND_SPEEDS = { phase: undefined, timeControl: undefined };
-const EMPTY = 'No recurring weaknesses found with these filters.';
+const EMPTY = /No recurring weaknesses found with these filters\./;
 const FAILED = "We couldn't load your positions.";
 
 describe('Weaknesses Tab MVP', () => {

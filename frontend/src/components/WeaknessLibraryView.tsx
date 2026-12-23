@@ -45,6 +45,7 @@ export interface WeaknessLibraryViewProps {
 export const REBUILT = 'These clusters were rebuilt.';
 const REBUILT_WHILE_PRACTISING = 'These clusters were rebuilt while you were practising.';
 const LOADING = 'Loading Weakness Clusters...';
+export const MORE_GAMES_HINT = 'Import a longer period to give ChessProbe more games to compare.';
 export const NOTHING_TO_PRACTISE = 'No verified engine solutions available to practice for this cluster.';
 
 /** The open variations dialog is a history entry (same address), so browser Back closes it. */
@@ -269,6 +270,14 @@ function Library({
               <p className="text-body text-on-surface-variant">
                 {built ? 'No recurring patterns found in your games yet.' : "Clusters haven't been built yet."}
               </p>
+              {built && (
+                <>
+                  <p className="text-body text-on-surface-variant">{MORE_GAMES_HINT}</p>
+                  <button type="button" className={CARD_PRIMARY_BUTTON} onClick={onNavigateImport}>
+                    Go to Import
+                  </button>
+                </>
+              )}
               {!built && buildButton}
             </div>
           ) : (

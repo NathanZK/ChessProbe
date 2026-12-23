@@ -69,6 +69,5 @@ Nothing is published automatically.
 
 ## Open items
 
-Named in the generated notices rather than hidden: the template favicon and the origin of the header knight glyph (#1024,
-#993: they need owner artwork or provenance); three MIT notices of Alpine packages that publish no copyright holder; code
+Named in the generated notices rather than hidden: three MIT notices of Alpine packages that publish no copyright holder; code
 bundled inside Alpine packages that the search did not find; and the legal questions marked above.

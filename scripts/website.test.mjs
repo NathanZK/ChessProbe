@@ -88,11 +88,18 @@ test('fonts named in the stylesheet exist', () => {
   for (const url of urls) assert.ok(fs.existsSync(path.join(SITE, 'assets/site', url)), `${url} exists`);
 });
 
-test('the page states what is not available: no download exists and the demo is simulated', () => {
-  assert.match(html, /not released yet/i);
+test('installer links name one desktop release, and the page says it is an unsigned preview', () => {
+  const installers = tags('a').map((a) => a.href).filter((href) => /\.(dmg|exe|deb)$/i.test(href ?? ''));
+  assert.ok(installers.length > 0);
+  const [, version] = installers[0].match(/\/releases\/download\/desktop-v([\d.]+)\//) ?? [];
+  assert.ok(version, `${installers[0]} is an asset of a desktop-v release`);
+  const base = 'https://github.com/NathanZK/ChessProbe/releases';
+  for (const href of installers) assert.ok(href.startsWith(`${base}/download/desktop-v${version}/ChessProbe-${version}-`), href);
+  assert.ok(tags('a').some((a) => a.href === `${base}/tag/desktop-v${version}`), 'links the release page of the same tag');
+  assert.match(html, /early preview/i);
+  assert.match(html, /not code-signed or notarised/i);
   assert.match(html, /answers from recorded sample data/i);
   assert.match(html, /not affiliated with or endorsed by Chess\.com/);
-  assert.equal(/<a [^>]*href="[^"]*(\.dmg|\.exe|\.AppImage|releases\/download)/i.test(html), false, 'no installer links until a release exists');
 });
 
 test('the footer states the licence of the code and that third-party components keep theirs', () => {
