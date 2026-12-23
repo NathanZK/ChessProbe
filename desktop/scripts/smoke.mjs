@@ -30,7 +30,6 @@ function locate() {
 function stragglers(appDir) {
   const roots = [appDir, realpathSync(appDir)];
   if (process.platform === 'win32') {
-    // Untested: no Windows machine has run this yet.
     const { stdout } = spawnSync(
       'powershell',
       ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath }'],

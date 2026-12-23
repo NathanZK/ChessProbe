@@ -122,6 +122,23 @@ class AccountAnalysisIntegrationTest : AnalysisIntegrationFixture() {
     }
 
     @Test
+    fun `analysing one game does not make the account read as analysed`() {
+        val account = account()
+        val analysed = game(account)
+        game(account)
+        repeat(2) { game(account, QUEENS_GAMBIT) }
+        val session = owner(account)
+
+        val started = post("/api/games/${analysed.id}/analyze", mapOf("accountId" to account.id), session)
+        assertEquals(HttpStatus.ACCEPTED, started.statusCode, started.body)
+        awaitIdle(account)
+
+        val status = status(account, session = session).json()
+        assertEquals("NOT_ANALYSED", status["state"].asText())
+        assertEquals(2, status["newGamesSinceAnalysis"].asInt())
+    }
+
+    @Test
     fun `an engine failure leaves STOPPED and continuing analyses only what is missing`() {
         val account = account()
         repeat(2) { game(account) }

@@ -154,4 +154,4 @@ page's saved state is written to disk every 3 seconds, so a crash loses at most 
   does not satisfy Gatekeeper.
 - Automatic updates.
 - A licence audit of the Java libraries inside the backend jar.
-- Windows and Linux packages, and the smoke test on them, have not been run by anyone yet.
+- User journeys on Windows and Linux: there the release run installs the package and smoke-tests the installed app only.

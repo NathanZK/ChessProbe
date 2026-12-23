@@ -210,7 +210,7 @@ describe('Weakness load & pagination failure states (Issue #86)', () => {
       );
     });
 
-    expect(await screen.findByText('No recurring weaknesses found with these filters.')).toBeInTheDocument();
+    expect(await screen.findByText(/No recurring weaknesses found with these filters\./)).toBeInTheDocument();
     expect(screen.queryByText(CONNECT)).not.toBeInTheDocument();
   });
 

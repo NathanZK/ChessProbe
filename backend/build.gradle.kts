@@ -36,7 +36,7 @@ extra["testcontainers.version"] = "1.21.4"
 extra["hibernate.version"] = "6.5.3.Final"
 
 // Spring Boot BOM property overrides for security patches newer than the BOM's own versions.
-extra["tomcat.version"] = "10.1.61"
+extra["tomcat.version"] = "10.1.62"
 extra["jackson-bom.version"] = "2.21.7"
 extra["postgresql.version"] = "42.7.14"
 extra["commons-lang3.version"] = "3.21.0"

@@ -79,7 +79,7 @@ jobs:
           LINUX: ${{ inputs.linux }}
         run: |
           list=()
-          [ "$MACOS" = "true" ] && list+=('"macos-latest"')
+          [ "$MACOS" = "true" ] && list+=('"macos-15"')
           [ "$WINDOWS" = "true" ] && list+=('"windows-latest"')
           [ "$LINUX" = "true" ] && list+=('"ubuntu-24.04"')
           [ "${#list[@]}" -gt 0 ] || { echo "::error::No platform selected."; exit 1; }

@@ -76,7 +76,7 @@ class DesktopWorkflowStructureTest(unittest.TestCase):
     def test_each_tier_job_runs_on_its_own_output(self):
         self.assertIn("outputs.staged == 'true'", self.jobs["staged-package"]["if"])
         self.assertIn("outputs.package == 'true'", self.jobs["packaged-app"]["if"])
-        self.assertEqual(self.jobs["packaged-app"]["runs-on"], "macos-latest")
+        self.assertEqual(self.jobs["packaged-app"]["runs-on"], "macos-15")
 
     def test_the_staged_job_checks_the_real_staged_notices(self):
         notices = [s for s in self.jobs["staged-package"]["steps"] if "notices.test.mjs" in s.get("run", "")]

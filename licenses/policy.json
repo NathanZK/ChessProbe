@@ -545,17 +545,17 @@
         }
       ]
     },
-    "tomcat-embed-core-10.1.61.jar": {
+    "tomcat-embed-core-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
       "evidence": "artifact"
     },
-    "tomcat-embed-el-10.1.61.jar": {
+    "tomcat-embed-el-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
       "evidence": "artifact"
     },
-    "tomcat-embed-websocket-10.1.61.jar": {
+    "tomcat-embed-websocket-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
       "evidence": "artifact"

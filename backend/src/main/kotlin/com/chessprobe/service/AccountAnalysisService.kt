@@ -86,7 +86,8 @@ class AccountAnalysisService(
         running: Boolean,
         includeRun: Boolean = true,
     ): AccountAnalysisResponse {
-        val record = if (includeRun) accountAnalysisRepository.findById(accountId).orElse(null) else null
+        val stored = accountAnalysisRepository.findById(accountId).orElse(null)
+        val record = stored.takeIf { includeRun }
         val queued = record?.queuedPositionIds.orEmpty()
         val analysed = countAnalysed(queued)
         if (running) return AccountAnalysisResponse(AccountAnalysisState.RUNNING, analysed, queued.size)
@@ -97,7 +98,9 @@ class AccountAnalysisService(
                 !gameRepository.existsByChessAccountId(accountId) -> AccountAnalysisState.NO_GAMES
                 newGames == 0 -> AccountAnalysisState.ANALYSED
                 analysed < queued.size -> unfinishedState(record?.runState)
-                gameRepository.analysedEligiblePositionFlag(accountId, minOccurrences) > 0 -> AccountAnalysisState.ANALYSED
+                // Analysing single games leaves positions analysed but records no account run (#981).
+                stored?.runState != null &&
+                    gameRepository.analysedEligiblePositionFlag(accountId, minOccurrences) > 0 -> AccountAnalysisState.ANALYSED
                 else -> AccountAnalysisState.NOT_ANALYSED
             }
         val unfinished = state == AccountAnalysisState.STOPPED || state == AccountAnalysisState.PARTLY_ANALYSED
