@@ -27,7 +27,7 @@ under its own licence; this file says where its licence text and source code are
   additional notices of each included module are in `runtime/legal/`.
 - Source code: <https://openjdk.org/>; the source of the pinned build is the tarball that Eclipse Temurin publishes for it,
   <{{JAVA_SOURCE_URL}}> (SHA-256 `{{JAVA_SOURCE_SHA256}}`), also at <https://github.com/adoptium/jdk21u/tree/{{JAVA_SOURCE_TAG}}>.
-  Whether a pointer to it is enough for the GPL-2.0 licence of the runtime is a legal question that has not been settled (issue #1023).
+  That source tarball is attached to the same GitHub release as the installers (<https://github.com/NathanZK/ChessProbe/releases>).
 
 ## Electron and Chromium
 
@@ -38,7 +38,8 @@ under its own licence; this file says where its licence text and source code are
   `LICENSES.chromium.html` (Chromium and everything it includes); they are included with the application.
 - Source code: <https://github.com/electron/electron> and <https://www.chromium.org/>.
 - Electron's `libffmpeg` is a separate library under the GNU Lesser General Public License, version 2.1 or later;
-  ChessProbe does not modify it; its source and the pinned revision are under "Runtime components" below. The macOS
+  ChessProbe does not modify it; its source and the pinned revision are under "Runtime components" below, and the FFmpeg source and Electron's
+  FFmpeg patches are attached to the same GitHub release as the installers (<https://github.com/NathanZK/ChessProbe/releases>). The macOS
   application also contains the frameworks Mantle and ReactiveObjC, which have no entry in `LICENSES.chromium.html`;
   their licence texts are under "Runtime components" below.
 
@@ -63,15 +64,16 @@ under its own licence; this file says where its licence text and source code are
   file (as published with Hibernate ORM 6.5.3).
 - Source code: <https://github.com/hibernate/hibernate-orm/tree/6.5.3>,
   <https://github.com/hibernate/hibernate-commons-annotations/tree/6.0.6.Final>, and the `-sources.jar` next to each jar at
-  <https://repo1.maven.org/maven2/org/hibernate/orm/hibernate-core/6.5.3.Final/>.
+  <https://repo1.maven.org/maven2/org/hibernate/orm/hibernate-core/6.5.3.Final/>. Source archives of both tags and the
+  `-sources.jar` files are attached to the same GitHub release as the installers (<https://github.com/NathanZK/ChessProbe/releases>).
 - To use a modified version of one of these libraries: each library is its own jar inside the backend archive, and
   the backend archive is a separate file in the application's resources (`Resources/backend/chessprobe-backend.jar` on
-  macOS; `resources/backend/` in the install folder on Windows and inside the AppImage on Linux). Replace
+  macOS; `resources/backend/` in the install folder on Windows; `/opt/ChessProbe/resources/backend/` on Linux). Replace
   `BOOT-INF/lib/<library>-<version>.jar` with your jar **of the same file name, stored uncompressed** (for example
   `zip -0 chessprobe-backend.jar BOOT-INF/lib/hibernate-core-6.5.3.Final.jar` run from a folder that contains that path); a
   compressed nested jar is not loaded. This was tested on a copy of the macOS application, where the edited bundle then has to be
-  signed again (`codesign --force --deep --sign - ChessProbe.app`). On Linux the AppImage must first be extracted
-  (`--appimage-extract`) and run from the extracted folder. The Windows and Linux procedures of the desktop
+  signed again (`codesign --force --deep --sign - ChessProbe.app`). On Linux the file belongs to root,
+  so the replacement needs `sudo`. The Windows and Linux procedures of the desktop
   application have not been tested yet (issue #1025). Why Hibernate is pinned at 6.5.3.Final is
   recorded in `docs/architecture/licensing.md` of the ChessProbe repository. Whether this satisfies section 6 of the LGPL for
   a jar that contains the library is a legal question that has not been settled.

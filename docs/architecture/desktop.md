@@ -132,9 +132,9 @@ A desktop install holds the user's only copy of their data, so `DesktopMigration
 
 - A database last written by a newer ChessProbe is refused, untouched.
 - A database whose applied migrations do not match this version's files is refused, untouched, with a message
-  that says so. **From the first desktop release, the files under `db/sqlite` are frozen**: schema changes
-  are new, additive migrations there, even while the PostgreSQL baseline is still rewritten in place. Until
-  then both baselines follow the pre-deployment convention.
+  that says so. **The files under `db/sqlite` are frozen**, as released copies validate them: schema changes
+  are new, additive migrations there, even while the PostgreSQL baseline is still rewritten in place
+  (`BaselineParityTest` pins the hash of the SQLite baseline).
 - Before an existing database is upgraded, a consistent copy is written to `backups/` (the newest five are
   kept).
 - Migrations run on their own connection with foreign-key enforcement off, and the whole database is checked
@@ -171,6 +171,16 @@ gh workflow run desktop-release.yml --ref desktop/local-application -f release=<
 commit, builds the chosen platforms' installers and uploads them as artifacts for inspection. It publishes nothing
 and creates no release or tag: a person creates the release from the artifacts when they decide to.
 
+To publish, download the artifacts of the finished run (installers, checksums and the corresponding source)
+into an empty folder and create the release from all of them, so the source files are attached to the same
+release as the installers. `<sha>` is the commit the run built.
+
+```bash
+gh run download <run-id> -D release-files
+gh release create desktop-v<version> --prerelease --target <sha> \
+  --title "ChessProbe desktop <version> (preview)" --notes "<notes>" release-files/*/*
+```
+
 The `guard` job refuses the run, before anything is built, unless:
 
 - the run was started from `desktop/local-application`, by the repository owner (every job checks `github.actor`);
@@ -198,6 +208,10 @@ with a required reviewer; nothing here uses a secret. Never move or delete a tag
 The workflow runs on a pull request only when the pull request edits its own file, and then only lints it. That run
 is also what makes the workflow dispatchable: GitHub will not dispatch a workflow it has never seen when the file
 is not on the default branch, and the desktop files stay off `main`.
+
+Linux ships as a `.deb`, not an AppImage: electron-builder's AppImage needs `libfuse2`, copies six extra system libraries
+(LGPL, and GPL for libindicator) into the package and cannot start its sandbox under Ubuntu 24.04's AppArmor rules. The `.deb` uses the system's
+libraries and installs an AppArmor profile.
 
 ## Dependency watch
 
@@ -275,7 +289,7 @@ Cost, measured on a full run: the macOS job took about 15 minutes, of which pack
 journeys about eleven. The staged tier therefore saves macOS runner time, not wall-clock, and the journeys are the
 only per-pull-request end-to-end run against the real backend, SQLite and engine of this branch. An ordinary
 frontend or backend change skips them; `desktop-release.yml` runs them before any installer is built, and the label
-requests them earlier. Installers (DMG, AppImage, NSIS) and their smoke tests are built only there.
+requests them earlier. Installers (DMG, NSIS, deb) and their smoke tests are built only there.
 
 The desktop branch builds no web artifact and no installer on a pull request. The Docker image (built only for
 `main`, published only by a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`;
@@ -301,7 +315,7 @@ What reads it (checked in electron-builder 26.18.0 and in a packaged macOS build
 |---|---|
 | macOS | `CFBundleIdentifier` of the app, the helper bundles (`<id>.helper`, `.helper.GPU`, `.helper.Renderer`, `.helper.Plugin`), and the `Identifier=` recorded in the code signature |
 | Windows | the NSIS installer's identity: its GUID and uninstall registry key are a UUID v5 of the identifier, and it is the installer's application id; electron-builder also writes it as the AppUserModelID of the Start Menu and desktop shortcuts (the shell itself never sets one) |
-| Linux | not used by the AppImage target. electron-builder 26.18.0 names the AppImage's `.desktop` file from `linux.executableName` (`chessprobe`) and sets `StartupWMClass` to the product name (`ChessProbe`) because `desktopName` is not set; only a Flatpak target would name the application by the identifier, and none is built. The Linux requirement is therefore that no Linux metadata contradicts the identifier (no `desktopName`, `linux.desktop` or `appImage.desktop` override; pinned in `identity.test.mjs`), not that the identifier appears in the desktop file |
+| Linux | not used by the deb target. electron-builder 26.18.0 names the package's `.desktop` file from `linux.executableName` (`chessprobe`) and sets `StartupWMClass` to the product name (`ChessProbe`) because `desktopName` is not set; only a Flatpak target would name the application by the identifier, and none is built. The Linux requirement is therefore that no Linux metadata contradicts the identifier (no `desktopName`, `linux.desktop` or `appImage.desktop` override; pinned in `identity.test.mjs`), not that the identifier appears in the desktop file |
 
 Nothing in the shell or the backend reads the identifier, and the user's data does not depend on it: the data
 directory and the shell's profile are named from the product name (`ChessProbe`) and the operating system's data
@@ -352,7 +366,7 @@ before any signing step, because changing them afterwards would invalidate the s
 | `enableNodeCliInspectArguments` | off | `--inspect` would open a debugger port into the signed process |
 | `enableEmbeddedAsarIntegrityValidation` | on | `app.asar` is checked against the hash recorded at build time, so the shell's code cannot be swapped |
 | `onlyLoadAppFromAsar` | on | The shell cannot be replaced by an unpacked `app/` folder |
-| `resetAdHocDarwinSignature` (a build option, not a fuse) | on | Flipping fuses invalidates the signature, and an unsigned arm64 app with an invalid one is killed at launch; signing in #895 replaces it anyway |
+| `resetAdHocDarwinSignature` (a build option, not a fuse) | on | Flipping fuses invalidates the signature, and an arm64 app with an invalid one is killed at launch; the ad-hoc signing of the whole app (`mac.identity` `-`) that follows in a release package replaces it |
 
 The remaining fuses keep Electron's defaults and are not yet decided: `enableCookieEncryption` (off),
 `loadBrowserProcessSpecificV8Snapshot` (off), `grantFileProtocolExtraPrivileges` (on, probably unneeded as the
@@ -372,11 +386,11 @@ What ships, and what accompanies it (a record of the current state, not legal ad
 - **ChessProbe's own licence** (MIT, original material only) is `licenses/ChessProbe-LICENSE.txt` in every package; staging fails without the root `LICENSE`.
 - **Third-party notices** are `licenses/THIRD-PARTY-NOTICES.md` in the package: a hand-written head (`desktop/licenses/THIRD-PARTY-NOTICES.md`: the licence statement, the non-affiliation with Chess.com, Stockfish, the Java runtime and its pinned build, Electron, SQLite, PostgreSQL, Hibernate, where the library licences are) followed by the part generated by the shared generator `licenses/lib/notices.mjs` with the profile `desktop`. The inventory (`licenses/policy.json`) and the licence texts (`licenses/texts/`) are shared with the website, the demo and the Docker image and are described in [licensing.md](licensing.md); the desktop keeps only what is its own: `engine.lock.json`, `jdk.lock.json`, the head, `Copying.txt` and the staging. The generator reads the Java libraries from the staged jar itself and each must be covered by the policy (name, version, licence, licence text, election for a dual-licensed one; classes found in two jars and unexplained archive entries also fail); code compiled into a single jar is recorded by hand and not detected; the interface packages, vendored code, fonts, artwork and sounds are listed by hand and checked against the lockfile, the modules Next.js vendors and the shipped files (they are not derived from the minified bundle, which cannot be attributed reliably). It also lists the Electron parts that Electron's own notice file omits (Mantle and ReactiveObjC on macOS, libffmpeg) with their pinned sources, tested against the pinned Electron version. The release workflow runs the notices tests against the staged package on every platform it builds (pull-request CI builds macOS only); the Help menu opens the folder; the Windows installer and the macOS disk image show ChessProbe's licence (`build.nsis.license`, `build.dmg.license`; the Windows installer has not been built yet).
 - **GPL and LGPL components** ship as binaries, so their corresponding source must be available with each release. State of each:
-  - Stockfish `sf_19` (GPL-3.0-or-later; a separate program): the notices give the tag, commit and the embedded network file with its hash. The release workflow's `sources` job collects the source archive (made from the tag, commit checked), `AUTHORS`, the GPL text and the network file (SHA-256 checked) as a run artifact next to the installers (`desktop/scripts/release-sources.mjs`); it publishes nothing, the installers are built only if it succeeds, and no release has been published. After signing, the engine is the same program code re-signed; the post-signing smoke test belongs to the signing work (#895) and does not exist yet.
-  - OpenJDK (GPL-2.0 with the Classpath Exception) in the jlink runtime: the JDK is pinned to Eclipse Temurin 21.0.11+10 in `desktop/jdk.lock.json` (the workflows use that version and `build-runtime.mjs` refuses another build); the notices name the published source tarball and its SHA-256, and the `sources` job downloads and checks it. The `-sources.jar` of each LGPL Java library is collected the same way; libffmpeg's source is only pointed to.
+  - Stockfish `sf_19` (GPL-3.0-or-later; a separate program): the notices give the tag, commit and the embedded network file with its hash. The release workflow's `sources` job collects the source archive (made from the tag, commit checked), `AUTHORS`, the GPL text and the network file (SHA-256 checked) as a run artifact next to the installers (`desktop/scripts/release-sources.mjs`); it publishes nothing and the installers are built only if it succeeds; the files are attached to the release by the person publishing it. After signing, the engine is the same program code re-signed; the post-signing smoke test belongs to the signing work (#895) and does not exist yet.
+  - OpenJDK (GPL-2.0 with the Classpath Exception) in the jlink runtime: the JDK is pinned to Eclipse Temurin 21.0.11+10 in `desktop/jdk.lock.json` (the workflows use that version and `build-runtime.mjs` refuses another build); the notices name the published source tarball and its SHA-256, and the `sources` job downloads and checks it. The `-sources.jar` of each LGPL Java library is collected the same way, with source archives of the Hibernate tags (commits checked), of Chromium's FFmpeg at the revision Electron uses and of Electron's `patches/ffmpeg` and `build/args/ffmpeg.gn`.
   - Hibernate (LGPL-2.1+) in the backend jar: notice, licence text, source locations and a replacement procedure are in the notices; the procedure was tested on macOS and on the Docker image, not on Windows or Linux desktop packages. Why it is pinned at 6.5.3 is recorded in [licensing.md](licensing.md).
-  - Electron's `libffmpeg` (LGPL-2.1+): the notices carry its licence text and name the pinned source (the Chromium FFmpeg revision and Electron's patches for the pinned version); it is a separate library in the Electron package. Only the macOS arm64 build was inspected.
-  - Whether a pointer to upstream sources satisfies these licences is a legal question that has not been settled; it is tracked, with the release steps, in issue #1023.
+  - Electron's `libffmpeg` (LGPL-2.1+): the notices carry its licence text and name the pinned source (the Chromium FFmpeg revision and Electron's patches for the pinned version); it is a separate library in the Electron package. Its source is attached to the release. Only the macOS arm64 build was inspected.
+  - The source files for Stockfish, the Java runtime, the LGPL libraries and libffmpeg are attached to the same release as the installers (<https://github.com/NathanZK/ChessProbe/releases>). Whether the handling of Hibernate inside the fat jar satisfies section 6 of the LGPL is not settled (#1025).
 
 ## Chess.com identification
 
@@ -401,7 +415,9 @@ How the client measures up against Chess.com's published rules is in
 
 ## Not included yet
 
-- Code signing and notarisation (macOS Gatekeeper and Windows SmartScreen will warn about unsigned builds).
+- Developer ID signing and notarisation on macOS, and Windows code signing. The macOS app is only ad-hoc signed
+  (no certificate), so Gatekeeper still blocks a downloaded copy until the user allows it; Windows SmartScreen
+  will warn about the unsigned installer.
 - Automatic updates.
 - Builds verified on Windows and Linux: the packaging configuration and CI job cover them, but only the macOS
   (Apple silicon) build has been built, run and tested.

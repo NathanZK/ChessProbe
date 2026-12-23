@@ -1,11 +1,11 @@
 // Collects the corresponding source of the GPL and LGPL components a desktop release contains (#1023) into one folder,
 // with a manifest of file names, SHA-256 hashes and origins: the Stockfish source archive of the release tag (made from a
 // clone whose commit is checked), Stockfish's AUTHORS and GPL text, its neural-network file (checked against its SHA-256),
-// the Eclipse Temurin source tarball of the pinned JDK build (checked against jdk.lock.json) and the `-sources.jar` of each
+// the Eclipse Temurin source tarball of the pinned JDK build (checked against jdk.lock.json), the `-sources.jar` of each
 // LGPL Java library the backend archive contains (checked against the SHA-1 Maven Central publishes next to it, which guards
-// the transfer, not the choice of version). libffmpeg's source is
-// only pointed to (a Chromium revision plus Electron's patches, which have no published hash). The release workflow uploads
-// the folder next to the installers; nothing here publishes anything.
+// the transfer, not the choice of version), and git archives, at pinned and checked commits, of the Hibernate repositories,
+// of Chromium's FFmpeg (libffmpeg) and of Electron's FFmpeg patches and build arguments. The release workflow uploads
+// the folder next to the installers; whoever publishes the release attaches it. Nothing here publishes anything.
 //
 // Usage: node scripts/release-sources.mjs --out=<folder>
 import { createHash } from 'node:crypto';
@@ -23,17 +23,16 @@ export function verifySha256(bytes, expected, label) {
   if (actual !== expected) throw new Error(`${label}: SHA-256 is ${actual} but ${expected} was reviewed`);
 }
 
-export function renderSources(entries, { version, pointers = [] }) {
+export function renderSources(entries, { version }) {
   return [
     `# Corresponding source of ChessProbe ${version}`,
     '',
-    'The source this folder collects: Stockfish (GPL), the Java runtime (GPL with the Classpath Exception) and the LGPL Java libraries. Each file below is in this folder; its SHA-256 is recorded here and its origin was checked by the build that made it. Source that is only pointed to, not collected, is listed after the table. Whether providing these satisfies the source obligations of the licences is a legal question that has not been settled (issue #1023).',
+    'The source of Stockfish (GPL), the Java runtime (GPL with the Classpath Exception), the LGPL Java libraries and Electron\'s libffmpeg (LGPL). These files are attached to the same GitHub release as the installers (https://github.com/NathanZK/ChessProbe/releases). Each file below has its SHA-256 recorded here and its origin checked by the build that made it.',
     '',
     '| File | SHA-256 | What it is | Origin |',
     '|---|---|---|---|',
     ...entries.map((e) => `| \`${e.file}\` | \`${e.sha256}\` | ${e.what} | ${e.origin} |`),
     '',
-    ...(pointers.length ? ['Only pointed to, not collected:', '', ...pointers.map((p) => `- ${p}`), ''] : []),
   ].join('\n');
 }
 
@@ -82,11 +81,26 @@ export async function collectSources({ out, lock, jdk, policy, fetchBytes, run, 
     if (createHash('sha1').update(jar).digest('hex') !== sha1) throw new Error(`${artifact}-${version}-sources.jar does not match the SHA-1 Maven Central publishes`);
     put(`${artifact}-${version}-sources.jar`, jar, `the source of ${artifact} ${version} (LGPL), as published next to the jar`, base);
   }
+
+  // What the -sources jars lack (build scripts), and libffmpeg: git archives of pinned commits.
+  const gitArchive = (url, ref, expected, name, what, paths = []) => {
+    const repo = join(scratch, name);
+    run('git', ['init', '--quiet', repo]);
+    run('git', ['-C', repo, 'fetch', '--depth', '1', url, ref]);
+    const got = run('git', ['-C', repo, 'rev-parse', 'FETCH_HEAD^{commit}']).toString().trim();
+    if (got !== expected) throw new Error(`${name}: ${ref} is commit ${got} but ${expected} was reviewed`);
+    const file = join(scratch, `${name}.tar.gz`);
+    run('git', ['-C', repo, 'archive', '--format=tar.gz', `--prefix=${name}/`, '-o', file, 'FETCH_HEAD', ...paths]);
+    put(`${name}.tar.gz`, readFileSync(file), what, `${url} (commit ${got})`);
+  };
+  for (const a of policy.sourceArchives) {
+    gitArchive(`https://github.com/${a.repository}.git`, `refs/tags/${a.tag}`, a.commit, `${a.name}-${a.tag}-source`, `the source of ${a.name} ${a.tag} (LGPL), with its build scripts`);
+  }
+  const ff = policy.runtimeComponents.find((c) => c.name.startsWith('libffmpeg'));
+  gitArchive('https://chromium.googlesource.com/chromium/third_party/ffmpeg.git', ff.commit, ff.commit, `FFmpeg-${ff.commit.slice(0, 12)}-source`, "the source of Electron's libffmpeg (LGPL), Chromium's copy of FFmpeg, unpatched");
+  gitArchive('https://github.com/electron/electron.git', `refs/tags/v${ff.electron}`, ff.electronCommit, `electron-v${ff.electron}-ffmpeg-patches`, 'the patches and build arguments Electron applies to that FFmpeg', ['patches/ffmpeg', 'build/args/ffmpeg.gn']);
   return entries;
 }
-
-/** What is pointed to rather than collected: the sources of the runtime components that have no published hash. */
-export const pointersOf = (policy) => (policy.runtimeComponents ?? []).filter((c) => c.profiles?.includes('desktop') && c.standard).map((c) => `${c.name}: ${c.source}`);
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 if (process.argv[1] === import.meta.filename) {
@@ -114,7 +128,7 @@ if (process.argv[1] === import.meta.filename) {
       scratch,
     });
     const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    writeFileSync(join(out, 'SOURCES.md'), renderSources(entries, { version, pointers: pointersOf(policy) }));
+    writeFileSync(join(out, 'SOURCES.md'), renderSources(entries, { version }));
     writeFileSync(join(out, 'SOURCES.json'), `${JSON.stringify(entries, null, 2)}\n`);
     console.log(`release-sources: ${entries.length} files in ${out}`);
   } finally {

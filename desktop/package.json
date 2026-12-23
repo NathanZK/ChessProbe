@@ -6,6 +6,7 @@
   "description": "Desktop shell for ChessProbe: starts the local backend and shows its UI in a window.",
   "author": "ChessProbe contributors",
   "license": "MIT",
+  "homepage": "https://nathanzk.github.io/ChessProbe/",
   "main": "dist/src/main.js",
   "engines": {
     "node": ">=22.12.0"
@@ -62,6 +63,7 @@
     "mac": {
       "target": ["dmg", "zip"],
       "category": "public.app-category.board-games",
+      "identity": "-",
       "icon": "resources/icon-mac.png",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
@@ -84,10 +86,11 @@
     },
     "linux": {
       "target": [
-        { "target": "AppImage", "arch": ["x64"] }
+        { "target": "deb", "arch": ["x64"] }
       ],
       "category": "Game",
       "executableName": "chessprobe",
+      "maintainer": "ChessProbe contributors <95658930+NathanZK@users.noreply.github.com>",
       "extraResources": [
         { "from": "resources/icon.png", "to": "icon.png" }
       ]
