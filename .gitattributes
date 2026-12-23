@@ -1,0 +1,4 @@
+# The same bytes on every system: licence texts are checked against recorded hashes, and Git on Windows would rewrite them.
+* text=auto eol=lf
+*.bat -text
+licenses/texts/** -text

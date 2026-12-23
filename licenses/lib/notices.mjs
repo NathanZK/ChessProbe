@@ -361,7 +361,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     if (bad) problems.push(`artwork ${a.name}: ${bad}`);
     const id = texts.file(a.textFile, `Licence text of ${a.name}, exactly as published at ${a.licenceSource}, retrieved ${a.retrieved}, for`, a.name);
     if (id === undefined) { problems.push(`artwork ${a.name}: licenses/texts/${a.textFile} is missing`); return ''; }
-    return [`### ${a.name}`, '', `- Author: ${a.author}`, `- Used under: ${a.spdx} (${a.option}); the file pages offer ${a.offered}`, `- Source: ${a.source}`, `- Used in: ${a.where}`, `- Licence text: ${id}`, ...(a.note ? [`- ${a.note}`] : [])].join('\n');
+    return [`### ${a.name}`, '', `- Author: ${a.author}`, `- Used under: ${a.spdx}${a.option ? ` (${a.option})` : ''}${a.offered ? `; the file pages offer ${a.offered}` : ''}`, `- Source: ${a.source}`, `- Used in: ${a.where}`, `- Licence text: ${id}`, ...(a.note ? [`- ${a.note}`] : [])].join('\n');
   });
   if (artworkSections.length) out.push('', '## Artwork', '', artworkSections.join('\n\n'));
   const generatedSections = (policy.generated ?? []).map((g) => [`### ${g.name}`, '', `- Made by: \`${g.generator}\`, a committed deterministic script of this repository; ${g.note}`, `- Licence: ${g.spdx} (original ChessProbe material)`, `- Used in: ${g.where}`].join('\n'));

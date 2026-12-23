@@ -537,6 +537,11 @@ test.describe('Journey J04: agreed analysis lifecycle', () => {
     await expect(tryAgain).toBeDisabled();
     await expect(tryAgain).toBeEnabled({ timeout: 8_000 });
     busy = false;
+    // The list is re-read every 2 s, so it must agree that the game now waits.
+    const games = withStatus({ analysisStatus: 'IN_PROGRESS', movesAnalysed: 12, movesTotal: 40 });
+    await page.route(/\/api\/games(\?.*)?$/, (route) =>
+      route.fulfill({ json: { content: games.map((g) => (g.id === 'game-102' ? { ...g, analysisStatus: 'WAITING' } : g)) } })
+    );
     await tryAgain.click();
     await expect(page.getByText(/engine is busy/i)).toHaveCount(0);
     await expect(blitz.getByText('Waiting…')).toBeVisible();

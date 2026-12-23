@@ -207,6 +207,17 @@ describe('Weakness Library build lifecycle (#917)', () => {
     expect(screen.queryByTestId('loss-share-bar')).not.toBeInTheDocument();
   });
 
+  it('tells a built, empty library how to get more games and leads to Import', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: true, newAnalyzedGames: 0, completedAt: null });
+    const onNavigateImport = vi.fn();
+    render(<WeaknessesList {...account} onNavigateImport={onNavigateImport} />);
+
+    expect(await screen.findByText('Import a longer period to give ChessProbe more games to compare.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Import' }));
+    expect(onNavigateImport).toHaveBeenCalled();
+  });
+
   it('closes the dialog and reloads when a rebuild replaced the weakness', async () => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster]);
     vi.mocked(api.getClusterPositions).mockRejectedValue(new Error('CLUSTER_SUPERSEDED'));
