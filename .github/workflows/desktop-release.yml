@@ -81,7 +81,7 @@ jobs:
           list=()
           [ "$MACOS" = "true" ] && list+=('"macos-latest"')
           [ "$WINDOWS" = "true" ] && list+=('"windows-latest"')
-          [ "$LINUX" = "true" ] && list+=('"ubuntu-22.04"')
+          [ "$LINUX" = "true" ] && list+=('"ubuntu-24.04"')
           [ "${#list[@]}" -gt 0 ] || { echo "::error::No platform selected."; exit 1; }
           echo "platforms=[$(IFS=,; echo "${list[*]}")]" >> "$GITHUB_OUTPUT"
 
@@ -214,6 +214,10 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.guard.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
+    # The Windows runner's default is PowerShell, which cannot run the commands below.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -230,8 +234,8 @@ jobs:
         with:
           node-version: '22'
       - name: Build the backend jar
-        working-directory: backend
-        run: ./gradlew bootJar
+        working-directory: desktop
+        run: npm run backend # stamps the desktop version into the jar; staging refuses one without it
       - name: Build the desktop interface export
         working-directory: frontend
         run: |
@@ -249,6 +253,11 @@ jobs:
         env:
           # Unsigned builds: never pick up a certificate that happens to be in the runner's keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Ad-hoc signature (mac.identity "-"): no certificate, not notarised. A bundle that fails this is reported "damaged".
+      - name: Check the signature of the whole app (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        working-directory: desktop
+        run: codesign --verify --deep --strict --verbose=2 release/mac-arm64/ChessProbe.app
       - name: Check the generated third-party notices of the staged package
         working-directory: desktop
         run: node --test scripts/notices.test.mjs
@@ -274,17 +283,31 @@ jobs:
         run: npm run test:desktop
         env:
           CHESSPROBE_DESKTOP_APP: ${{ github.workspace }}/desktop/release-journeys/mac-arm64/ChessProbe.app/Contents/MacOS/ChessProbe
-      - name: Smoke-test the packaged app (Linux, under a virtual display)
+      # What a user does: run the installer, then start the installed copy. Ubuntu 24.04 blocks an Electron sandbox that has
+      # no AppArmor profile; the .deb installs one, so only the installed copy can start there.
+      - name: Install the .deb and smoke-test the installed app (Linux, under a virtual display)
         if: ${{ runner.os == 'Linux' }}
         working-directory: desktop
         run: |
-          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
-          xvfb-run -a npm run smoke
+          sudo apt-get update
+          sudo apt-get install -y xvfb ./release/*.deb
+          xvfb-run -a npm run smoke -- /opt/ChessProbe/chessprobe
+      # The data directory's path has a space and a non-ASCII character here (#894).
+      - name: Run the installer and smoke-test the installed app (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        working-directory: desktop
+        run: |
+          installer="$(echo ./release/ChessProbe-*.exe)"
+          MSYS_NO_PATHCONV=1 "$installer" /S
+          app="$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name ChessProbe.exe | head -n 1)"
+          echo "installed: $app"
+          mkdir -p "$RUNNER_TEMP/Zoë Test"
+          TEMP="$RUNNER_TEMP\\Zoë Test" TMP="$RUNNER_TEMP\\Zoë Test" npm run smoke -- "$(cygpath -w "$app")"
       - name: Checksums
         working-directory: desktop/release
         shell: bash
         run: |
-          for file in *.dmg *.zip *.exe *.AppImage; do
+          for file in *.dmg *.zip *.exe *.deb; do
             [ -f "$file" ] || continue
             if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi
           done > "checksums-${{ matrix.os }}.txt"
@@ -296,7 +319,7 @@ jobs:
             desktop/release/*.dmg
             desktop/release/*.zip
             desktop/release/*.exe
-            desktop/release/*.AppImage
+            desktop/release/*.deb
             desktop/release/checksums-*.txt
           if-no-files-found: error
           retention-days: 14

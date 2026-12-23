@@ -53,11 +53,11 @@ The web application runs on PostgreSQL and the desktop build on SQLite (see
 - Database-backed integration tests extend `AbstractIntegrationTest` and must pass under both
   `./gradlew test` (PostgreSQL) and `./gradlew sqliteTest` (SQLite). Tag a test `postgres-only` only when it
   observes PostgreSQL internals.
-- The migration convention below applies to both baselines alike, with one difference: **from the first
-  desktop release the files under `db/sqlite` are frozen**, because every installed copy validates them
-  against its own database. From then on a schema change is a new, additive migration under `db/sqlite`,
-  even while the PostgreSQL baseline is still rewritten in place. `BaselineParityTest` reads every migration
-  of both engines, so the two still have to agree.
+- The migration convention below applies to the PostgreSQL baseline. **The files under `db/sqlite` are
+  frozen** from the first desktop release on, because every installed copy validates them against its own
+  database: a schema change is a new, additive migration under `db/sqlite`, even while the PostgreSQL
+  baseline is still rewritten in place. `BaselineParityTest` pins the SHA-256 of the SQLite baseline and
+  reads every migration of both engines, so the two still have to agree.
 
 ## Minimal issue contract and information layering
 

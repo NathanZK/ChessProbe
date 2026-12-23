@@ -1133,6 +1133,20 @@
     ],
     "comment": "Every image in a FROM line of backend/Dockerfile, by digest, with the upstream source tag its contents come from (checked against the Dockerfile by licenses/test/docker.test.mjs). Reviewed 2026-12-12 against the images themselves (/opt/java/openjdk/release, /etc/alpine-release, node -v); the source tags exist in the upstream repositories."
   },
+  "sourceArchives": [
+    {
+      "name": "hibernate-orm",
+      "repository": "hibernate/hibernate-orm",
+      "tag": "6.5.3",
+      "commit": "40dc19c48cf0184870b32e52aae200be951b2aa1"
+    },
+    {
+      "name": "hibernate-commons-annotations",
+      "repository": "hibernate/hibernate-commons-annotations",
+      "tag": "6.0.6.Final",
+      "commit": "36a98821b84ff44b9da09d66871917d1bddf95eb"
+    }
+  ],
   "runtimeComponents": [
     {
       "name": "Mantle (macOS framework used by Electron's Squirrel.Mac)",
@@ -1168,7 +1182,9 @@
       "spdx": "LGPL-2.1-or-later",
       "standard": "LGPL-2.1",
       "where": "every desktop package (libffmpeg.dylib, .so or .dll next to the Electron executable)",
-      "source": "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/9db86ce5b5b454dfc96c435f9f0723012980c37f and https://github.com/electron/electron/tree/v45.6.1/patches/ffmpeg",
+      "source": "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/9db86ce5b5b454dfc96c435f9f0723012980c37f and https://github.com/electron/electron/tree/v45.6.1/patches/ffmpeg; these source files are attached to the same GitHub release as the installers (https://github.com/NathanZK/ChessProbe/releases)",
+      "commit": "9db86ce5b5b454dfc96c435f9f0723012980c37f",
+      "electronCommit": "5be310e6f2e0fe786f6496fb7cfbf113f99c8139",
       "evidence": "Electron's build args (build/args/ffmpeg.gn at v45.6.1) set is_component_ffmpeg = true, ffmpeg_branding = Chromium and proprietary_codecs = false; the licence text of ffmpeg in LICENSES.chromium.html says most files are LGPL v2.1 or later and some optional parts are GPL; whether this build enables any GPL part was not established. Only the macOS arm64 build was inspected",
       "electron": "45.6.1",
       "profiles": [

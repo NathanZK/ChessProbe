@@ -2,6 +2,8 @@ package com.chessprobe.desktop
 
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
+import java.security.MessageDigest
+import java.util.HexFormat
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -19,6 +21,23 @@ class BaselineParityTest {
         return files.joinToString("\n") { file -> file.inputStream.bufferedReader().readText() }.lines().joinToString("\n") {
             it.substringBefore("--")
         }
+    }
+
+    @Test
+    fun `the released SQLite baseline is unchanged`() {
+        val file = PathMatchingResourcePatternResolver().getResource("classpath:db/sqlite/V1__baseline.sql")
+        // A Windows checkout may rewrite line endings, which Flyway ignores.
+        val text =
+            file.inputStream
+                .reader()
+                .use { it.readText() }
+                .replace("\r\n", "\n")
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        assertEquals(
+            "98036369551bcb6660ed8bec92c4fd552b39622674ec1549226188f6ca2cd578",
+            HexFormat.of().formatHex(digest),
+            "db/sqlite/V1__baseline.sql is frozen: installed desktop copies validate it. Add a new migration under db/sqlite instead.",
+        )
     }
 
     private val postgres = migrations("db/migration")

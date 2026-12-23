@@ -154,7 +154,7 @@ export function stockfishNotice({ policy, lock, custom }) {
   }
   const assets = Object.entries(lock.assets).map(([key, a]) => `  - ${key}: \`${a.name}\`, SHA-256 \`${a.sha256}\``);
   return [...source, '- The binary is the official release asset for the platform, pinned and checksummed in the build:', ...assets,
-    "- ChessProbe does not modify Stockfish. A release that is code-signed is the same program code re-signed (signing changes the file's bytes, not its code). Where the exact source archive and the network file will be attached to each release is tracked in issue #1023."].join('\n');
+    "- ChessProbe does not modify Stockfish. A release that is code-signed is the same program code re-signed (signing changes the file's bytes, not its code). The source archive and the network file are attached to the same GitHub release as the installers (<https://github.com/NathanZK/ChessProbe/releases>)."].join('\n');
 }
 
 /**

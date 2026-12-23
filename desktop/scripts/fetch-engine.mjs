@@ -63,7 +63,9 @@ export async function fetchEngine(
     const archive = join(work, asset.name);
     writeFileSync(archive, bytes);
     // shortcut: needs a tar that also reads zip (bsdtar: macOS, Windows 10+); to stage the Windows engine on Linux, add an unzip step.
-    execFileSync('tar', ['-xf', archive, '-C', work]);
+    // Windows' own tar reads zip; under Git Bash plain `tar` would be GNU tar, which does not.
+    const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-xf', archive, '-C', work]);
     copyFileSync(join(work, asset.binary), dest);
   } finally {
     rmSync(work, { recursive: true, force: true });

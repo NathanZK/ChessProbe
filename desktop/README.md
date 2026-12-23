@@ -149,8 +149,9 @@ page's saved state is written to disk every 3 seconds, so a crash loses at most 
 
 ## Not included yet
 
-- Code signing and macOS notarisation. The configuration is ready for signing (hardened runtime,
-  entitlements, nested binaries listed), but no certificate is configured and local builds are unsigned.
+- Developer ID signing and macOS notarisation. No certificate is configured: `npm run package` ad-hoc signs the
+  whole macOS app (`mac.identity` `-`, hardened runtime, entitlements), which keeps the bundle's signature valid but
+  does not satisfy Gatekeeper.
 - Automatic updates.
 - A licence audit of the Java libraries inside the backend jar.
 - Windows and Linux packages, and the smoke test on them, have not been run by anyone yet.

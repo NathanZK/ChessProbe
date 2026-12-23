@@ -132,6 +132,9 @@ class RecurringWeaknessDiscoveryConcurrencyTest {
         val doneLatch = CountDownLatch(concurrency)
         val successCount = AtomicInteger(0)
         val rejectedCount = AtomicInteger(0)
+        // The first job stays active until every caller has been answered; otherwise it can finish early and let a second one start.
+        val snapshot = CompletableFuture<PositionClusterSnapshot>()
+        whenever(clusteringService.generateClusterSnapshot(any(), any<ClusterType>(), any())).thenReturn(snapshot)
 
         for (i in 0 until concurrency) {
             Thread.ofVirtual().start {
@@ -151,6 +154,7 @@ class RecurringWeaknessDiscoveryConcurrencyTest {
 
         startLatch.countDown()
         assertTrue(doneLatch.await(5, TimeUnit.SECONDS), "All discovery submissions must settle")
+        snapshot.complete(PositionClusterSnapshot(accountId = testAccount.id, snapshotVersion = 1))
 
         // Exactly one submission must succeed; the rest must be rejected
         assertEquals(1, successCount.get(), "Only one active job must be permitted")
