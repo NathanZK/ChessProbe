@@ -7,6 +7,7 @@ import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.GameImportService
 import com.chessprobe.service.ImportJobStatusService
 import com.chessprobe.service.auth.AuthenticatedPrincipal
+import com.chessprobe.service.auth.UnauthenticatedException
 import com.chessprobe.web.OptionalAuthenticatedPrincipal
 import com.chessprobe.web.SessionAuthenticationFilter
 import jakarta.validation.Valid
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
@@ -82,30 +84,47 @@ class GameImportController(
             }
             accountOwnershipService.authorizeJobRead(job, principal)
         }
-        return ResponseEntity.ok(
-            JobStatusResponse(
-                jobId = job.id,
-                status = job.status,
-                gamesImported = job.gamesImported,
-                gamesSkipped = job.gamesSkipped,
-                gamesProcessed = job.gamesProcessed,
-                gamesFound = job.gamesFound,
-                failureReason = job.failureReason,
-                accountId = job.chessAccount?.id,
-                platform = job.chessAccount?.platform,
-                username = job.chessAccount?.username,
-                fromDate = job.fromDate,
-                toDate = job.toDate,
-                timeControls = job.timeControlsCsv?.split(','),
-                playerColor = job.playerColor,
-                multiPv = job.analysisMultiPv,
-                configurationState = job.configurationState.takeIf { job.chessAccount != null },
-                derivedStatus = importJobStatusService.derivedStatusFor(job),
-                maxEligibleGames = job.maxEligibleGames,
-                eligibleGamesSelected = job.maxEligibleGames?.let { job.eligibleGamesSelected },
-            ),
-        )
+        return ResponseEntity.ok(job.toJobStatusResponse())
     }
+
+    /**
+     * Retrieves the most recent import job of an account the caller is connected to, so a client that lost the job id
+     * can still show what became of the import. 204 when the account never had one.
+     */
+    @GetMapping("/games/import/latest")
+    fun getLatestImport(
+        @RequestParam accountId: UUID,
+        @RequestAttribute(name = SessionAuthenticationFilter.PRINCIPAL_ATTRIBUTE, required = false)
+        principal: AuthenticatedPrincipal?,
+    ): ResponseEntity<JobStatusResponse> {
+        val ownership = accountOwnershipService ?: throw com.chessprobe.service.AccountSelectionRequiredException()
+        ownership.requireOwnedAccount(accountId, principal ?: throw UnauthenticatedException())
+        val job = importJobStatusService.findLatestJob(accountId) ?: return ResponseEntity.noContent().build()
+        return ResponseEntity.ok(job.toJobStatusResponse())
+    }
+
+    private fun com.chessprobe.domain.AsyncJob.toJobStatusResponse(): JobStatusResponse =
+        JobStatusResponse(
+            jobId = id,
+            status = status,
+            gamesImported = gamesImported,
+            gamesSkipped = gamesSkipped,
+            gamesProcessed = gamesProcessed,
+            gamesFound = gamesFound,
+            failureReason = failureReason,
+            accountId = chessAccount?.id,
+            platform = chessAccount?.platform,
+            username = chessAccount?.username,
+            fromDate = fromDate,
+            toDate = toDate,
+            timeControls = timeControlsCsv?.split(','),
+            playerColor = playerColor,
+            multiPv = analysisMultiPv,
+            configurationState = configurationState.takeIf { chessAccount != null },
+            derivedStatus = importJobStatusService.derivedStatusFor(this),
+            maxEligibleGames = maxEligibleGames,
+            eligibleGamesSelected = maxEligibleGames?.let { eligibleGamesSelected },
+        )
 
     private fun com.chessprobe.domain.AsyncJob.toImportJobResponse(adopted: Boolean): ImportJobResponse =
         ImportJobResponse(

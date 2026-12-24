@@ -1,7 +1,7 @@
 import type { DemoRecording } from './recording';
 
 /** A recorded route, or one the demo answers itself. */
-export type DemoRouteName = keyof DemoRecording | 'continuation' | 'attempt' | 'event';
+export type DemoRouteName = keyof DemoRecording | 'latestImport' | 'continuation' | 'attempt' | 'event';
 
 interface DemoRoute {
   name: DemoRouteName;
@@ -29,6 +29,7 @@ const DEMO_ROUTES: DemoRoute[] = [
   route('recurringWeaknesses', 'GET', '/weaknesses/recurring', ['clusterType']),
   route('clusterPositions', 'GET', `/weaknesses/recurring/${ID}/positions`, ['page']),
   route('puzzles', 'GET', '/puzzles', ['playerColor', 'clusterId', 'clusterType', 'tag', 'timeControl', 'minMistakeCount']),
+  route('latestImport', 'GET', '/games/import/latest'),
   route('games', 'GET', '/games', ['page', 'size']),
   route('gameAnalysis', 'GET', `/games/${ID}/analysis`),
   route('weaknesses', 'GET', '/positions/weaknesses', ['playerColor', 'minEvalLoss', 'minMistakeCount', 'page', 'phase', 'timeControl']),

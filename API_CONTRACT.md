@@ -191,6 +191,11 @@ started, or any job of an account they are connected to (including a guest's);
 otherwise `403 FORBIDDEN`.
 There is at most one `QUEUED`/`PROCESSING` job per account.
 
+`GET /api/games/import/latest?accountId={uuid}` returns the same body for the
+account's most recent import, whatever its status, or `204 No Content` when it
+never had one. It needs a session connected to the account (`401`, `403`), and
+lets a client that lost the job id show what became of the import.
+
 `gamesFound` is the number of games Chess.com returned for the chosen time
 controls and period, whether newly imported or already stored; `0` means there
 was nothing in the period. `errorMessage` is always `null`: a failed job carries

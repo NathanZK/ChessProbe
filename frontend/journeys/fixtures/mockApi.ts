@@ -584,6 +584,8 @@ export async function setupJourneyApiMocks(
     })
   );
 
+  await page.route('**/api/games/import/latest*', (route) => route.fulfill({ status: 204, body: '' }));
+
   await page.route('**/api/games/import', async (route) => {
     if (!(await checkCsrf(route))) return;
     if (importConflict) {

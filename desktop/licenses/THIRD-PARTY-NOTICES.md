@@ -2,8 +2,8 @@
 
 ChessProbe's original material is under the MIT License, which applies only to material the project has the rights to; its text is in
 `ChessProbe-LICENSE.txt`, in the same folder as this file. The licences below are those of the separate components listed. The MIT License
-does not replace them or relicense them, and this list is not yet complete: the items still being resolved are named
-under "Not yet resolved" below.
+does not replace them or relicense them. An item whose origin, licence or attribution is still open is named under
+"Not yet resolved"; without that heading, there is none.
 
 ChessProbe is an independent project. It is not affiliated with or endorsed by Chess.com.
 
@@ -66,17 +66,21 @@ under its own licence; this file says where its licence text and source code are
   <https://github.com/hibernate/hibernate-commons-annotations/tree/6.0.6.Final>, and the `-sources.jar` next to each jar at
   <https://repo1.maven.org/maven2/org/hibernate/orm/hibernate-core/6.5.3.Final/>. Source archives of both tags and the
   `-sources.jar` files are attached to the same GitHub release as the installers (<https://github.com/NathanZK/ChessProbe/releases>).
+- The libraries are used in ChessProbe, and they and their use are covered by that licence. They come WITHOUT ANY WARRANTY (sections 15 and 16 of the licence). Hibernate's own source headers name the licence but no copyright holder; the project is at <https://hibernate.org/orm/>.
+- ChessProbe's own licence (MIT) lets you modify the application for your own use and reverse engineer it to debug such modifications.
+  ChessProbe's own source is at <https://github.com/NathanZK/ChessProbe>, under the release's tag.
 - To use a modified version of one of these libraries: each library is its own jar inside the backend archive, and
   the backend archive is a separate file in the application's resources (`Resources/backend/chessprobe-backend.jar` on
-  macOS; `resources/backend/` in the install folder on Windows; `/opt/ChessProbe/resources/backend/` on Linux). Replace
-  `BOOT-INF/lib/<library>-<version>.jar` with your jar **of the same file name, stored uncompressed** (for example
-  `zip -0 chessprobe-backend.jar BOOT-INF/lib/hibernate-core-6.5.3.Final.jar` run from a folder that contains that path); a
-  compressed nested jar is not loaded. This was tested on a copy of the macOS application, where the edited bundle then has to be
-  signed again (`codesign --force --deep --sign - ChessProbe.app`). On Linux the file belongs to root,
-  so the replacement needs `sudo`. The Windows and Linux procedures of the desktop
-  application have not been tested yet (issue #1025). Why Hibernate is pinned at 6.5.3.Final is
-  recorded in `docs/architecture/licensing.md` of the ChessProbe repository. Whether this satisfies section 6 of the LGPL for
-  a jar that contains the library is a legal question that has not been settled.
+  macOS; `resources\backend\` in the install folder on Windows; `/opt/ChessProbe/resources/backend/` on Linux). Replace
+  `BOOT-INF/lib/<library>-<version>.jar` with your jar **of the same file name, stored uncompressed**; a compressed nested
+  jar is not loaded. Close ChessProbe first, and run the command from a folder that contains that path:
+  - macOS: `zip -0 chessprobe-backend.jar BOOT-INF/lib/hibernate-core-6.5.3.Final.jar`, then sign the edited application
+    again (`codesign --force --deep --sign - ChessProbe.app`).
+  - Linux: the same `zip -0` command with `sudo`, because the file belongs to root.
+  - Windows, with 7-Zip: `7z u -tzip -mx=0 chessprobe-backend.jar BOOT-INF\lib\hibernate-core-6.5.3.Final.jar`.
+
+  These steps were tested with a marked `hibernate-core` on a copy of the macOS application and on the published 0.1.0 installers for
+  Windows and Ubuntu. Why Hibernate is pinned at 6.5.3.Final is recorded in `docs/architecture/licensing.md` of the ChessProbe repository.
 
 ## Where the licences of the libraries are
 

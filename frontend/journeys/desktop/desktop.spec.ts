@@ -453,7 +453,6 @@ test.describe.serial('ChessProbe desktop', () => {
   });
 
   test('interrupted import, on the page: the Import page says what became of the import the shell was killed during', async ({ desktop }) => {
-    test.fixme(true, 'Product defect: after the shell is killed during an import the Import page shows "No import yet." although the backend finished the import.');
     await desktop.launch({ dataDir: interrupted.dataDir });
     const page = desktop.page;
     const ended = await read<Job>(page, `/jobs/${interrupted.jobId}`);

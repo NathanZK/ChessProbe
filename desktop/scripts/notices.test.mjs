@@ -81,8 +81,9 @@ test('the generated notices for the real staged package are complete and keep th
   assert.match(text, /NOTICE \(META-INF\/NOTICE\.md\)/);
   assert.match(text, /This product includes the following softwares developed by David Crawshaw/);
   assert.match(text, /Embedded code: fastutil/);
-  // Items still being resolved are named, not hidden.
-  assert.match(text, /## Not yet resolved[\s\S]*Kotlin standard library/);
+  // The licences of the packages bundled inside the Swagger UI files are carried.
+  assert.match(text, /### swagger-ui 5\.31\.0[\s\S]*?- Bundled code: T\d+/);
+  assert.match(text, /Copyright \(c\) 2017 sudodoki/);
   // The owner's elections are recorded with their evidence.
   assert.match(text, /### logback-classic[\s\S]*?the project takes EPL-2\.0/);
   assert.match(text, /### jakarta\.persistence-api[\s\S]*?the project takes BSD-3-Clause/);
