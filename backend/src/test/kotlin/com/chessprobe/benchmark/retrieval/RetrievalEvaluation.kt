@@ -83,13 +83,13 @@ object RetrievalEvaluation {
 
     fun evaluateCorpus(
         positions: List<CorpusPosition>,
-        systemTerms: Map<UUID, Map<String, Double>>,
+        systemTerms: Map<UUID, Depth10Terms>,
         referenceTerms: Map<UUID, Map<String, Double>>,
         queryIds: List<UUID>,
         budgets: List<Int> = BUDGETS,
     ): CorpusReport {
         val byId = positions.associateBy { it.id }
-        val systemDocs = documents(positions, systemTerms)
+        val systemDocs = documents(positions, systemTerms.mapValues { it.value.corpus })
         val buildStart = System.nanoTime()
         val index = DynamicInvertedIndex(systemDocs)
         val coldBuildMs = (System.nanoTime() - buildStart) / 1e6
@@ -100,7 +100,7 @@ object RetrievalEvaluation {
         // Warm-up so the timed queries run on a warm JIT: every query at every budget, several times.
         repeat(WARM_UP_PASSES) {
             budgets.forEach { budget ->
-                queries.forEach { retrieve(index, systemTerms.getValue(it.id).keys, it, budget + 1) }
+                queries.forEach { retrieve(index, systemTerms.getValue(it.id).query.keys, it, budget + 1) }
             }
         }
 
@@ -109,7 +109,7 @@ object RetrievalEvaluation {
             budgets.flatMap { budget ->
                 queries.map { query ->
                     val started = System.nanoTime()
-                    val (hits, metrics) = retrieve(index, systemTerms.getValue(query.id).keys, query, budget + 1)
+                    val (hits, metrics) = retrieve(index, systemTerms.getValue(query.id).query.keys, query, budget + 1)
                     val latencyMs = (System.nanoTime() - started) / 1e6
                     val candidates = hits.map { it.positionId }.filter { it != query.id }.take(budget)
                     unique.getValue(budget) += candidates
@@ -133,7 +133,7 @@ object RetrievalEvaluation {
             corpusSize = positions.size,
             queryCount = queries.size,
             zeroTokenPositions = systemDocs.count { it.terms.isEmpty() },
-            zeroTokenQueries = queries.count { systemTerms.getValue(it.id).isEmpty() },
+            zeroTokenQueries = queries.count { systemTerms.getValue(it.id).query.isEmpty() },
             shortReferenceQueries = references.values.count { it.size < RetrievalMetrics.REFERENCE_SIZE },
             indexHeapBytes = index.estimatedHeapFootprintBytes(),
             coldBuildMs = coldBuildMs,
@@ -184,7 +184,7 @@ object RetrievalEvaluation {
      */
     fun evaluateMotifs(
         pools: MotifPools,
-        termsByFen: Map<String, Map<String, Double>>,
+        termsByFen: Map<String, Depth10Terms>,
     ): MotifReport {
         val results =
             pools.queries.map { query ->
@@ -195,14 +195,14 @@ object RetrievalEvaluation {
                             positionId = UUID.nameUUIDFromBytes(candidate.puzzleId.toByteArray()),
                             fen = candidate.fen,
                             canonicalFen = PositionDocument.canonicalizeFen(candidate.fen),
-                            terms = termsByFen.getValue(motifSearchFen(candidate.fen)),
+                            terms = termsByFen.getValue(motifSearchFen(candidate.fen)).corpus,
                             sideToMove = side,
                         )
                     }
                 val idToPuzzle = query.candidates.associateBy({ UUID.nameUUIDFromBytes(it.puzzleId.toByteArray()) }, { it.puzzleId })
                 val ranked =
                     DynamicInvertedIndex(docs)
-                        .retrieveCandidates(termsByFen.getValue(motifSearchFen(query.fen)).keys, side, query.candidates.size)
+                        .retrieveCandidates(termsByFen.getValue(motifSearchFen(query.fen)).query.keys, side, query.candidates.size)
                         .let { MaterialPreference.select(it, query.fen, query.candidates.size) }
                         .map { idToPuzzle.getValue(it.positionId) }
                 val positives = query.targetPositives.toSet()

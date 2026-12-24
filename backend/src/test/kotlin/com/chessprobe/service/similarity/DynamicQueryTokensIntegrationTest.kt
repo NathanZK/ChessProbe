@@ -194,7 +194,22 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
     private fun playedQuery(account: ChessAccount): Position {
         val hash = validator.positionHash(queryFen).also { createdHashes += it }
         jdbcTemplate.update("DELETE FROM position WHERE hash = ? AND id NOT IN (SELECT position_id FROM position_occurrence)", hash)
-        val position = positionRepository.save(Position(hash = hash, fen = queryFen))
+        return played(account, Position(hash = hash, fen = queryFen))
+    }
+
+    /** Another position of the account's, where the same line can be played. */
+    private fun playedElsewhere(account: ChessAccount): Position {
+        val fen = "4k3/8/8/8/8/8/7P/R3K3 w - - 0 1"
+        val hash = validator.positionHash(fen).also { createdHashes += it }
+        jdbcTemplate.update("DELETE FROM position WHERE hash = ? AND id NOT IN (SELECT position_id FROM position_occurrence)", hash)
+        return played(account, Position(hash = hash, fen = fen))
+    }
+
+    private fun played(
+        account: ChessAccount,
+        unsaved: Position,
+    ): Position {
+        val position = positionRepository.save(unsaved)
         val game = gameRepository.save(WeaknessTestFixtures.createGame(account = account))
         val occurrence = WeaknessTestFixtures.createOccurrence(game = game, position = position, account = account)
         occurrenceRepository.save(occurrence)
@@ -400,21 +415,31 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
     }
 
     @Test
-    fun `a line that gives no tokens says NO_DYNAMIC_TOKENS for either source`() {
+    fun `a line the engine left unfinished still finds matches, but is no candidate itself`() {
         val account = newAccount()
         val position = playedQuery(account)
-        engineReturns(line, TerminationReason.PLY_LIMIT)
+        val other = playedElsewhere(account)
+        stored(other)
+        engineReturns(line, TerminationReason.PV_EXHAUSTED)
 
-        val live = search(account)
+        val result = search(account)
 
-        assertEquals("NO_DYNAMIC_TOKENS" to "ENGINE", live.fallbackReason to live.queryTokensSource)
+        assertEquals(TacticalResolutionStatus.INCOMPLETE_LIMIT, artifactOf(position).resolutionStatus)
+        assertNull(result.fallbackReason)
+        assertEquals(listOf(other.id), result.results.map { it.positionId })
+    }
 
-        stored(position.also { jdbcTemplate.update("DELETE FROM position_continuation_artifact WHERE position_id = ?", it.id) })
+    @Test
+    fun `a line that gives no tokens says NO_DYNAMIC_TOKENS for either source`() {
+        val account = newAccount()
+        playedQuery(account)
         val tokenless: DynamicTacticalScorer = mock()
         whenever(tokenless.extractDynamicTokensFromResolved(any(), anyOrNull())).thenReturn(emptyMap())
 
+        val live = search(account, with = service(tokenless))
         val fromStore = search(account, with = service(tokenless))
 
+        assertEquals("NO_DYNAMIC_TOKENS" to "ENGINE", live.fallbackReason to live.queryTokensSource)
         assertEquals("NO_DYNAMIC_TOKENS" to "STORED", fromStore.fallbackReason to fromStore.queryTokensSource)
     }
 

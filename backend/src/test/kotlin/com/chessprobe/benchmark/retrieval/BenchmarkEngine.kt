@@ -21,6 +21,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
+ * One position's depth-10 terms: [corpus] as a candidate, empty for an unfinished line (`JpaPersonalDynamicCorpusProvider`),
+ * and [query] as the searched position, whose unfinished line counts too (`DynamicQueryResolver`).
+ */
+data class Depth10Terms(
+    val corpus: Map<String, Double>,
+    val query: Map<String, Double> = corpus,
+)
+
+/**
  * The production engine paths the benchmark measures, on one pinned binary. Each search starts its own one-thread
  * Stockfish process, so results do not depend on how many run at once.
  */
@@ -81,11 +90,10 @@ class BenchmarkEngine(
     }
 
     /**
-     * Depth-10 terms exactly as production stores them: the continuation path with its default limits, tokens only
-     * for a resolved line (`JpaPersonalDynamicCorpusProvider`). A time-out that persists, an engine error or an
-     * operational failure throws.
+     * Depth-10 terms exactly as production uses them, from the continuation path with its default limits. A time-out
+     * that persists, an engine error or an operational failure throws.
      */
-    fun depth10Terms(fen: String): Map<String, Double> {
+    fun depth10Terms(fen: String): Depth10Terms {
         val engineFen = if (fen.trim().split(" ").size == 4) "$fen 0 1" else fen
         val continuation =
             retryOnTimeout(fen) {
@@ -99,10 +107,10 @@ class BenchmarkEngine(
                     null
                 }
             }
+        val terms = scorer.extractDynamicTokensFromResolved(engineFen, continuation.resolvedMoves.joinToString(" "))
         return when (continuation.resolutionStatus) {
-            TacticalResolutionStatus.RESOLVED_QUIET, TacticalResolutionStatus.RESOLVED_TERMINAL ->
-                scorer.extractDynamicTokensFromResolved(engineFen, continuation.resolvedMoves.joinToString(" "))
-            TacticalResolutionStatus.INCOMPLETE_LIMIT -> emptyMap()
+            TacticalResolutionStatus.RESOLVED_QUIET, TacticalResolutionStatus.RESOLVED_TERMINAL -> Depth10Terms(terms, terms)
+            TacticalResolutionStatus.INCOMPLETE_LIMIT -> Depth10Terms(emptyMap(), terms)
             TacticalResolutionStatus.OPERATIONAL_FAILURE ->
                 error("Continuation failed (${continuation.terminationReason}) for $fen")
         }

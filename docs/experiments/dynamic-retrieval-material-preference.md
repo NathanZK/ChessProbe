@@ -158,7 +158,8 @@ penalty with a head of 10. No corpus is left that played no part.
 
 ## Not part of this change
 
-Measured on second only, with the smoothing index rather than the final rule:
+Measured on second only, with the smoothing index rather than the final rule. The first two were later measured on both
+corpora: [dynamic-retrieval-alternative-lines.md](dynamic-retrieval-alternative-lines.md).
 
 - **BM25F over alternative engine lines** (#816; depth-10 MultiPV 3, weight 0.25): recall@100 19.7 → 21.9 %, and the first
   motif result is right for 20 of 32 puzzles instead of 13. Needs another search and stored tokens for every position.
