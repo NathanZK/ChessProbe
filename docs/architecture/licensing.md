@@ -27,11 +27,38 @@ component under a copyleft licence is a legal question only where ChessProbe com
 | Component | Licence | How it is used | Reading (not a legal opinion) |
 |---|---|---|---|
 | Stockfish 19 | GPL-3.0-or-later | A separate program started as its own process, talking UCI over standard input and output; never linked | GPLv3 treats a separate program in an aggregate as not extending the licence to the other parts; the GPL text, the authors, the source tag and commit and the network file are carried. Whether a pointer to the source is enough to satisfy section 6 is a legal question (#1023) |
-| Hibernate ORM 6.5.3 (core, commons-annotations; community dialects on desktop) | LGPL-2.1-or-later | Unmodified libraries inside the backend archive | The LGPL text, source locations and a replacement procedure are carried; the procedure was tested on the Docker image (arm64; recorded in the description of PR #1035) and on macOS; Windows and Linux desktop are not yet tested. Whether it satisfies section 6 for a fat jar is a legal question (#1025) |
+| Hibernate ORM 6.5.3 (core, commons-annotations; community dialects on desktop) | LGPL-2.1-or-later | Unmodified libraries inside the backend archive, imported and extended by ChessProbe's code | Section 6 is followed: see [Hibernate and section 6](#hibernate-and-section-6-of-the-lgpl). For the desktop application every part is in place; for the Docker image the source archives still have to accompany a published image (#1018) |
 | Eclipse Temurin / OpenJDK runtime | GPL-2.0 with the Classpath Exception | The Java runtime of the image and the desktop application | Licence and per-module notices ship in the runtime's `legal/` folder; the source tag is recorded (#1023) |
 | Electron, Chromium, `libffmpeg`, Mantle, ReactiveObjC | MIT, BSD-style and others; `libffmpeg` is LGPL | The desktop window | Electron's own notice files ship in the package; see the desktop notices |
 | Alpine packages of the Docker image | GPL, LGPL, MPL, MIT, BSD and others | The base system of the image | `/licenses/alpine` lists every package with its licence, source archive and recipe and carries the texts and upstream notices found; corresponding-source analysis is open (#1023) |
 | Dual-licensed Java libraries | EPL-2.0, EDL, LGPL, GPL with the Classpath Exception | Libraries in the backend jar | The owner's election (#1026): EPL-2.0, or EDL where the library offers it; recorded with its evidence in `policy.json` |
+
+## Hibernate and section 6 of the LGPL
+
+The [FSF's page on the LGPL and Java](https://www.gnu.org/licenses/lgpl-java.html) says an application that imports an LGPL
+library, or extends its classes, may be distributed under its own licence if it follows section 6: users can put in a modified
+library, may reverse engineer the application to debug that, and get the library's source. ChessProbe takes that reading, the
+stricter one, so nothing depends on whether the application counts as a derivative work. The bundled archive is not an obstacle:
+section 6 asks for one of the options (a) to (e), and only (b) asks for a library already on the user's computer.
+
+| Section 6 asks for | Desktop application |
+|---|---|
+| Terms that permit modification and reverse engineering for debugging it | The MIT License; the notices say so |
+| A notice that the library is used and is under the LGPL, and a copy of the licence | `THIRD-PARTY-NOTICES.md`, in the package and under Help > Licences and Notices |
+| The library's source, offered from the same place (options a and d) | Source archives of both tags and the `-sources.jar` files, on the same GitHub release as the installers |
+| A way to run the application with a modified library | The replacement steps in the notices, tested on macOS, on the Docker image (arm64) and, on 2026-12-24, on the published 0.1.0 installers for Windows and Ubuntu 24.04: a marked `hibernate-core` was put in and the application's log named it |
+
+## Kotlin and Swagger UI
+
+- **Kotlin** (`kotlin-stdlib`, `kotlin-reflect`, Apache-2.0). The jars carry no NOTICE. Whether section 4(d) reaches the NOTICE of
+  JetBrains' repository, and whether the Boost licence's exception for object code covers Java bytecode, need no answer: the
+  notices carry the Apache-2.0 text, that NOTICE, the Boost text and the protobuf licence, which meets either reading (#1031).
+- **Swagger UI** (Apache-2.0). Its JavaScript files contain npm packages under MIT, BSD, ISC and Apache-2.0, which ask for their
+  own notices. `licenses/texts/THIRD-PARTY-swagger-ui-5.31.0.txt` carries them for every runtime package of its lock file, more
+  than the files are known to contain. The desktop application has the Swagger UI switched off, but its files are in the backend
+  archive. A new Swagger UI version needs a new file: read the licence files out of the npm packages its lock file names (#1019).
+
+These are the project's readings of the licence texts, not legal advice.
 
 ## Why Hibernate is pinned at 6.5.3
 
