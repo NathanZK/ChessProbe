@@ -1,26 +1,45 @@
 {
-  "comment": "Licence policy for the generated third-party notices (licenses/lib/notices.mjs). Every Java library in the backend jar of each distribution must be listed with its exact version, and the npm packages whose code or styles ship in the interface are listed here by hand and checked against the installed versions; a mismatch fails staging until reviewed. The list of shipped npm packages is NOT derived automatically from the build: when the interface gains a dependency, add it. `evidence` says where the licence was read: artifact (a licence/NOTICE file inside the jar), published POM, or upstream (repository at the release tag). `election` on a dual-licensed library is the option the project takes (owner decision on #1026, 2026-12-12: EPL-2.0, or EDL where the library offers it); `electionEvidence` says where the library offers it. Only options the library itself offers may be elected. `profiles` on a library says which builds ship it (the desktop application has the SQLite driver and the community dialects; the Docker image does not); without it every build ships it.",
+  "comment": "Licence policy for the generated third-party notices (licenses/lib/notices.mjs). Every Java library in the backend jar of each distribution must be listed with its exact version, and the npm packages whose code or styles ship in the interface are listed here and checked against the installed versions; a mismatch fails staging until reviewed. A production build of the interface fails when it compiles in an npm package that is not listed (licenses/lib/bundled-packages.cjs). `evidence` says where the licence was read: artifact (a licence/NOTICE file inside the jar), published POM, sources (the headers of the published source files, agreeing with the Maven metadata), or upstream (repository at the release tag). `election` on a dual-licensed library is the option the project takes (owner decision on #1026, 2026-12-12: EPL-2.0, or EDL where the library offers it); `electionEvidence` says where the library offers it. Only options the library itself offers may be elected. `notice.reviewed` is the version whose release tag was checked for a NOTICE file, and `notice.result` what was found. `copyright` names holders from the headers of the published source files. `profiles` on a library says which builds ship it (the desktop application has the SQLite driver and the community dialects; the Docker image does not); without it every build ships it.",
   "jars": {
     "HikariCP-6.3.3.jar": {
       "group": "com.zaxxer",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "6.3.3",
+        "result": "none"
+      },
+      "copyright": "Copyright (C) 2013-2019 Brett Wooldridge"
     },
     "angus-activation-2.0.3.jar": {
       "group": "org.eclipse.angus",
       "spdx": "BSD-3-Clause",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.0.3",
+        "result": "in jar"
+      }
     },
     "annotations-13.0.jar": {
       "group": "org.jetbrains",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "13.0",
+        "result": "not found",
+        "why": "no matching tag exists in the repository its POM names"
+      },
+      "copyright": "Copyright 2000-2013 JetBrains s.r.o.; Copyright 2006 Sascha Weinreuter"
     },
     "antlr4-runtime-4.13.2.jar": {
       "group": "org.antlr",
       "spdx": "BSD-3-Clause",
       "evidence": "upstream",
-      "textFile": "BSD-3-antlr4-4.13.2.txt"
+      "textFile": "BSD-3-antlr4-4.13.2.txt",
+      "notice": {
+        "reviewed": "4.13.2",
+        "result": "none"
+      }
     },
     "aspectjweaver-1.9.25.1.jar": {
       "group": "org.aspectj",
@@ -33,7 +52,11 @@
           "spdx": "BSD-3-Clause",
           "note": "covered by the licence files of the jar, which AspectJ lists in its own LICENSE-AspectJ.adoc"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "1.9.25.1",
+        "result": "none"
+      }
     },
     "byte-buddy-1.17.8.jar": {
       "group": "net.bytebuddy",
@@ -46,47 +69,101 @@
           "spdx": "BSD-3-Clause",
           "note": "its licence file is META-INF/licenses/ASM in the jar"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "1.17.8",
+        "result": "in jar"
+      }
     },
     "checker-qual-3.55.1.jar": {
       "group": "org.checkerframework",
       "spdx": "MIT",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.55.1",
+        "result": "none"
+      }
     },
     "chesslib-1.3.7.jar": {
       "group": "com.github.bhlangonijr",
       "spdx": "Apache-2.0",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notice": {
+        "reviewed": "1.3.7",
+        "result": "none"
+      },
+      "copyright": "Copyright 2017 Ben-Hur Carlos Vieira Langoni Junior"
     },
     "classmate-1.7.3.jar": {
       "group": "com.fasterxml",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "1.7.3",
+        "result": "in jar"
+      }
     },
     "commons-lang3-3.21.0.jar": {
       "group": "org.apache.commons",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.21.0",
+        "result": "in jar"
+      }
     },
     "fastutil-core-8.5.12.jar": {
       "group": "it.unimi.dsi",
       "spdx": "Apache-2.0",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notice": {
+        "reviewed": "8.5.12",
+        "result": "none"
+      },
+      "copyright": "Copyright (C) 2002-2023 Sebastiano Vigna; Copyright (C) 2003-2023 Paolo Boldi and Sebastiano Vigna",
+      "notices": [
+        {
+          "file": "CERN-fastutil-8.5.12.txt",
+          "label": "CERN permission notice for the sorting code, verbatim from the header of it/unimi/dsi/fastutil/BigArrays.java in the sources of fastutil-core 8.5.12",
+          "appendix": true
+        }
+      ],
+      "embeds": [
+        {
+          "prefix": "it/unimi/dsi/fastutil/BigArrays",
+          "name": "CERN sorting code (in BigArrays and the *Arrays and *BigArrays classes)",
+          "spdx": "CERN permission notice",
+          "note": "its notice, which must appear in supporting documentation, is carried above"
+        }
+      ]
     },
     "flyway-core-11.7.2.jar": {
       "group": "org.flywaydb",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "11.7.2",
+        "result": "none"
+      }
     },
     "flyway-database-postgresql-11.7.2.jar": {
       "group": "org.flywaydb",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "11.7.2",
+        "result": "none"
+      },
+      "copyright": "Copyright (C) 2010 - 2025 Red Gate Software Ltd"
     },
     "hibernate-commons-annotations-6.0.6.Final.jar": {
       "group": "org.hibernate.common",
       "spdx": "LGPL-2.1-or-later",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notice": {
+        "reviewed": "6.0.6.Final",
+        "result": "none"
+      }
     },
     "hibernate-community-dialects-6.5.3.Final.jar": {
       "group": "org.hibernate.orm",
@@ -94,7 +171,11 @@
       "evidence": "upstream",
       "profiles": [
         "desktop"
-      ]
+      ],
+      "notice": {
+        "reviewed": "6.5.3.Final",
+        "result": "none"
+      }
     },
     "hibernate-core-6.5.3.Final.jar": {
       "group": "org.hibernate.orm",
@@ -113,23 +194,40 @@
           "spdx": "MIT",
           "note": "one class that Hibernate copied into its own sources"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "6.5.3.Final",
+        "result": "none"
+      }
     },
     "hibernate-validator-8.0.3.Final.jar": {
       "group": "org.hibernate.validator",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "8.0.3.Final",
+        "result": "none"
+      }
     },
     "istack-commons-runtime-4.1.2.jar": {
       "group": "com.sun.istack",
       "spdx": "BSD-3-Clause",
       "evidence": "upstream",
-      "textFile": "BSD-3-istack-commons-4.1.2.txt"
+      "textFile": "BSD-3-istack-commons-4.1.2.txt",
+      "notice": {
+        "reviewed": "4.1.2",
+        "result": "not carried",
+        "why": "its BSD-3-Clause licence has no NOTICE clause, and the repository's NOTICE.md lists build and test tools that are not in the jar"
+      }
     },
     "jackson-annotations-2.21.jar": {
       "group": "com.fasterxml.jackson.core",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21",
+        "result": "in jar"
+      }
     },
     "jackson-core-2.21.7.jar": {
       "group": "com.fasterxml.jackson.core",
@@ -148,115 +246,208 @@
           "spdx": "MIT AND BSL-1.0",
           "note": "its licence files are META-INF/FastDoubleParser-LICENSE and FastDoubleParser-ThirdParty-LICENSE in the jar"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-databind-2.21.7.jar": {
       "group": "com.fasterxml.jackson.core",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-dataformat-toml-2.21.7.jar": {
       "group": "com.fasterxml.jackson.dataformat",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-dataformat-yaml-2.21.7.jar": {
       "group": "com.fasterxml.jackson.dataformat",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-datatype-jdk8-2.21.7.jar": {
       "group": "com.fasterxml.jackson.datatype",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-datatype-jsr310-2.21.7.jar": {
       "group": "com.fasterxml.jackson.datatype",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-module-kotlin-2.21.7.jar": {
       "group": "com.fasterxml.jackson.module",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jackson-module-parameter-names-2.21.7.jar": {
       "group": "com.fasterxml.jackson.module",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.21.7",
+        "result": "in jar"
+      }
     },
     "jakarta.activation-api-2.1.4.jar": {
       "group": "jakarta.activation",
       "spdx": "EPL-2.0 OR BSD-3-Clause OR GPL-2.0-only WITH Classpath-exception-2.0",
       "evidence": "artifact",
       "election": "BSD-3-Clause",
-      "electionEvidence": "the Eclipse Distribution License 1.0; the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR BSD-3-Clause OR GPL-2.0-only with Classpath-exception-2.0, its LICENSE.md is the EDL text and its POM lists EDL 1.0"
+      "electionEvidence": "the Eclipse Distribution License 1.0; the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR BSD-3-Clause OR GPL-2.0-only with Classpath-exception-2.0, its LICENSE.md is the EDL text and its POM lists EDL 1.0",
+      "notice": {
+        "reviewed": "2.1.4",
+        "result": "in jar"
+      }
     },
     "jakarta.annotation-api-2.1.1.jar": {
       "group": "jakarta.annotation",
       "spdx": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
       "evidence": "artifact",
       "election": "EPL-2.0",
-      "electionEvidence": "the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0, and its POM lists EPL 2.0 and GPL2 w/ CPE"
+      "electionEvidence": "the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0, and its POM lists EPL 2.0 and GPL2 w/ CPE",
+      "notice": {
+        "reviewed": "2.1.1",
+        "result": "in jar"
+      }
     },
     "jakarta.inject-api-2.0.1.jar": {
       "group": "jakarta.inject",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.0.1",
+        "result": "in jar"
+      }
     },
     "jakarta.persistence-api-3.1.0.jar": {
       "group": "jakarta.persistence",
       "spdx": "EPL-2.0 OR BSD-3-Clause",
       "evidence": "artifact",
       "election": "BSD-3-Clause",
-      "electionEvidence": "the Eclipse Distribution License 1.0; the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR BSD-3-Clause, and its POM lists EPL v2.0 and EDL v1.0"
+      "electionEvidence": "the Eclipse Distribution License 1.0; the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR BSD-3-Clause, and its POM lists EPL v2.0 and EDL v1.0",
+      "notice": {
+        "reviewed": "3.1.0",
+        "result": "in jar"
+      }
     },
     "jakarta.transaction-api-2.0.1.jar": {
       "group": "jakarta.transaction",
       "spdx": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
       "evidence": "artifact",
       "election": "EPL-2.0",
-      "electionEvidence": "the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0, and its POM lists EPL 2.0 and GPL2 w/ CPE"
+      "electionEvidence": "the jar's META-INF/NOTICE.md declares SPDX EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0, and its POM lists EPL 2.0 and GPL2 w/ CPE",
+      "notice": {
+        "reviewed": "2.0.1",
+        "result": "in jar"
+      }
     },
     "jakarta.validation-api-3.0.2.jar": {
       "group": "jakarta.validation",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "3.0.2",
+        "result": "carried"
+      },
+      "notices": [
+        {
+          "file": "NOTICE-jakarta.validation-api-3.0.2.md",
+          "label": "NOTICE.md of the jakartaee/validation repository at tag 3.0.2 (the jar does not carry it)"
+        }
+      ]
     },
     "jakarta.xml.bind-api-4.0.5.jar": {
       "group": "jakarta.xml.bind",
       "spdx": "BSD-3-Clause",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "4.0.5",
+        "result": "in jar"
+      }
     },
     "jandex-3.1.2.jar": {
       "group": "io.smallrye",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "3.1.2",
+        "result": "none"
+      },
+      "copyright": "Copyright 2013-2021 Red Hat, Inc., and individual contributors"
     },
     "jaxb-core-4.0.9.jar": {
       "group": "org.glassfish.jaxb",
       "spdx": "BSD-3-Clause",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "4.0.9",
+        "result": "in jar"
+      }
     },
     "jaxb-runtime-4.0.9.jar": {
       "group": "org.glassfish.jaxb",
       "spdx": "BSD-3-Clause",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "4.0.9",
+        "result": "in jar"
+      }
     },
     "jboss-logging-3.6.3.Final.jar": {
       "group": "org.jboss.logging",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "3.6.3.Final",
+        "result": "none"
+      },
+      "copyright": "Copyright 2023 Red Hat, Inc."
     },
     "jspecify-1.0.0.jar": {
       "group": "org.jspecify",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "1.0.0",
+        "result": "none"
+      },
+      "copyright": "Copyright 2018-2022 The JSpecify Authors."
     },
     "jul-to-slf4j-2.0.18.jar": {
       "group": "org.slf4j",
       "spdx": "MIT",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.0.18",
+        "result": "none"
+      }
     },
     "kotlin-reflect-2.1.0.jar": {
       "group": "org.jetbrains.kotlin",
@@ -265,7 +456,7 @@
       "notices": [
         {
           "file": "NOTICE-kotlin-2.1.0.txt",
-          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here as a precaution, not because it is known to be required"
+          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here because it concerns the library"
         },
         {
           "file": "BSD-3-protobuf-2.6.1.txt",
@@ -279,7 +470,11 @@
           "spdx": "BSD-3-Clause",
           "note": "74 relocated protobuf classes are in the jar; the BSD 3-clause text is carried above"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "2.1.0",
+        "result": "carried"
+      }
     },
     "kotlin-stdlib-2.1.0.jar": {
       "group": "org.jetbrains.kotlin",
@@ -288,7 +483,7 @@
       "notices": [
         {
           "file": "NOTICE-kotlin-2.1.0.txt",
-          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here as a precaution, not because it is known to be required"
+          "label": "NOTICE of the Kotlin repository at v2.1.0 (license/NOTICE.txt). It is headed for the Kotlin Compiler distribution and holds only JetBrains' copyright; the jars do not carry it, and it is carried here because it concerns the library"
         },
         {
           "file": "BSL-1.0-kotlin-stdlib-2.1.0.txt",
@@ -314,41 +509,84 @@
           "spdx": "BSL-1.0",
           "note": "Kotlin's license/README.md records MathJVM.kt as derived from boost special math functions (Copyright Eric Ford and Hubert Holin 2001); the Boost Software License is carried above"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "2.1.0",
+        "result": "carried"
+      }
     },
     "log4j-api-2.25.5.jar": {
       "group": "org.apache.logging.log4j",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.25.5",
+        "result": "in jar"
+      }
     },
     "log4j-to-slf4j-2.25.5.jar": {
       "group": "org.apache.logging.log4j",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.25.5",
+        "result": "in jar"
+      }
     },
     "logback-classic-1.5.34.jar": {
       "group": "ch.qos.logback",
       "spdx": "EPL-2.0 OR LGPL-2.1-only",
       "evidence": "upstream",
       "election": "EPL-2.0",
-      "electionEvidence": "the parent POM of logback 1.5.34 lists EPL-2.0 and LGPL-2.1-only; the project takes the EPL-2.0 option"
+      "electionEvidence": "the parent POM of logback 1.5.34 lists EPL-2.0 and LGPL-2.1-only; the project takes the EPL-2.0 option",
+      "notice": {
+        "reviewed": "1.5.34",
+        "result": "none"
+      }
     },
     "logback-core-1.5.34.jar": {
       "group": "ch.qos.logback",
       "spdx": "EPL-2.0 OR LGPL-2.1-only",
       "evidence": "upstream",
       "election": "EPL-2.0",
-      "electionEvidence": "the parent POM of logback 1.5.34 lists EPL-2.0 and LGPL-2.1-only; the project takes the EPL-2.0 option"
+      "electionEvidence": "the parent POM of logback 1.5.34 lists EPL-2.0 and LGPL-2.1-only; the project takes the EPL-2.0 option",
+      "notice": {
+        "reviewed": "1.5.34",
+        "result": "none"
+      }
     },
     "micrometer-commons-1.15.12.jar": {
       "group": "io.micrometer",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "1.15.12",
+        "result": "in jar"
+      },
+      "notices": [
+        {
+          "file": "MIT-micrometer-slf4j-1.15.12.txt",
+          "label": "MIT licence of the SLF4J code in io/micrometer/common/util/internal/logging, verbatim from the header of FormattingTuple.java in the sources of micrometer-commons 1.15.12",
+          "appendix": true
+        }
+      ],
+      "embeds": [
+        {
+          "prefix": "io/micrometer/common/util/internal/logging/FormattingTuple",
+          "name": "SLF4J code (FormattingTuple, MessageFormatter, InternalLogger and JdkLogger)",
+          "spdx": "MIT",
+          "note": "its licence is carried above"
+        }
+      ]
     },
     "micrometer-observation-1.15.12.jar": {
       "group": "io.micrometer",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "1.15.12",
+        "result": "in jar"
+      }
     },
     "networkanalysis-1.3.0.jar": {
       "group": "nl.cwts",
@@ -361,6 +599,17 @@
           "name": "fastutil",
           "spdx": "Apache-2.0",
           "note": "181 classes of fastutil are compiled into this jar (and also ship as fastutil-core 8.5.12, below)"
+        }
+      ],
+      "notice": {
+        "reviewed": "1.3.0",
+        "result": "none"
+      },
+      "notices": [
+        {
+          "file": "CERN-fastutil-8.5.12.txt",
+          "label": "CERN permission notice for the sorting code, verbatim from the header of it/unimi/dsi/fastutil/BigArrays.java in the sources of fastutil-core 8.5.12",
+          "appendix": true
         }
       ]
     },
@@ -375,52 +624,93 @@
           "spdx": "BSD-2-Clause",
           "note": "their licence files are under META-INF/licenses/ in the jar"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "42.7.14",
+        "result": "none"
+      }
     },
     "slf4j-api-2.0.18.jar": {
       "group": "org.slf4j",
       "spdx": "MIT",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.0.18",
+        "result": "none"
+      }
     },
     "snakeyaml-2.4.jar": {
       "group": "org.yaml",
       "spdx": "Apache-2.0",
-      "evidence": "published POM"
+      "evidence": "sources",
+      "notice": {
+        "reviewed": "2.4",
+        "result": "none"
+      },
+      "copyright": "Copyright (c) 2008, SnakeYAML; Copyright (c) 2008 Google Inc. (three files)"
     },
     "spring-aop-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-aspects-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-beans-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-boot-3.5.16.jar": {
       "group": "org.springframework.boot",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.5.16",
+        "result": "in jar"
+      }
     },
     "spring-boot-autoconfigure-3.5.16.jar": {
       "group": "org.springframework.boot",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.5.16",
+        "result": "in jar"
+      }
     },
     "spring-boot-jarmode-tools-3.5.16.jar": {
       "group": "org.springframework.boot",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.5.16",
+        "result": "in jar"
+      }
     },
     "spring-context-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-core-6.2.19.jar": {
       "group": "org.springframework",
@@ -445,67 +735,119 @@
           "spdx": "BSD-3-Clause",
           "note": "listed in the jar's META-INF/license.txt"
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-data-commons-3.5.13.jar": {
       "group": "org.springframework.data",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.5.13",
+        "result": "in jar"
+      }
     },
     "spring-data-jpa-3.5.13.jar": {
       "group": "org.springframework.data",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "3.5.13",
+        "result": "in jar"
+      }
     },
     "spring-expression-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-jcl-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-jdbc-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-orm-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-tx-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-web-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "spring-webmvc-6.2.19.jar": {
       "group": "org.springframework",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "6.2.19",
+        "result": "in jar"
+      }
     },
     "springdoc-openapi-starter-common-2.8.15.jar": {
       "group": "org.springdoc",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.8.15",
+        "result": "none"
+      }
     },
     "springdoc-openapi-starter-webmvc-api-2.8.15.jar": {
       "group": "org.springdoc",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.8.15",
+        "result": "none"
+      }
     },
     "springdoc-openapi-starter-webmvc-ui-2.8.15.jar": {
       "group": "org.springdoc",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.8.15",
+        "result": "none"
+      }
     },
     "sqlite-jdbc-3.49.1.0.jar": {
       "group": "org.xerial",
@@ -515,31 +857,52 @@
         {
           "file": "NOTICE-sqlite-jdbc-3.49.1.0.txt",
           "label": "NOTICE of the project's repository at this release (the jar carries LICENSE and LICENSE.zentus but not this file)"
+        },
+        {
+          "file": "ISC-sqlite-jdbc-3.49.1.0.txt",
+          "label": "ISC notices of David Crawshaw and Gauthier Roebroeck, verbatim from the headers of org/sqlite/Function.java and Collation.java in the sources of sqlite-jdbc 3.49.1.0",
+          "appendix": true
         }
       ],
       "profiles": [
         "desktop"
-      ]
+      ],
+      "notice": {
+        "reviewed": "3.49.1.0",
+        "result": "carried"
+      }
     },
     "swagger-annotations-jakarta-2.2.41.jar": {
       "group": "io.swagger.core.v3",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.2.41",
+        "result": "in jar"
+      }
     },
     "swagger-core-jakarta-2.2.41.jar": {
       "group": "io.swagger.core.v3",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.2.41",
+        "result": "in jar"
+      }
     },
     "swagger-models-jakarta-2.2.41.jar": {
       "group": "io.swagger.core.v3",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "2.2.41",
+        "result": "in jar"
+      }
     },
     "swagger-ui-5.31.0.jar": {
       "group": "org.webjars",
       "spdx": "Apache-2.0",
-      "evidence": "published POM",
+      "evidence": "upstream",
       "notices": [
         {
           "file": "NOTICE-swagger-ui-5.31.0.txt",
@@ -562,33 +925,57 @@
           "label": "licences and notices of the npm packages bundled inside the files of Swagger UI",
           "appendix": true
         }
-      ]
+      ],
+      "notice": {
+        "reviewed": "5.31.0",
+        "result": "carried"
+      }
     },
     "tomcat-embed-core-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "10.1.62",
+        "result": "in jar"
+      }
     },
     "tomcat-embed-el-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "10.1.62",
+        "result": "in jar"
+      }
     },
     "tomcat-embed-websocket-10.1.62.jar": {
       "group": "org.apache.tomcat.embed",
       "spdx": "Apache-2.0",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "10.1.62",
+        "result": "in jar"
+      }
     },
     "txw2-4.0.9.jar": {
       "group": "org.glassfish.jaxb",
       "spdx": "BSD-3-Clause",
-      "evidence": "artifact"
+      "evidence": "artifact",
+      "notice": {
+        "reviewed": "4.0.9",
+        "result": "in jar"
+      }
     },
     "webjars-locator-lite-1.1.3.jar": {
       "group": "org.webjars",
       "spdx": "MIT",
       "evidence": "upstream",
-      "textFile": "MIT-webjars-locator-lite-1.1.3.txt"
+      "textFile": "MIT-webjars-locator-lite-1.1.3.txt",
+      "notice": {
+        "reviewed": "1.1.3",
+        "result": "none"
+      }
     }
   },
   "npm": {
@@ -623,22 +1010,22 @@
     "@dnd-kit/core": {
       "version": "6.3.1",
       "spdx": "MIT",
-      "note": "a dependency of react-chessboard, compiled into the same chunk"
+      "note": "a dependency of react-chessboard, whose own files already contain its code"
     },
     "@dnd-kit/accessibility": {
       "version": "3.1.1",
       "spdx": "MIT",
-      "note": "a dependency of react-chessboard, compiled into the same chunk"
+      "note": "a dependency of react-chessboard, whose own files already contain its code"
     },
     "@dnd-kit/utilities": {
       "version": "3.2.2",
       "spdx": "MIT",
-      "note": "a dependency of react-chessboard, compiled into the same chunk"
+      "note": "a dependency of react-chessboard, whose own files already contain its code"
     },
     "@dnd-kit/modifiers": {
       "version": "9.0.0",
       "spdx": "MIT",
-      "note": "a dependency of react-chessboard, compiled into the same chunk"
+      "note": "a dependency of react-chessboard, whose own files already contain its code"
     },
     "lucide-react": {
       "version": "1.28.0",
@@ -666,35 +1053,51 @@
       "version": "vendored in next 16.4.5",
       "spdx": "MIT",
       "textPath": "next/dist/compiled/process/LICENSE",
-      "note": "the licence file Next.js ships with its vendored copy"
+      "note": "the licence file Next.js ships with its vendored copy",
+      "modules": [
+        "next/dist/compiled/process"
+      ]
     },
     {
       "name": "path-to-regexp (vendored inside Next.js)",
       "version": "vendored in next 16.4.5",
       "spdx": "MIT",
       "textPath": "next/dist/compiled/path-to-regexp/LICENSE",
-      "note": "the licence file Next.js ships with its vendored copy"
+      "note": "the licence file Next.js ships with its vendored copy",
+      "modules": [
+        "next/dist/compiled/path-to-regexp"
+      ]
     },
     {
       "name": "React and React DOM (canary build vendored inside Next.js)",
       "version": "19.3.0-canary-278794d7-20261002",
       "spdx": "MIT",
       "textPath": "next/dist/compiled/react/LICENSE",
-      "note": "the licence file Next.js ships with its vendored copy; the application's own React is the separate 19.2.8 package above"
+      "note": "the licence file Next.js ships with its vendored copy; the application's own React is the separate 19.2.8 package above",
+      "modules": [
+        "next/dist/compiled/react",
+        "next/dist/compiled/react-dom"
+      ]
     },
     {
       "name": "scheduler (vendored inside Next.js)",
       "version": "vendored in next 16.4.5",
       "spdx": "MIT",
       "textPath": "next/dist/compiled/scheduler/LICENSE",
-      "note": "the licence file Next.js ships with its vendored copy"
+      "note": "the licence file Next.js ships with its vendored copy",
+      "modules": [
+        "next/dist/compiled/scheduler"
+      ]
     },
     {
       "name": "react-server-dom-webpack (vendored inside Next.js)",
       "version": "vendored in next 16.4.5",
       "spdx": "MIT",
       "textPath": "next/dist/compiled/react-server-dom-webpack/LICENSE",
-      "note": "the licence file Next.js ships with its vendored copy"
+      "note": "the licence file Next.js ships with its vendored copy",
+      "modules": [
+        "next/dist/compiled/react-server-dom-webpack"
+      ]
     },
     {
       "name": "whatwg-fetch (polyfill for old browsers, inside the polyfills chunk)",
@@ -782,27 +1185,27 @@
     {
       "match": "@img/*",
       "reason": "native image libraries of sharp (next/image's optimiser), several under LGPL-3.0-or-later; a static export has no image optimiser",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check. The export check fails if any native or WebAssembly binary ships."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "sharp",
       "reason": "next/image's optimiser; not used by a static export",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "detect-libc",
       "reason": "dependency of sharp",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "semver",
       "reason": "dependency of sharp (nested under it)",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "@emnapi/*",
       "reason": "WebAssembly runtime for sharp",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "@next/swc-*",
@@ -812,74 +1215,89 @@
     {
       "match": "@next/env",
       "reason": "loads .env files at build and server time",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "@playwright/test",
       "reason": "optional peer of Next.js for testing",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "playwright",
       "reason": "test tooling pulled in by the Playwright peer",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "playwright-core",
       "reason": "test tooling pulled in by the Playwright peer",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "baseline-browser-mapping",
       "reason": "browser-support data used at build time",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "caniuse-lite",
       "reason": "browser-support data (CC-BY-4.0) used at build time",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "client-only",
       "reason": "marker package of styled-jsx",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "styled-jsx",
       "reason": "the interface uses no <style jsx>",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "nanoid",
       "reason": "Next.js's CSS pipeline (build time)",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "postcss",
       "reason": "Next.js's CSS pipeline (build time)",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "picocolors",
       "reason": "Next.js's CSS pipeline (build time)",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "source-map-js",
       "reason": "Next.js's CSS pipeline (build time)",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     },
     {
       "match": "tslib",
       "reason": "dependency of @swc/helpers whose used helpers are inlined",
-      "evidence": "Source maps of a production build of this interface (productionBrowserSourceMaps, 2026-12-11) name none of its code; see licenses/README.md to repeat that check."
+      "evidence": "A production build compiles none of its code into a chunk: licenses/lib/bundled-packages.cjs fails the build if it does."
     }
   ],
   "assets": [
     {
-      "pattern": "sounds/*.wav",
+      "pattern": "sounds/completion.wav",
       "status": "generated",
-      "note": "the four sound cues, generated by scripts/generate-sounds.mjs (#1020)"
+      "note": "a sound cue, generated by scripts/generate-sounds.mjs (#1020)"
+    },
+    {
+      "pattern": "sounds/correct.wav",
+      "status": "generated",
+      "note": "a sound cue, generated by scripts/generate-sounds.mjs (#1020)"
+    },
+    {
+      "pattern": "sounds/incorrect.wav",
+      "status": "generated",
+      "note": "a sound cue, generated by scripts/generate-sounds.mjs (#1020)"
+    },
+    {
+      "pattern": "sounds/move.wav",
+      "status": "generated",
+      "note": "a sound cue, generated by scripts/generate-sounds.mjs (#1020)"
     },
     {
       "pattern": "favicon.ico",
@@ -920,7 +1338,7 @@
   ],
   "nextCompiled": {
     "version": "16.4.5",
-    "comment": "The modules Next.js vendors under next/dist/compiled at the reviewed version. Next.js compiles some of them into the interface (see 'embedded'). When Next.js is upgraded this list changes, staging fails, and the new list must be reviewed with licenses/lib/bundle-packages.mjs (licenses/README.md).",
+    "comment": "The modules Next.js vendors under next/dist/compiled at the reviewed version. Next.js compiles some of them into the interface (see 'embedded'). When Next.js is upgraded this list changes, staging fails, and the new list must be reviewed; a production build also fails on one it compiles in that 'embedded' does not name (licenses/lib/bundled-packages.cjs).",
     "dirs": [
       "@babel",
       "@edge-runtime",
@@ -1182,5 +1600,16 @@
         "desktop"
       ]
     }
-  ]
+  ],
+  "websiteAssets": {
+    "site/favicon.svg": "the ChessProbe mark, see artwork",
+    "site/fonts/jetbrains-mono-latin.woff2": "JetBrains Mono, see fonts; the Latin subset taken from the interface build",
+    "site/fonts/plus-jakarta-sans-latin.woff2": "Plus Jakarta Sans, see fonts; the Latin subset taken from the interface build",
+    "site/img/decision-timing.webp": "a screenshot of ChessProbe in demo mode on made-up sample games, taken by scripts/capture-website-screenshots.mjs; the pieces in it are under artwork",
+    "site/img/game-analysis.webp": "a screenshot of ChessProbe in demo mode on made-up sample games, taken by scripts/capture-website-screenshots.mjs; the pieces in it are under artwork",
+    "site/img/practice.webp": "a screenshot of ChessProbe in demo mode on made-up sample games, taken by scripts/capture-website-screenshots.mjs; the pieces in it are under artwork",
+    "site/img/progress.webp": "a screenshot of ChessProbe in demo mode on made-up sample games, taken by scripts/capture-website-screenshots.mjs; the pieces in it are under artwork",
+    "site/img/weakness-library.webp": "a screenshot of ChessProbe in demo mode on made-up sample games, taken by scripts/capture-website-screenshots.mjs; the pieces in it are under artwork",
+    "site/site.css": "ChessProbe's own stylesheet"
+  }
 }
