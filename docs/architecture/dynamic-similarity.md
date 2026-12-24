@@ -6,13 +6,13 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
 
 ## Query Tokens
 
-`DynamicQueryResolver` builds the query the way the corpus is built, so a position scores the same as a query and as a candidate.
+`DynamicQueryResolver` builds the query the way the corpus is built, so a position with a finished line scores the same as a query and as a candidate.
 
 - A `position_continuation_artifact` that is `COMPLETED` and fully resolved under the current configuration hash is read as it is; no engine and no permit.
 - Anything else is resolved live (depth-10 nominal search plus forcing continuation) under the row's lease and saved to the shared `position` row, created for a FEN never seen (4-field canonical FEN plus `0 1`).
 - A second search for the same position waits for the lease holder, holding no permit.
 - The user-search claim ignores the retry limit, does not change the retry count and never downgrades a `COMPLETED` row.
-- A line that stays incomplete gives no tokens and is resolved again by the next search.
+- A line that stays incomplete still gives the query its tokens and is resolved again by the next search. In the corpus it gives none, so it is never a candidate. See [the experiment](../experiments/dynamic-retrieval-alternative-lines.md).
 - The corpus side comes from the same artifacts: after each completed import `SimilarityPreparationService` seeds a `PENDING` row for every position of the account and queues them on `DynamicContinuationCoordinator`, whose recovery sweep retries failures. While that preparation runs, each search rebuilds the index from the prepared positions only (it is cached once preparation has settled), and the response carries the progress.
 
 ## Two-Stage Retrieval Pipeline

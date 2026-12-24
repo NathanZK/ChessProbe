@@ -171,7 +171,7 @@ class RetrievalBenchmarkTask {
                 mapOf(
                     "id" to id,
                     "fen" to dataset.positions.first { it.id == id }.fen,
-                    "depth10" to systemTerms.getValue(id),
+                    "depth10" to systemTerms.getValue(id).query,
                     "depth16" to dataset.depth16.first { it.id == id }.tokens,
                 )
             }

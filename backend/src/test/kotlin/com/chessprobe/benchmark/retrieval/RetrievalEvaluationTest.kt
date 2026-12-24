@@ -25,7 +25,7 @@ class RetrievalEvaluationTest {
             c.id to mapOf("y" to 1.0),
             d.id to mapOf("x" to 1.0),
             black.id to mapOf("x" to 1.0, "y" to 1.0),
-        )
+        ).mapValues { Depth10Terms(it.value) }
     private val referenceTerms =
         mapOf(
             q.id to mapOf("r" to 1.0, "s" to 1.0),
@@ -80,10 +80,28 @@ class RetrievalEvaluationTest {
     @Test
     fun `a query with no depth-10 tokens is counted and retrieves nothing`() {
         val report =
-            RetrievalEvaluation.evaluateCorpus(positions, systemTerms + (q.id to emptyMap()), referenceTerms, listOf(q.id), listOf(3))
+            RetrievalEvaluation.evaluateCorpus(
+                positions,
+                systemTerms + (q.id to Depth10Terms(emptyMap())),
+                referenceTerms,
+                listOf(q.id),
+                listOf(3),
+            )
 
         assertEquals(1, report.zeroTokenQueries)
         assertEquals(emptyList<Any>(), report.perQuery.single().topCandidates)
+    }
+
+    @Test
+    fun `a query with an unfinished line searches with its tokens but is no candidate itself`() {
+        val unfinished = Depth10Terms(corpus = emptyMap(), query = mapOf("x" to 1.0, "y" to 1.0))
+
+        val report =
+            RetrievalEvaluation.evaluateCorpus(positions, systemTerms + (q.id to unfinished), referenceTerms, listOf(q.id, a.id), listOf(3))
+
+        assertEquals(1, report.zeroTokenPositions)
+        assertEquals(0, report.zeroTokenQueries)
+        assertEquals(listOf(listOf(c.id, a.id, d.id), listOf(d.id)), report.perQuery.map { it.topCandidates })
     }
 
     @Test
@@ -109,7 +127,9 @@ class RetrievalEvaluationTest {
                     ),
                 ),
             )
-        val terms = mapOf(query.fen to mapOf("y" to 1.0), a.fen + " 0 1" to mapOf("x" to 1.0), c.fen + " 0 1" to mapOf("y" to 1.0))
+        val terms =
+            mapOf(query.fen to mapOf("y" to 1.0), a.fen + " 0 1" to mapOf("x" to 1.0), c.fen + " 0 1" to mapOf("y" to 1.0))
+                .mapValues { Depth10Terms(it.value) }
 
         val report = RetrievalEvaluation.evaluateMotifs(MotifPools(listOf(query)), terms)
 
@@ -131,7 +151,7 @@ class RetrievalEvaluationTest {
             )
         val terms =
             listOf(q to mapOf("y" to 1.0), a to mapOf("x" to 1.0), black to mapOf("y" to 1.0))
-                .associate { (position, tokens) -> RetrievalEvaluation.motifSearchFen(position.fen) to tokens }
+                .associate { (position, tokens) -> RetrievalEvaluation.motifSearchFen(position.fen) to Depth10Terms(tokens) }
 
         val report = RetrievalEvaluation.evaluateMotifs(MotifPools(listOf(query)), terms)
 

@@ -5,7 +5,8 @@
 Recorded baseline for **dynamic** similar-position retrieval, from the manually triggered benchmark added in #823.
 It is the reference #816 compares against. Structural retrieval is #962.
 Production has since added `MaterialPreference` after the index; a run on current code includes it and is compared with this
-baseline in [dynamic-retrieval-material-preference.md](dynamic-retrieval-material-preference.md). The answer key is unchanged.
+baseline in [dynamic-retrieval-material-preference.md](dynamic-retrieval-material-preference.md). Queries also use their unfinished lines
+since [dynamic-retrieval-alternative-lines.md](dynamic-retrieval-alternative-lines.md). The answer key is unchanged.
 
 ## What is measured
 

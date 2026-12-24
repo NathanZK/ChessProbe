@@ -155,7 +155,6 @@ class DynamicQueryResolver(
             state.resolvedMoves.orEmpty(),
             state.achievedDepth ?: 0,
             QueryTokensSource.STORED,
-            state.isResolved(),
         )
 
     private fun computed(
@@ -170,25 +169,21 @@ class DynamicQueryResolver(
                 continuation.resolvedMoves.joinToString(" "),
                 continuation.achievedDepth,
                 QueryTokensSource.ENGINE,
-                continuation.resolutionStatus != TacticalResolutionStatus.INCOMPLETE_LIMIT,
             )
         }
 
-    /** An unfinished line gives no tokens, as in the corpus. */
+    /**
+     * Also for an unfinished line, which the corpus leaves out: a query without tokens finds nothing. Measured in
+     * docs/experiments/dynamic-retrieval-alternative-lines.md.
+     */
     private fun tokensFrom(
         fen: String,
         resolvedMoves: String,
         depth: Int,
         source: QueryTokensSource,
-        resolved: Boolean,
     ): QueryTokens {
         val moves = resolvedMoves.split(" ").filter(String::isNotBlank)
-        val tokens =
-            if (resolved && moves.isNotEmpty()) {
-                dynamicScorer.extractDynamicTokensFromResolved(fen, resolvedMoves)
-            } else {
-                emptyMap()
-            }
+        val tokens = dynamicScorer.extractDynamicTokensFromResolved(fen, resolvedMoves)
         val reason =
             when {
                 moves.isEmpty() -> "NO_QUERY_PV"
