@@ -24,6 +24,10 @@ class ImportJobStatusService(
         asyncJobRepository.findByIdWithAccount(id)
             ?: asyncJobRepository.findById(id).orElseThrow { NoSuchElementException("Job not found: $id") }
 
+    /** The account's most recent import job in any state, or `null` when it never had one. */
+    fun findLatestJob(accountId: UUID): AsyncJob? =
+        asyncJobRepository.findFirstByChessAccountIdOrderByCreatedAtDesc(accountId)?.let { findJob(it.id) }
+
     /**
      * Derived-processing status for **this job's requested archive range only**.
      *

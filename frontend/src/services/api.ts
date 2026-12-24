@@ -1428,6 +1428,17 @@ export async function fetchClusterFreshness(accountId?: string, username?: strin
   return await response.json();
 }
 
+/** The account's most recent import, whatever its state, or null when it never had one (204). */
+export async function fetchLatestImport(accountId: string): Promise<JobStatusResponse | null> {
+  const response = await apiFetch(`${API_BASE_URL}/games/import/latest?accountId=${encodeURIComponent(accountId)}`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to read the latest import: ${response.status}`);
+  }
+  return response.status === 204 ? null : await response.json();
+}
+
 /** The account's running discovery job, or null when none is running (204). */
 export async function fetchActiveDiscoveryJob(
   accountId?: string,

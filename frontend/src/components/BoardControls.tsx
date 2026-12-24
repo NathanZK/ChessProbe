@@ -63,9 +63,9 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
 }) => {
   const next = nextNames(nextLabel);
   return (
-    <div className="flex items-center justify-between gap-1.5 p-2.5 whitespace-nowrap bg-slate-900 rounded-xl border border-slate-800 shadow-md">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 p-2.5 whitespace-nowrap bg-slate-900 rounded-xl border border-slate-800 shadow-md">
       {/* < and > Move Navigation with Keyboard Indicator */}
-      <div className="flex items-center space-x-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           onClick={onUndo}
           disabled={!canUndo}
@@ -98,7 +98,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
       </div>
 
       {/* Action Controls: Sound Toggle, Flip, Hint, Prev Puzzle & Next Puzzle */}
-      <div className="flex items-center space-x-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {onToggleSound && (
           <button
             onClick={onToggleSound}
