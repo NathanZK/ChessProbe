@@ -38,6 +38,9 @@ interface AsyncJobRepository : JpaRepository<AsyncJob, UUID> {
         statuses: List<String>,
     ): AsyncJob?
 
+    /** The most recently created job of account [chessAccountId], whatever its status, or `null` when it has none. */
+    fun findFirstByChessAccountIdOrderByCreatedAtDesc(chessAccountId: UUID): AsyncJob?
+
     /**
      * Job [id] with its chess account fetched eagerly, unlocked.
      *

@@ -74,6 +74,27 @@ class OwnerScopedAccessIntegrationTest {
     }
 
     @Test
+    fun `the latest import is found by account, for a connected user only`() {
+        val owner = session("owner-${UUID.randomUUID()}")
+        val other = session("other-${UUID.randomUUID()}")
+        val username = "latest-${UUID.randomUUID()}"
+        val accountId = accountId(claim(owner, username))
+        val path = "/api/games/import/latest?accountId=$accountId"
+
+        assertEquals(HttpStatus.NO_CONTENT, get(path, owner).statusCode, "an account that never had an import")
+
+        val jobId = objectMapper.readTree(startImport(owner, username, accountId).body).path("jobId").asText()
+        val latest = get(path, owner)
+        assertEquals(HttpStatus.OK, latest.statusCode)
+        val body = objectMapper.readTree(latest.body)
+        assertEquals(jobId, body.path("jobId").asText())
+        assertEquals(accountId, body.path("accountId").asText())
+
+        assertEquals(HttpStatus.FORBIDDEN, get(path, other).statusCode)
+        assertEquals(HttpStatus.UNAUTHORIZED, get(path, null).statusCode)
+    }
+
+    @Test
     fun `guest can read an unconnected username and two users can connect the same account`() {
         val owner = session("owner-${UUID.randomUUID()}")
         val other = session("other-${UUID.randomUUID()}")

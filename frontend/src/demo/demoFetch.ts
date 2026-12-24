@@ -3,6 +3,8 @@ import { DEMO_MESSAGE, reportDemoUnsupported } from './demoMode';
 import type { DemoRecording, RecordedRoute } from './recording';
 import { demoKey, type DemoRouteName } from './routes';
 
+type Request = { key: string; params: URLSearchParams; body: Record<string, unknown> };
+type Answer = (request: Request) => Response | null;
 type Counts = { solvedCount: number; failedCount: number; bestSolvedMs?: number | null };
 
 const json = (body: unknown, status = 200): Response =>
@@ -46,9 +48,6 @@ export function createDemoFetch(data: DemoRecording): (input: string, init?: Req
     return { ...start, solvedCount: start.solvedCount + visit.solvedCount, failedCount: start.failedCount + visit.failedCount };
   };
 
-  type Request = { key: string; params: URLSearchParams; body: Record<string, unknown> };
-  type Answer = (request: Request) => Response | null;
-
   const recordAttempt: Answer = ({ body }) => {
     const key = body.positionId ? `id:${body.positionId}` : `fen:${fenKey(String(body.fen ?? ''))}`;
     const visit = attempts.get(key) ?? { solvedCount: 0, failedCount: 0 };
@@ -67,6 +66,7 @@ export function createDemoFetch(data: DemoRecording): (input: string, init?: Req
 
   /** The routes answered other than by their recorded body; null means not answerable. */
   const answers: Partial<Record<DemoRouteName, Answer>> = {
+    latestImport: () => new Response(null, { status: 204 }),
     continuation: () => json({ error: 'No continuation in the demo' }, 404),
     event: ({ body }) => json({ submissionId: body.submissionId }),
     attempt: recordAttempt,

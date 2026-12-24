@@ -2,7 +2,7 @@
 
 # REST API reference (generated)
 
-39 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
+40 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
 This lists what the code maps; behaviour and access rules are documented by hand in
 [`API_CONTRACT.md`](../../API_CONTRACT.md) and the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -25,6 +25,7 @@ CSRF and filter rules are not visible here.
 | POST | `/api/dev/session` | [DevSessionController](#devsessioncontroller) |
 | GET | `/api/games` | [GameController](#gamecontroller) |
 | POST | `/api/games/import` | [GameImportController](#gameimportcontroller) |
+| GET | `/api/games/import/latest` | [GameImportController](#gameimportcontroller) |
 | GET | `/api/games/{id}/analysis` | [GameAnalysisController](#gameanalysiscontroller) |
 | POST | `/api/games/{id}/analyze` | [GameAnalysisController](#gameanalysiscontroller) |
 | GET | `/api/jobs/{id}` | [GameImportController](#gameimportcontroller) |
@@ -123,6 +124,7 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/GameImportController
 |---|---|---|---|---|---|---|
 | POST | `/api/games/import` | `importGames` |  | [ImportGamesRequest](#importgamesrequest) | ResponseEntity&lt;[ImportJobResponse](#importjobresponse)&gt; | optional |
 | GET | `/api/jobs/{id}` | `getJobStatus` | path `id` (UUID) |  | ResponseEntity&lt;[JobStatusResponse](#jobstatusresponse)&gt; | optional |
+| GET | `/api/games/import/latest` | `getLatestImport` | query `accountId` (UUID) |  | ResponseEntity&lt;[JobStatusResponse](#jobstatusresponse)&gt; | optional |
 
 ### LongDecisionController
 

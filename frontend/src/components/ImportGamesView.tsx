@@ -8,6 +8,7 @@ import {
   startImportJob,
   startAccountImportJob,
   pollJobStatus,
+  fetchLatestImport,
   ImportStartError,
   JobStatusResponse,
 } from '../services/api';
@@ -189,6 +190,23 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
   const prevPolledJobRef = useRef<{ jobId: string; status: string } | null>(
     activeJob ? { jobId: activeJob.jobId, status: activeJob.status } : null
   );
+
+  // A browser with no record (closed or crashed too early, #979) asks the server for the account's latest import.
+  const lookupAccountId = hasConnectedAccount ? connectedAccountId : undefined;
+  useEffect(() => {
+    if (!lookupAccountId || activeJobStore.getSnapshot()) return;
+    let cancelled = false;
+    fetchLatestImport(lookupAccountId)
+      .then((job) => {
+        // An import started meanwhile is newer than this answer.
+        if (cancelled || !job || isStartingRef.current || activeJobStore.getSnapshot()) return;
+        updateActiveJobRef.current(isImportRunning(job) ? { ...job, resumed: true } : job);
+      })
+      .catch((err: unknown) => console.warn('Could not read the latest import:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupAccountId]);
 
   // Resume polling on mount or tab change if activeJob is still processing
   const polledJobId = activeJob?.jobId;

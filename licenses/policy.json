@@ -99,7 +99,21 @@
     "hibernate-core-6.5.3.Final.jar": {
       "group": "org.hibernate.orm",
       "spdx": "LGPL-2.1-or-later",
-      "evidence": "upstream"
+      "evidence": "upstream",
+      "notices": [
+        {
+          "file": "MIT-checker-framework-hibernate-6.5.3.txt",
+          "label": "Checker Framework, from the header of org/hibernate/internal/util/NullnessUtil.java in the sources of hibernate-core 6.5.3.Final"
+        }
+      ],
+      "embeds": [
+        {
+          "prefix": "org/hibernate/internal/util/NullnessUtil",
+          "name": "Checker Framework nullness utility",
+          "spdx": "MIT",
+          "note": "one class that Hibernate copied into its own sources"
+        }
+      ]
     },
     "hibernate-validator-8.0.3.Final.jar": {
       "group": "org.hibernate.validator",
@@ -255,7 +269,7 @@
         },
         {
           "file": "BSD-3-protobuf-2.6.1.txt",
-          "label": "Google protobuf 2.6.1 LICENSE (BSD 3-clause), verbatim from github.com/protocolbuffers/protobuf at v2.6.1. kotlin-reflect embeds a relocated protobuf-lite 2.6.1-1 (libraries/reflect/build.gradle.kts of the Kotlin repository at v2.1.0); the Kotlin repository does not itself list protobuf or give its licence, so this attribution rests on the artifact being Google's protobuf 2.6.1 and is not confirmed by JetBrains"
+          "label": "Google protobuf 2.6.1 LICENSE (BSD 3-clause), verbatim from github.com/protocolbuffers/protobuf at v2.6.1. kotlin-reflect embeds a relocated protobuf-lite 2.6.1-1, which the Kotlin repository at v2.1.0 builds from com.google.protobuf:protobuf-java 2.6.1 (dependencies/protobuf/protobuf-relocated/build.gradle.kts, libraries/reflect/build.gradle.kts)"
         }
       ],
       "embeds": [
@@ -542,6 +556,11 @@
         {
           "file": "NOTICE-swagger-ui-standalone-preset-5.31.0.txt",
           "label": "third-party licence notice named by swagger-ui-standalone-preset.js, from the swagger-ui-dist 5.31.0 package (the bundle files of the webjar and of swagger-ui-dist are byte-identical)"
+        },
+        {
+          "file": "THIRD-PARTY-swagger-ui-5.31.0.txt",
+          "label": "licences and notices of the npm packages bundled inside the files of Swagger UI",
+          "appendix": true
         }
       ]
     },
@@ -735,18 +754,6 @@
     }
   ],
   "pending": [
-    {
-      "item": "Kotlin standard library and kotlin-reflect: whether the upstream NOTICE and the notices of the code derived from GWT, Guava, boost and protobuf are legally required for the compiled jars",
-      "status": "the conservative set is carried (Apache-2.0 text, the Kotlin NOTICE, the Boost text, the protobuf licence); JetBrains' own jars carry none of them, and whether Apache-2.0 section 4(d) or the BSD attribution applies to the binary jars is a legal question that has not been settled; the protobuf attribution is inferred from the artifact being protobuf 2.6.1 and is not stated by the Kotlin repository",
-      "issue": 1031,
-      "java": true
-    },
-    {
-      "item": "Swagger UI webjar: the full licence texts of the npm packages bundled inside swagger-ui-bundle.js and its siblings",
-      "status": "the notices that swagger-ui publishes for these files (its NOTICE and the four *.LICENSE.txt files of swagger-ui-dist 5.31.0, whose bundle files are byte-identical to the webjar's) are carried; they are the banner comments of the bundled packages, not their full licence texts, and whether that is enough is a legal question that has not been settled; the desktop profile has the Swagger UI disabled but the files remain in the jar",
-      "issue": 1019,
-      "java": true
-    },
     {
       "item": "Copyright notices of Alpine packages in the Docker image: alpine-base, alpine-keys and musl-locales-lang (MIT, no copyright holder is published), any third-party code compiled into other Alpine packages that the search did not find, and the corresponding-source analysis of the GPL, LGPL and MPL packages",
       "status": "the licence texts and the upstream notice files found are carried in /licenses/alpine; the search covered the licence-like files at the top of each source archive and the bundled-code notices named in its notices, not every source file; whether naming the Alpine source locations satisfies the source obligations is a legal question that has not been settled (issue #1023)",
