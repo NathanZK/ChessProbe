@@ -1,7 +1,10 @@
 package com.chessprobe.benchmark.retrieval
 
 import com.chessprobe.similarity.DynamicInvertedIndex
+import com.chessprobe.similarity.MaterialPreference
 import com.chessprobe.similarity.PositionDocument
+import com.chessprobe.similarity.ScoredCandidate
+import com.chessprobe.similarity.TraversalMetrics
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -70,8 +73,9 @@ data class MotifReport(
 )
 
 /**
- * The measurement: production [DynamicInvertedIndex] over depth-10 tokens is the system; an exhaustive BM25 ranking
- * over Depth-16 tokens (the same index class, asked for every position) is the reference.
+ * The measurement: production retrieval over depth-10 tokens ([DynamicInvertedIndex], then [MaterialPreference]) is the
+ * system; an exhaustive BM25 ranking over Depth-16 tokens (the index alone, asked for every position) is the reference.
+ * The recorded #823 baseline is the system without [MaterialPreference].
  */
 object RetrievalEvaluation {
     val BUDGETS = listOf(50, 80, 100, 200, 500, 1000)
@@ -96,7 +100,7 @@ object RetrievalEvaluation {
         // Warm-up so the timed queries run on a warm JIT: every query at every budget, several times.
         repeat(WARM_UP_PASSES) {
             budgets.forEach { budget ->
-                queries.forEach { index.retrieveCandidates(systemTerms.getValue(it.id).keys, it.side, budget + 1) }
+                queries.forEach { retrieve(index, systemTerms.getValue(it.id).keys, it, budget + 1) }
             }
         }
 
@@ -104,7 +108,9 @@ object RetrievalEvaluation {
         val perQuery =
             budgets.flatMap { budget ->
                 queries.map { query ->
-                    val (hits, metrics) = index.retrieveCandidatesWithMetrics(systemTerms.getValue(query.id).keys, query.side, budget + 1)
+                    val started = System.nanoTime()
+                    val (hits, metrics) = retrieve(index, systemTerms.getValue(query.id).keys, query, budget + 1)
+                    val latencyMs = (System.nanoTime() - started) / 1e6
                     val candidates = hits.map { it.positionId }.filter { it != query.id }.take(budget)
                     unique.getValue(budget) += candidates
                     val reference = references.getValue(query.id)
@@ -116,7 +122,7 @@ object RetrievalEvaluation {
                         averagePrecision = RetrievalMetrics.averagePrecision(candidates, reference),
                         referenceSize = reference.take(RetrievalMetrics.REFERENCE_SIZE).size,
                         postingsVisited = metrics.postingsVisited,
-                        latencyMs = metrics.traversalLatencyMs,
+                        latencyMs = latencyMs,
                         candidatesSha256 = sha256(candidates.joinToString(",")),
                         reference = reference.take(RetrievalMetrics.REFERENCE_SIZE),
                         topCandidates = candidates.take(TOP_CANDIDATES),
@@ -142,6 +148,17 @@ object RetrievalEvaluation {
         )
     }
 
+    /** The candidates production would pass on, with the cost of reading the index. */
+    private fun retrieve(
+        index: DynamicInvertedIndex,
+        terms: Set<String>,
+        query: CorpusPosition,
+        budget: Int,
+    ): Pair<List<ScoredCandidate>, TraversalMetrics> {
+        val (matches, metrics) = index.retrieveCandidatesWithMetrics(terms, query.side, Int.MAX_VALUE)
+        return MaterialPreference.select(matches, query.fen, budget) to metrics
+    }
+
     /** The query's Depth-16 ranking, best first, query excluded, positive scores only; R is its first 10. */
     fun referenceRanking(
         positions: List<CorpusPosition>,
@@ -161,7 +178,7 @@ object RetrievalEvaluation {
             .filter { it != query.id }
 
     /**
-     * Each query ranks only its own pool, by production BM25 over depth-10 tokens. As in #607 the whole pool is ranked:
+     * Each query ranks only its own pool, by production retrieval over depth-10 tokens. As in #607 the whole pool is ranked:
      * every candidate is indexed with the query's side to move, so the index's side filter drops none of them.
      * [termsByFen] is keyed by [motifSearchFen].
      */
@@ -186,6 +203,7 @@ object RetrievalEvaluation {
                 val ranked =
                     DynamicInvertedIndex(docs)
                         .retrieveCandidates(termsByFen.getValue(motifSearchFen(query.fen)).keys, side, query.candidates.size)
+                        .let { MaterialPreference.select(it, query.fen, query.candidates.size) }
                         .map { idToPuzzle.getValue(it.positionId) }
                 val positives = query.targetPositives.toSet()
                 val first = ranked.indexOfFirst { it in positives }

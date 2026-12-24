@@ -905,7 +905,7 @@ Searches personal-game positions similar to an arbitrary orthodox FEN input usin
 ```
 `queryTokensSource` is `STORED` (no engine call for the query) or `ENGINE` for `DYNAMIC` searches, also when the line turned out to give no tokens, and `null` for `STRUCTURAL` searches and when the engine was needed and did not answer. `queryPrincipalVariations` is the query's resolved line.
 
-An empty `DYNAMIC` response says why in `fallbackReason`: `CAPACITY_EXCEEDED` (no permit for the query), `ENGINE_FAILED`, `NO_QUERY_PV` (no line, including a checkmate or stalemate position) or `NO_DYNAMIC_TOKENS` (the line did not resolve within its limits). It is `null` when nothing qualified. When only the check of the matches failed, the results are returned unchecked with `fallbackReason` set. A `DYNAMIC` request is never answered with the structural ranking.
+An empty `DYNAMIC` response says why in `fallbackReason`: `CAPACITY_EXCEEDED` (no permit for the query), `ENGINE_FAILED`, `NO_QUERY_PV` (no line, including a checkmate or stalemate position) or `NO_DYNAMIC_TOKENS` (the line did not resolve within its limits). It is `null` when nothing qualified. When only the check of the matches failed, the results are returned unchecked with `fallbackReason` set, in the order the index step chose them, so `score` may rise from one result to the next. A `DYNAMIC` request is never answered with the structural ranking.
 
 Each result's `timesReached` counts every time the account reached that position with that colour; `occurrences` lists only the times that qualified.
 
