@@ -20,3 +20,19 @@
 - Never read the large docs whole (journey flowcharts and findings, `docs/generated/`, `docs/tech-spec.md`, `README.md`).
 - Limit command output: `git diff --stat` before a path-scoped diff, `--json` with named fields for `gh`.
 - Do not re-read a file or re-run a passing check when nothing it covers has changed.
+
+## Code navigation with Graphify
+
+For architecture, execution-path, dependency or cross-module work, query the code graph before
+exploring broadly, without waiting to be asked. Skip it for trivial or isolated tasks.
+
+- Commands take symbol names, not questions: `graphify explain "Symbol"`, `graphify path "A" "B"`,
+  `graphify affected "Symbol" --depth 1`. If a name is ambiguous, retry with a printed ID.
+  Query limits are in `.agents/rules/graphify.md`.
+- The graph is `graphify-out/graph.json`. A worktree without one can pass the main checkout's:
+  `--graph "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/graphify-out/graph.json"`.
+- Check freshness first: take the commit under "Graph Freshness" in the `GRAPH_REPORT.md` beside
+  that graph, then run `git diff --stat <commit> -- '*.kt' '*.ts' '*.tsx'` and `git status --short`.
+  If code differs, run `graphify update .` in your own checkout (local, no API cost) and query
+  that graph, or say that you are relying on a stale one.
+- It is a navigation aid, not evidence. Verify important findings in the source; call edges can be missing.
