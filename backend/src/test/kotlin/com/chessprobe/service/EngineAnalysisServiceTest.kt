@@ -413,7 +413,7 @@ class EngineAnalysisServiceTest {
         // Engine MultiPV top 3 returns: Bc4 (best), Bb5, d4
         val engineCandidates =
             listOf(
-                EngineCandidate("Bc4", EvalScore(cp = 40, mate = null)),
+                EngineCandidate("Bc4", EvalScore(cp = 40, mate = null), listOf("f1c4", "g8f6", "d2d3")),
                 EngineCandidate("Bb5", EvalScore(cp = 35, mate = null)),
                 EngineCandidate("d4", EvalScore(cp = 30, mate = null)),
             )
@@ -436,6 +436,7 @@ class EngineAnalysisServiceTest {
         verify(engineAnalysisRepository, times(1)).saveAndFlush(captor.capture())
 
         val saved = captor.firstValue
+        assertEquals("f1c4 g8f6 d2d3", saved.principalVariation, "the best move's whole line")
         // 4 MoveEvaluations persisted: Bc4, Qh5, Bb5, d4 (Bc4 is deduplicated)
         assertEquals(4, saved.moveEvaluations.size)
 

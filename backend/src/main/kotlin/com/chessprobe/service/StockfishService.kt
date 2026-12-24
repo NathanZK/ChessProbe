@@ -52,10 +52,12 @@ data class PositionAnalysis(
  *
  * @property move first move of the line, in SAN.
  * @property score relative to the side to move in the analysed FEN.
+ * @property line the whole line in UCI, starting with [move].
  */
 data class EngineCandidate(
     val move: String,
     val score: EvalScore,
+    val line: List<String> = emptyList(),
 )
 
 /**
@@ -551,13 +553,13 @@ class StockfishService(
     private fun collectMultiPvRanks(
         process: Process,
         reader: BufferedReader,
-    ): Map<Int, Pair<String, EvalScore>> =
+    ): Map<Int, Pair<List<String>, EvalScore>> =
         awaitEngine(process) {
-            val rankMap = mutableMapOf<Int, Pair<String, EvalScore>>()
+            val rankMap = mutableMapOf<Int, Pair<List<String>, EvalScore>>()
             while (true) {
                 val line = reader.readLine() ?: throw IOException("Stockfish closed its output before bestmove")
                 if (line.startsWith("info ") && line.contains(" multipv ")) {
-                    parseMultiPvLine(line)?.let { (rank, uciMove, score) -> rankMap[rank] = Pair(uciMove, score) }
+                    parseMultiPvLine(line)?.let { (rank, moves, score) -> rankMap[rank] = Pair(moves, score) }
                 }
                 if (line.startsWith("bestmove")) break
             }
@@ -584,20 +586,21 @@ class StockfishService(
 
     private fun toEngineCandidates(
         fen: String,
-        rankMap: Map<Int, Pair<String, EvalScore>>,
+        rankMap: Map<Int, Pair<List<String>, EvalScore>>,
     ): List<EngineCandidate> =
         rankMap.entries
             .sortedBy { it.key }
             .mapNotNull { entry ->
                 val rank = entry.key
-                val (uciMove, score) = entry.value
+                val (line, score) = entry.value
+                val uciMove = line.first()
                 val sanMove = convertUciToSan(fen, uciMove)
                 if (sanMove.isBlank() || sanMove == "(none)") {
                     null
                 } else {
                     val evalStr = score.cp?.let { "${it}cp" } ?: score.mate?.let { "mate $it" } ?: "N/A"
                     logger.debug("MultiPV rank output: rank={} uciMove={} sanMove={} score={}", rank, uciMove, sanMove, evalStr)
-                    EngineCandidate(move = sanMove, score = score)
+                    EngineCandidate(move = sanMove, score = score, line = line)
                 }
             }
 
@@ -1071,10 +1074,10 @@ class StockfishService(
         }
 
         /**
-         * Parses a UCI `info ... multipv N ... score ... pv ...` line into (rank, first PV move in UCI, score relative
+         * Parses a UCI `info ... multipv N ... score ... pv ...` line into (rank, PV moves in UCI, score relative
          * to the side to move); `null` when any of the three is missing or unparseable.
          */
-        fun parseMultiPvLine(line: String): Triple<Int, String, EvalScore>? {
+        fun parseMultiPvLine(line: String): Triple<Int, List<String>, EvalScore>? {
             if (!line.contains(" multipv ") || !line.contains(" pv ")) return null
             val tokens = line.split("\\s+".toRegex())
 
@@ -1084,11 +1087,12 @@ class StockfishService(
 
             val pvIdx = tokens.indexOf("pv")
             if (pvIdx == -1 || pvIdx + 1 >= tokens.size) return null
-            val uciMove = tokens[pvIdx + 1]
+            val moves = tokens.drop(pvIdx + 1).filter { it.isNotBlank() }
+            if (moves.isEmpty()) return null
 
             val score = parseEngineScore(line, invert = false) ?: return null
 
-            return Triple(rank, uciMove, score)
+            return Triple(rank, moves, score)
         }
 
         /**

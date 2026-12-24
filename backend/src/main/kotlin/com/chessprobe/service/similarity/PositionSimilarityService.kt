@@ -618,12 +618,14 @@ class PositionSimilarityService(
         val uncachedPairs = mutableListOf<Pair<UUID, String>>()
         for ((candidate, _) in candidates) {
             val analysis = existingAnalyses[candidate.positionId]
-            if (analysis != null && analysis.depth >= targetDepth && !analysis.bestMove.isNullOrBlank()) {
+            // The best move alone is not enough: the query has a whole line, and scores compare only between whole lines.
+            val line = analysis?.principalVariation?.split(" ").orEmpty()
+            if (analysis != null && analysis.depth >= targetDepth && line.isNotEmpty()) {
                 cachedResults[candidate.positionId] =
                     ContinuationResult(
                         status = SearchStatus.COMPLETED,
                         achievedDepth = analysis.depth,
-                        principalVariations = listOf(PrincipalVariation(1, listOf(analysis.bestMove!!), analysis.depth)),
+                        principalVariations = listOf(PrincipalVariation(1, line, analysis.depth)),
                     )
             } else {
                 uncachedPairs.add(candidate.positionId to candidate.canonicalFen)
