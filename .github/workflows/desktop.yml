@@ -5,35 +5,34 @@ name: Desktop
 # started by hand. There is no push-triggered run: the branch accepts pull requests only, administrators included.
 #   - The workflow has no trigger path filter, so `Desktop Gate` always reports; `changes` decides what runs.
 #   - Shell: build, lint and unit tests.
-#   - Validation tiers (docs/architecture/desktop.md): `desktop/scripts/ci-tiers.mjs` sorts the changed files. An app change
-#     builds and stages the package on Linux and checks its notices (Staged package). A change to what is packaged, or to
-#     what the journeys drive, builds the unpacked app on macOS instead (no installers), starts it once
-#     (`npm run smoke`: it must come up, let its page reach the backend, exit 0 and leave no process behind) and runs
-#     `npm run test:desktop`. Installers and their smoke tests belong to desktop-release.yml.
-#   - The label `ci:package` forces the macOS packaged build on any pull request.
+#   - What runs (docs/architecture/desktop.md): `desktop/scripts/ci-tiers.mjs` sorts the changed files. A change that can
+#     alter what the package holds (dependencies, build settings, resources, desktop/, licenses/, any unlisted path) builds
+#     and stages it on Linux and checks its notices (Staged package). Documentation and ordinary code skip that.
+#   - The packaged macOS app (no installers) is never built for a pull request: start it by hand, on any branch, with
+#       gh workflow run desktop.yml --ref <branch>
+#     It starts the app once (`npm run smoke`: it must come up, let its page reach the backend, exit 0 and leave no process
+#     behind) and runs `npm run test:desktop`. It releases nothing, and desktop-release.yml repeats it for a macOS release.
 # This file lives on the desktop branch only, so a pull request into `main` never runs it.
 'on':
   pull_request:
     branches:
       - desktop/local-application
-    # `labeled`/`unlabeled`: adding or removing `ci:package` re-decides the tiers.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'ci:package' && github.run_id || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     outputs:
       shell: ${{ steps.tiers.outputs.shell }}
-      app: ${{ steps.tiers.outputs.app }}
       staged: ${{ steps.tiers.outputs.staged }}
-      package: ${{ steps.tiers.outputs.package }}
     steps:
       # The merge commit of the pull request: its first parent is the base, so the diff is exactly what merging changes.
       - uses: actions/checkout@v4
@@ -46,8 +45,6 @@ jobs:
       - run: node --test desktop/scripts/ci-tiers.test.mjs
       - id: tiers
         run: node desktop/scripts/ci-tiers.mjs
-        env:
-          FORCE_PACKAGE: ${{ contains(github.event.pull_request.labels.*.name, 'ci:package') }}
 
   shell:
     name: Shell build, lint and tests
@@ -73,6 +70,7 @@ jobs:
   # Not behind a path filter: a new advisory must fail the next pull request whatever it touches.
   dependencies:
     name: Dependencies (Electron support, npm audit)
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,8 +83,8 @@ jobs:
         working-directory: desktop
       - run: node desktop/scripts/check-dependencies.mjs
 
-  # Ordinary application changes: the same jar, interface export, runtime and staging as the packaged app, and its notices
-  # checked, without electron-builder or the journeys (the packaged app is built when the change reaches what it packages).
+  # The same jar, interface export, runtime and staging as the packaged app, and its notices checked, without
+  # electron-builder or the journeys.
   staged-package:
     name: Staged package (Linux)
     needs: changes
@@ -129,8 +127,7 @@ jobs:
 
   packaged-app:
     name: Packaged app (macOS arm64)
-    needs: changes
-    if: ${{ needs.changes.outputs.package == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -184,9 +181,10 @@ jobs:
         run: npm run test:desktop
 
   desktop-gate:
-    name: Desktop Gate
-    needs: [changes, shell, dependencies, staged-package, packaged-app]
-    if: always()
+    # GitHub counts a skipped required check as passed, so a manual run must not report one under the required name.
+    name: ${{ github.event_name == 'pull_request' && 'Desktop Gate' || 'No gate (manual run)' }}
+    needs: [changes, shell, dependencies, staged-package]
+    if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -197,9 +195,6 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           SHELL_FILTER: ${{ needs.changes.outputs.shell }}
           SHELL_RESULT: ${{ needs.shell.result }}
-          APP_FILTER: ${{ needs.changes.outputs.app }}
           STAGED_FILTER: ${{ needs.changes.outputs.staged }}
           STAGED_RESULT: ${{ needs.staged-package.result }}
-          PACKAGE_FILTER: ${{ needs.changes.outputs.package }}
-          PACKAGE_RESULT: ${{ needs.packaged-app.result }}
           DEPENDENCIES_RESULT: ${{ needs.dependencies.result }}

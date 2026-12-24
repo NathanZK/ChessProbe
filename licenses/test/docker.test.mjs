@@ -93,6 +93,17 @@ test('the image head names every LGPL library the image ships and gives the repl
   assert.equal(head.includes('hibernate-community-dialects'), false, 'the community dialects are desktop only');
 });
 
+test('the publish job pushes nothing until the image carries the source of every LGPL library it ships', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const publish = ci.slice(ci.indexOf('\n  publish:'), ci.indexOf('\n  workflow-tests:'));
+  const guard = publish.indexOf('- name: Require the LGPL sources in the image');
+  assert.ok(guard > 0 && guard < publish.indexOf('docker push'), 'the check must run before the push');
+  const step = publish.slice(guard, publish.indexOf('- name:', guard + 1));
+  assert.match(step, /set -eo pipefail[\s\S]*-s "\/licenses\/sources\/\$file" \|\| \{[^\n]*exit 1; \}/);
+  const expected = lgplLibraries(policy).flatMap((l) => [`${l.artifact}-${l.version}-sources.jar`, `${l.tree.split('/')[4]}-${l.tree.split('/').pop()}-source.tar.gz`]);
+  assert.deepEqual(/for file in (.+); do/.exec(step)[1].split(' ').sort(), expected.sort());
+});
+
 test('an image build names its unresolved items, and a call with nothing to describe fails', async () => {
   const { generateNotices } = await import('../lib/notices.mjs');
   assert.match(generateNotices({ policy, textsDir: join(root, 'licenses', 'texts') }).problems.join(), /nothing to describe/);

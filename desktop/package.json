@@ -35,6 +35,7 @@
   "build": {
     "appId": "io.github.nathanzk.chessprobe.desktop",
     "productName": "ChessProbe",
+    "copyright": "Copyright © 2026 ChessProbe contributors. Uses Hibernate ORM (LGPL-2.1-or-later): see Help > Licences and Notices.",
     "asar": true,
     "electronFuses": {
       "runAsNode": false,

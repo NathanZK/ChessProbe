@@ -58,18 +58,14 @@ Staging also writes:
     `Bundle-License`; 47 of the 82 jars carry one the check understands at the time of writing) must be among the policy's licences for it; for the
     other 35 the policy's `evidence` column says where the licence was read. Code compiled into a jar (shaded or repackaged
     libraries) is found only where the same classes are in two jars; the others (ASM in byte-buddy, cglib in spring-core,
-    ...) are recorded by hand in `embeds` and not detected automatically.
-  - The interface: the npm packages, vendored modules and fonts that ship are listed in the policy **by hand**. This cannot
-    prove which packages' code is in the minified bundle: the shipped chunks carry no JavaScript licence banners and the bundler's
-    source maps name some packages only by a relative path. The checks are the lockfile closure above, the exclusions (backed
-    by a source-mapped build), the list of modules Next.js vendors (a Next.js upgrade that changes it stops staging), and the
-    export scan. The banner scan reads only `/*! ... */` and `/** ... */` comments (up to 600 characters) in `.js` and `.css`
+    ...) are recorded by hand in `embeds`; `licenses/tools/source_notices.py` searches a library's
+    sources for notices that are not carried.
+  - The interface: the packages and vendored modules a production build compiles in are read from the build itself, which fails on
+    one the policy does not list (`licenses/lib/bundled-packages.cjs`; `CHESSPROBE_LIST_BUNDLED=1 npm run build` prints them).
+    Code that a package ships inlined in its own files (react-chessboard carries `@dnd-kit`), the polyfills and the webpack runtime
+    are listed by hand. The banner scan reads only `/*! ... */` and `/** ... */` comments (up to 600 characters) in `.js` and `.css`
     files and accepts any that mentions a listed package name; `@license` comments in other forms, `//!` banners and separate
-    `*.LICENSE.txt` files are not scanned. A development tool whose output is compiled into the interface (tailwindcss) is found only
-    through its banner, and one that leaves no banner would not be found. To repeat the source-map check after a dependency change, copy
-    `frontend/` to a scratch directory (link its `node_modules`), set `productionBrowserSourceMaps: true` in its
-    `next.config.ts`, run `NEXT_PUBLIC_DESKTOP_MODE=true npm run build` there and run
-    `node ../licenses/lib/bundle-packages.mjs <scratch>/.next/static`; an excluded package that appears must be moved to the shipped list.
+    `*.LICENSE.txt` files are not scanned. The output of a tool like tailwindcss is found only through its banner.
   To add or update a library, read its licence (the jar's own files first, then its published metadata, then its repository at
   the release tag), add or change its entry in `licenses/policy.json` of the repository root (a dual-licensed library needs an explicit
   `election` and its `electionEvidence`, and only an option the library itself offers) and, if the jar has no licence text,

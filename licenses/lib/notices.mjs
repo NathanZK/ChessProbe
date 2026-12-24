@@ -21,6 +21,12 @@ const STANDARD = { 'Apache-2.0': 'Apache-2.0.txt', 'EPL-2.0': 'EPL-2.0.txt', 'OF
 const ACCEPTED = new Set(['Apache-2.0', 'Apache-1.1', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'BSL-1.0', 'ISC', '0BSD', 'EPL-2.0', 'OFL-1.1', 'LGPL-2.1-or-later', 'LGPL-2.1-only', 'CC0-1.0']);
 const COPYLEFT_OPTION = new Set(['GPL-2.0-only WITH Classpath-exception-2.0']);
 
+const READ_FROM = {
+  artifact: 'the licence files inside the library',
+  upstream: "the project's repository at this release",
+  sources: 'the headers of its published source files, which agree with the Maven metadata',
+};
+
 const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const norm = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
@@ -32,6 +38,27 @@ function decode(buffer) {
   } catch {
     return norm(buffer.toString('latin1'));
   }
+}
+
+/** A library used under the LGPL: its only licence, or the elected one. An LGPL option nobody took does not count. */
+export function underLgpl(entry) {
+  const licence = entry.election ?? entry.spdx;
+  return !/\sOR\s/.test(licence) && /\bLGPL-2\.1-(only|or-later)\b/.test(licence);
+}
+
+/** What the look for a NOTICE file at the release tag found. The last two need a reason (`why`). */
+const NOTICE_RESULTS = ['in jar', 'carried', 'none', 'not carried', 'not found'];
+
+/** A NOTICE was reviewed for one version: a new one must be looked at again, even if the old texts still apply by name. */
+function noticeReviewProblem(entry, version, jarHasNotice) {
+  const n = entry.notice;
+  if (!n) return 'the policy has no notice review (notice: { reviewed, result }): look for a NOTICE at the release tag and record what was found';
+  if (n.reviewed !== version) return `the NOTICE was reviewed for ${n.reviewed} but ${version} ships: look for a NOTICE at the new release tag and re-read the entry's notices, textFile and embeds`;
+  if (!NOTICE_RESULTS.includes(n.result)) return `notice.result ${JSON.stringify(n.result)} is not one of ${NOTICE_RESULTS.join(', ')}`;
+  if (n.result === 'carried' && !(entry.notices?.length > 0)) return 'notice.result is "carried" but the entry has no notices';
+  if (n.result === 'in jar' && !jarHasNotice) return 'notice.result is "in jar" but the jar has no NOTICE file';
+  if (n.result.startsWith('not ') && !n.why) return `notice.result ${JSON.stringify(n.result)} needs why`;
+  return undefined;
 }
 
 /** A problem with an SPDX expression, or undefined when every part is a licence the project has reviewed. */
@@ -220,8 +247,9 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     for (const name of unread) problems.push(`${file}: ${name} looks like a licence file but is empty or larger than ${MAX_FILE} bytes and was not read`);
     const lines = [`### ${artifact} ${version}`, ''];
     lines.push(`- Licence: ${entry.spdx}${entry.election === null ? ' (the project has not yet chosen among these options, see issue #1026)' : entry.election ? ` (the project takes ${entry.election}${entry.electionEvidence ? `; ${entry.electionEvidence}` : ''})` : ''}`);
-    lines.push(`- Read from: ${entry.evidence === 'artifact' ? 'the licence files inside the library' : entry.evidence === 'upstream' ? "the project's repository at this release" : 'the published Maven metadata only (the jar carries no licence file); not independently confirmed'}`);
+    lines.push(`- Read from: ${READ_FROM[entry.evidence] ?? 'the published Maven metadata only (the jar carries no licence file); not independently confirmed'}`);
     lines.push(`- Source: https://repo1.maven.org/maven2/${String(entry.group).replace(/\./g, '/')}/${artifact}/${version}/`);
+    if (entry.copyright) lines.push(`- Copyright: ${entry.copyright} (from the headers of its source files)`);
     const refs = [];
     const notices = [];
     const bundled = [];
@@ -229,6 +257,9 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
       if (/^notice/i.test(f.name.slice(f.name.lastIndexOf('/') + 1)) && !/^(META-INF\/)?licen[cs]es?\//i.test(f.name)) notices.push({ name: f.name, text: f.text });
       else refs.push(`${texts.add(f.text, 'Licence text as shipped inside', `${artifact} ${version}`)} (${f.name})`);
     }
+    const stale = noticeReviewProblem(entry, version, notices.length > 0);
+    if (stale) problems.push(`${file}: ${stale}`);
+    if (entry.notice?.why) lines.push(`- NOTICE file ${entry.notice.result}: ${entry.notice.why}`);
     for (const extra of entry.notices ?? []) {
       const text = existsSync(join(textsDir, extra.file)) ? decode(readFileSync(join(textsDir, extra.file))) : undefined;
       if (text === undefined) problems.push(`${file}: licenses/texts/${extra.file} is missing`);
@@ -242,7 +273,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     }
     if (refs.length === 0) {
       const ids = standardIdsFor(entry.election ?? entry.spdx).map((id) => texts.standard(id, `${artifact} ${version}`));
-      if (ids.length) refs.push(...ids.map((id) => `${id} (standard text of the licence; the jar carries no copyright notice of its own)`));
+      if (ids.length) refs.push(...ids.map((id) => `${id} (standard text of the licence; the jar carries no ${entry.copyright ? 'licence file' : 'copyright notice'} of its own)`));
       else gaps.push(`${artifact} ${version} (${entry.spdx})`);
     }
     if (refs.length) lines.push(`- Licence text: ${refs.join('; ')}`);
@@ -254,17 +285,18 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
       lines.push(`- Embedded code: ${e.name} (${e.spdx}); ${e.note}`);
     }
     for (const n of notices) lines.push('', `NOTICE (${n.name}):`, '', ...n.text.split('\n').map((l) => `    ${l}`));
-    if (/LGPL-2\.1-or-later/.test(entry.spdx)) texts.standard('LGPL-2.1', `${artifact} ${version}`);
+    if (underLgpl(entry)) texts.standard('LGPL-2.1', `${artifact} ${version}`);
     jarSections.push(lines.join('\n'));
   }
   for (const g of gaps) if (!(policy.acknowledgedGaps ?? []).includes(g)) problems.push(`${g} has no licence text: no file in the jar, no upstream text and no standard text; add one to licenses/texts/ and name it as textFile`);
   // Classes defined in two jars are shaded or embedded code: each pair must be acknowledged, and an acknowledged pair must still occur.
   const overlaps = new Map();
-  for (const owners of classOwners.values()) if (owners.length > 1) overlaps.set(owners.join(' + '), (overlaps.get(owners.join(' + ')) ?? 0) + 1);
+  for (const [name, owners] of classOwners) if (owners.length > 1) overlaps.set(owners.join(' + '), [...(overlaps.get(owners.join(' + ')) ?? []), name]);
   const acknowledged = new Set((policy.acknowledgedOverlaps ?? []).map((o) => [...o.jars].sort().join(' + ')));
-  for (const [pair, count] of overlaps) if (!acknowledged.has(pair)) problems.push(`${count} classes are defined in both ${pair}: embedded or shaded code; add a policy record (embeds) and acknowledge the pair in acknowledgedOverlaps`);
+  for (const [pair, classes] of overlaps) if (!acknowledged.has(pair)) problems.push(`${classes.length} classes are defined in both ${pair}: embedded or shaded code; add a policy record (embeds) and acknowledge the pair in acknowledgedOverlaps`);
   for (const pair of acknowledged) if (!overlaps.has(pair)) problems.push(`acknowledgedOverlaps lists ${pair}, which no longer overlap: remove it`);
-  for (const o of policy.acknowledgedOverlaps ?? []) if (!o.jars.some((j) => (policy.jars[j]?.embeds ?? []).length > 0)) problems.push(`acknowledgedOverlaps ${o.jars.join(' + ')} needs an embeds record on the jar that contains the other's classes, so the notices name the embedded code`);
+  // The record that counts is one whose prefix covers every shared class, not one about some other code in either jar.
+  for (const o of policy.acknowledgedOverlaps ?? []) if (!o.jars.some((j) => (policy.jars[j]?.embeds ?? []).some((e) => (overlaps.get([...o.jars].sort().join(' + ')) ?? []).every((c) => c.startsWith(e.prefix))))) problems.push(`acknowledgedOverlaps ${o.jars.join(' + ')} needs an embeds record on the jar that contains the other's classes, so the notices name the embedded code`);
   if (backendJar) out.push('## Java libraries inside the backend archive', '',
     `The ${shipped.length} libraries below are bundled, unmodified, inside \`${archiveName}\` (under \`BOOT-INF/lib/\`). Each entry names its licence, where that was read from and where its source is. A licence text is referenced by number (Appendix). Libraries offered under several licences are listed with all options; the project's own choice is recorded only where it has made one.`, '', jarSections.join('\n\n'));
 
@@ -338,7 +370,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     if (id === undefined) { problems.push(`embedded component ${e.name}: its licence text (${e.textFile ?? e.textPath}) was not found`); continue; }
     npmSections.push([`### ${e.name} ${e.version}`, '', `- Licence: ${e.spdx}`, `- Licence text: ${id}; ${e.note}`].join('\n'));
   }
-  out.push('', '## Interface components', '', 'The interface is a web application built with the packages below, which are compiled into its JavaScript (some inlined into others). Their licences are the ones their own packages ship. The list is kept by hand and checked against the lockfile and the shipped files; it cannot prove which packages are in the compiled code (see licenses/README.md).', '', npmSections.join('\n\n'));
+  out.push('', '## Interface components', '', 'The interface is a web application built with the packages below, which are compiled into its JavaScript (some inlined into others). Their licences are the ones their own packages ship. The list is checked against the lockfile, the shipped files and the modules a production build compiles in (see licenses/README.md).', '', npmSections.join('\n\n'));
   if (policy.nextCompiled) {
     const nextDir = join(nm, 'next');
     const compiled = join(nextDir, 'dist', 'compiled');
@@ -348,7 +380,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
       const added = dirs.filter((d) => !policy.nextCompiled.dirs.includes(d));
       const removed = policy.nextCompiled.dirs.filter((d) => !dirs.includes(d));
       if (version !== policy.nextCompiled.version || added.length > 0 || removed.length > 0) {
-        problems.push(`next/dist/compiled changed (next ${version}, reviewed ${policy.nextCompiled.version}; added: ${added.join(', ') || 'none'}; removed: ${removed.join(', ') || 'none'}): Next.js vendors third-party code there, so re-derive which of it is compiled into the interface (node licenses/lib/bundle-packages.mjs, see licenses/README.md) and update 'embedded' and 'nextCompiled' in licenses/policy.json`);
+        problems.push(`next/dist/compiled changed (next ${version}, reviewed ${policy.nextCompiled.version}; added: ${added.join(', ') || 'none'}; removed: ${removed.join(', ') || 'none'}): Next.js vendors third-party code there, so review what of it is compiled into the interface (a production build names what 'embedded' does not cover) and update 'embedded' and 'nextCompiled' in licenses/policy.json`);
       }
     }
   }

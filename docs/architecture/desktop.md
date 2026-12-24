@@ -181,6 +181,13 @@ gh release create desktop-v<version> --prerelease --target <sha> \
   --title "ChessProbe desktop <version> (preview)" --notes "<notes>" release-files/*/*
 ```
 
+Then check the published release: every file `SOURCES.json` lists is attached with its recorded SHA-256, and the
+sources of each LGPL part are listed. It only reads the release (run it from `desktop/`, at the released commit):
+
+```bash
+node scripts/release-sources.mjs --check-release=desktop-v<version>
+```
+
 The `guard` job refuses the run, before anything is built, unless:
 
 - the run was started from `desktop/local-application`, by the repository owner (every job checks `github.actor`);
@@ -257,9 +264,9 @@ shell killed during analysis and during an import, an import with no network, an
 
 A pull request into the desktop branch runs `CI` (backend and frontend checks, including `sqliteTest`),
 `Journey Tests`, `CodeQL`, `Dependency Review` and `Desktop`. `Desktop` runs the shell build, lint and tests, the
-dependency check and, by tier, one of two package validations (below). It has no trigger path filter: a `changes`
+dependency check and, for a change that can alter the package, the staged package on Linux (below). It has no trigger path filter: a `changes`
 job runs `desktop/scripts/ci-tiers.mjs` and `Desktop Gate` always reports, failing when a job that should have run
-was skipped or the tiers are inconsistent (`scripts/desktop_gate.sh`, tested in `scripts/tests/test_desktop_tiers.py`).
+was skipped (`scripts/desktop_gate.sh`, tested in `scripts/tests/test_desktop_tiers.py`).
 `CI Gate`, `Journey Gate` and `Desktop Gate` are required by the branch protection, which also requires pull requests, up-to-date branches and applies to
 administrators, so nothing reaches the branch without them and no push-triggered run exists. A pull request that
 changes documentation also runs the `Docs` build and link check, which deploys nothing.
@@ -267,29 +274,32 @@ changes documentation also runs the `Docs` build and link check, which deploys n
 #### Validation tiers
 
 The tiers are decided from the files the merge changes (`git diff HEAD^1 HEAD` of the pull request's merge commit)
-by two plain path lists, with no file contents read:
+by a plain path list, with no file contents read:
 
 | Tier | When | What runs |
 | --- | --- | --- |
-| Documentation | only `docs/`, `website/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, issue and pull-request templates | the dependency check |
-| Staged package (Linux) | any other change that does not reach the packaged app | jar, desktop interface export, pinned-JDK runtime, staging and the notices check on the real staged package, as `CI` also runs the backend and frontend suites |
-| Packaged app (macOS arm64) | a change to what is packaged or to what the packaged journeys drive | the unpacked app (no installer), `npm run smoke`, `npm run test:desktop` |
+| Documentation and ordinary code | only `docs/`, `website/`, `scripts/`, the root `README.md`, `AGENTS.md` and `CLAUDE.md`, `.github/` (except `desktop*.yml` and `actions/`), `frontend/src/`, `frontend/journeys/`, `backend/src/main/kotlin/`, `backend/src/test/` | the dependency check |
+| Staged package (Linux) | any other path: dependencies, build settings, resources, `desktop/`, `licenses/` and whatever the list above does not name | jar, desktop interface export, pinned-JDK runtime, staging and the notices check on the real staged package, as `CI` also runs the backend and frontend suites |
 
-A change needs the packaged app when it touches `desktop/`, `licenses/`, `LICENSE`, `API_CONTRACT.md`, a `desktop*.yml`
-workflow, `frontend/src/desktop/` and the few shared frontend files with desktop branches (`api.ts`, `layout.tsx`, the account hooks and menu), the backend's `desktop` and `config` packages, `EngineAnalysisService` or `src/main/resources/` (profile, SQLite
-migrations), the Gradle build, `frontend/package*.json`, `next.config.*`, `frontend/public/`, or the journeys the
-packaged run imports (`journeys/desktop`, `support`, `happy`, `fixtures`, `playwright.desktop.config.ts`), or a local action in `.github/actions/`. A path in neither list is
-treated as packaging: the safe direction for a forgotten file. A pull request labelled `ci:package` always gets the
-packaged app. An empty diff is an error, never an ordinary change. The script and its tests sit in `desktop/`, so
-changing the rules runs the packaged app too, and the `changes` job runs the classifier's own tests before it uses
-its answer (the script comes from the pull request itself). `Desktop Gate` also rejects a run in which an app change selected
-no package validation or both tiers were selected.
+The skipped code cannot change which libraries or notices the package holds, and `CI` builds the desktop interface and
+checks its fonts and assets. The list names what may skip, so a forgotten path runs the check. An empty diff is an error. The `changes` job runs the classifier's own tests before it
+uses its answer (the script comes from the pull request itself).
 
-Cost, measured on a full run: the macOS job took about 15 minutes, of which packaging was about one and the
-journeys about eleven. The staged tier therefore saves macOS runner time, not wall-clock, and the journeys are the
-only per-pull-request end-to-end run against the real backend, SQLite and engine of this branch. An ordinary
-frontend or backend change skips them; `desktop-release.yml` runs them before any installer is built, and the label
-requests them earlier. Installers (DMG, NSIS, deb) and their smoke tests are built only there.
+#### Packaged macOS app, by hand
+
+No pull request builds the macOS app: macOS runners can be unavailable for long periods, and the release workflow
+runs the same checks before any macOS installer is built. To run them earlier, on any branch and without releasing
+anything:
+
+```
+gh workflow run desktop.yml --ref <branch>
+```
+
+It builds the unpacked app (no installer), checks its notices, and runs `npm run smoke` and `npm run test:desktop`, in
+about 15 minutes once a runner is free. Until it or a release run has passed, a fault that only macOS shows, or a break
+in the packaged journeys (the end-to-end run against this branch's real backend, SQLite and engine), can go unnoticed,
+so run it after a change to packaging, start-up or the desktop journeys. Installers (DMG, NSIS, deb) and their smoke
+tests are built only by `desktop-release.yml`.
 
 The desktop branch builds no web artifact and no installer on a pull request. The Docker image (built only for
 `main`, published only by a push to it) and the Pages site (deployed only by a push to `main`) belong to `main`;

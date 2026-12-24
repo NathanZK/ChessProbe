@@ -8,11 +8,13 @@
 // the folder next to the installers; whoever publishes the release attaches it. Nothing here publishes anything.
 //
 // Usage: node scripts/release-sources.mjs --out=<folder>
+//        node scripts/release-sources.mjs --check-release=<tag>   (after publishing: reads the GitHub release, changes nothing)
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { underLgpl } from '../../licenses/lib/notices.mjs';
 import { readJdkLock } from './jdk-lock.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -73,7 +75,7 @@ export async function collectSources({ out, lock, jdk, policy, fetchBytes, run, 
 
   // The LGPL Java libraries of the backend archive: the sources jar next to each jar on Maven Central, against its SHA-1.
   for (const [file, e] of Object.entries(policy.jars)) {
-    if (!/^LGPL-2\.1/.test(e.spdx) || (e.profiles && !e.profiles.includes(profile))) continue;
+    if (!underLgpl(e) || (e.profiles && !e.profiles.includes(profile))) continue;
     const { artifact, version } = /^(?<artifact>.+?)-(?<version>\d.*)\.jar$/.exec(file).groups;
     const base = `https://repo1.maven.org/maven2/${e.group.replace(/\./g, '/')}/${artifact}/${version}/${artifact}-${version}-sources.jar`;
     const jar = await fetchBytes(base);
@@ -102,8 +104,30 @@ export async function collectSources({ out, lock, jdk, policy, fetchBytes, run, 
   return entries;
 }
 
+/** What a published release lacks: a file SOURCES.json lists, attached with that SHA-256, and the sources of every LGPL part. */
+export function releaseProblems({ sources, assets, policy, profile = 'desktop' }) {
+  const attached = new Map(assets.map((a) => [a.name, a.digest]));
+  const problems = sources.filter((s) => attached.get(s.file) !== `sha256:${s.sha256}`)
+    .map((s) => `${s.file}: ${attached.has(s.file) ? `attached with ${attached.get(s.file)}, not sha256:${s.sha256}` : 'not attached to the release'}`);
+  const ff = policy.runtimeComponents.find((c) => c.name.startsWith('libffmpeg'));
+  const expected = [
+    ...Object.entries(policy.jars).filter(([, e]) => underLgpl(e) && (!e.profiles || e.profiles.includes(profile))).map(([file]) => file.replace(/\.jar$/, '-sources.jar')),
+    ...policy.sourceArchives.map((a) => `${a.name}-${a.tag}-source.tar.gz`),
+    `FFmpeg-${ff.commit.slice(0, 12)}-source.tar.gz`, `electron-v${ff.electron}-ffmpeg-patches.tar.gz`,
+  ];
+  return [...problems, ...expected.filter((f) => !sources.some((s) => s.file === f)).map((f) => `${f}: SOURCES.json does not list it`)];
+}
+
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-if (process.argv[1] === import.meta.filename) {
+if (process.argv[1] === import.meta.filename && arg('check-release')) {
+  const gh = (...args) => JSON.parse(execFileSync('gh', ['release', ...args, '--repo', 'NathanZK/ChessProbe'], { encoding: 'utf8' }));
+  const sources = gh('download', arg('check-release'), '--pattern', 'SOURCES.json', '--output', '-');
+  const { assets } = gh('view', arg('check-release'), '--json', 'assets');
+  const problems = releaseProblems({ sources, assets, policy: JSON.parse(readFileSync(join(root, '..', 'licenses', 'policy.json'), 'utf8')) });
+  for (const problem of problems) console.error(problem);
+  console.log(`release-sources: ${arg('check-release')}: ${sources.length} listed files, ${problems.length} problem(s)`);
+  process.exitCode = problems.length ? 1 : 0;
+} else if (process.argv[1] === import.meta.filename) {
   const out = resolve(arg('out') ?? '');
   if (!arg('out')) {
     console.error('usage: node scripts/release-sources.mjs --out=<folder>');

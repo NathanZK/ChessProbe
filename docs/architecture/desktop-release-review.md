@@ -287,7 +287,7 @@ no scheduled desktop runs. *Revisit when:* manual dispatch or a nightly desktop 
 > `test:desktop`; chosen by changed paths under a fail-closed `Desktop Gate`) and, for documentation changes, the
 > `Docs` build and link check. They build no Docker image, deploy no Pages site and build no installer. Installers
 > come only from a manually started `desktop-release.yml` run. There are no push-triggered desktop runs. The
-> findings above are unchanged.
+> findings above are unchanged. Since 2026-12-24 (#1063) the macOS job is started by hand, not by pull requests.
 
 
 | Situation | Runs | Required check |

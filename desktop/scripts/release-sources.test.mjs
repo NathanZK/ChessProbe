@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { collectSources, renderSources, sha256, verifySha256 } from './release-sources.mjs';
+import { collectSources, releaseProblems, renderSources, sha256, verifySha256 } from './release-sources.mjs';
 
 const lock = { repository: 'official-stockfish/Stockfish', tag: 'sf_19', version: '19' };
 const net = Buffer.from('network');
@@ -80,4 +80,14 @@ test('the reviewed policy pins a source archive for each Hibernate jar and the F
 test('verifySha256 names what failed', () => {
   assert.throws(() => verifySha256(Buffer.from('a'), 'f'.repeat(64), 'thing'), /thing: SHA-256 is/);
   assert.doesNotThrow(() => verifySha256(Buffer.from('a'), sha256(Buffer.from('a')), 'thing'));
+});
+
+test('a release is complete only with every listed source attached under its hash and every LGPL source listed', () => {
+  const names = ['hib-core-6.5.3.Final-sources.jar', 'hib-orm-6.5.3-source.tar.gz', `FFmpeg-${'f'.repeat(12)}-source.tar.gz`, 'electron-v1.0.0-ffmpeg-patches.tar.gz'];
+  const sources = names.map((file) => ({ file, sha256: sha256(file) }));
+  const assets = sources.map((s) => ({ name: s.file, digest: `sha256:${s.sha256}` }));
+  assert.deepEqual(releaseProblems({ sources, assets, policy }), []);
+  assert.match(releaseProblems({ sources, assets: assets.slice(1), policy }).join(), /hib-core-6\.5\.3\.Final-sources\.jar: not attached/);
+  assert.match(releaseProblems({ sources, assets: [{ ...assets[0], digest: 'sha256:0' }, ...assets.slice(1)], policy }).join(), /attached with sha256:0/);
+  assert.match(releaseProblems({ sources: sources.slice(1), assets, policy }).join(), /hib-core-6\.5\.3\.Final-sources\.jar: SOURCES\.json does not list it/);
 });
