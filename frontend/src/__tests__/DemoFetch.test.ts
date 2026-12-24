@@ -64,6 +64,15 @@ describe('demoFetch', () => {
     expect((await demoFetch(`${API}/weaknesses/recurring/jobs/active?accountId=a`)).status).toBe(204);
   });
 
+  it('has no import of its own to show, and says so without the demo notice', async () => {
+    const listener = vi.fn();
+    const stop = onDemoUnsupported(listener);
+    const response = await createDemoFetch(recordingWith({}))(`${API}/games/import/latest?accountId=a`);
+    stop();
+    expect(response.status).toBe(204);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it('answers every continuation with 404, so a puzzle ends after one move', async () => {
     const response = await createDemoFetch(recordingWith({}))(`${API}/puzzles/continuation?fen=x&mode=ENGINE`);
     expect(response.status).toBe(404);
