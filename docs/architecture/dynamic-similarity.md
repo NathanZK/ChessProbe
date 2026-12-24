@@ -18,8 +18,9 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
 ## Two-Stage Retrieval Pipeline
 
 1. **Stage 1: Inverted Index Retrieval & Pre-Qualification**
-   - Retrieves candidates from the user's personal game corpus using `DynamicInvertedIndex` (built by `PersonalDynamicCorpusProvider`) and BM25 over the query's dynamic tokens, for the side to move, at most `chess.similarity.dynamic.candidate-budget` (default 100).
-   - Keeps a candidate only with an occurrence of that colour whose played move lost at least an inaccuracy (0.30 pawns), leaving out `excludeGameId`.
+   - Retrieves candidates from the user's personal game corpus using `DynamicInvertedIndex` (built by `PersonalDynamicCorpusProvider`) and BM25 over the query's dynamic tokens, for the side to move.
+   - Keeps a candidate only with an occurrence of that colour whose played move lost at least an inaccuracy (0.30 pawns), leaving out `excludeGameId`. `PositionOccurrenceRepository.findMistakePositionIds` reads those positions' ids in one query, which also returns moves evaluated without a stored loss; the check after it decides those. It runs on every dynamic search.
+   - Only then takes the best `chess.similarity.dynamic.candidate-budget` (default 100), so positions played well or never analysed use none of it. Occurrences and analyses are loaded for those alone.
 
 2. **Stage 2: Stockfish Batch Session & Dynamic BM25 Scoring**
    - Resolves candidates cache-first via `EngineAnalysisRepository.findByPositionIdInWithMoveEvaluations`; candidates already evaluated at depth $\ge 16$ with non-blank best move bypass engine batch analysis.

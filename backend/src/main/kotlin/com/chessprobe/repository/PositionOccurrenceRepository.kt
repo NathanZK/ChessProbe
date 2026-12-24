@@ -269,6 +269,30 @@ interface PositionOccurrenceRepository : JpaRepository<PositionOccurrence, UUID>
         @Param("positionIds") positionIds: Collection<UUID>,
     ): List<PositionOccurrence>
 
+    /**
+     * Positions where account [chessAccountId], as [playerColor] (literal match), played a move that lost at least
+     * [minEvalLoss] pawns, in a game other than [excludeGameId]; no duplicates, no order. A move evaluated without a
+     * stored loss is included, for the caller to compute it from the scores.
+     */
+    @Query(
+        """
+        SELECT DISTINCT po.position.id
+        FROM PositionOccurrence po
+        JOIN EngineAnalysis ea ON ea.position.id = po.position.id
+        JOIN MoveEvaluation me ON me.engineAnalysis.id = ea.id AND me.move = po.movePlayed
+        WHERE po.chessAccount.id = :chessAccountId
+          AND po.playerColor = :playerColor
+          AND (me.evalLossFromBest IS NULL OR me.evalLossFromBest >= :minEvalLoss)
+          AND (CAST(:excludeGameId AS uuid) IS NULL OR po.game.id <> :excludeGameId)
+        """,
+    )
+    fun findMistakePositionIds(
+        @Param("chessAccountId") chessAccountId: UUID,
+        @Param("playerColor") playerColor: String,
+        @Param("minEvalLoss") minEvalLoss: Double,
+        @Param("excludeGameId") excludeGameId: UUID?,
+    ): Set<UUID>
+
     /** Each position account [chessAccountId] reached at least once, in either color; no duplicates, no order. */
     @Query(
         """

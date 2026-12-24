@@ -38,8 +38,9 @@ import java.util.UUID
  * dynamic search degraded (see [fallbackReason]).
  *
  * @property queryFen the validated, trimmed query FEN.
- * @property candidatesEvaluated candidates scored by the index before qualification; 0 when the search
- *   stopped early.
+ * @property candidatesEvaluated candidates the index returned, before qualification; in dynamic mode at most the
+ *   candidate budget, and only positions where the account's move lost enough or has no stored loss; 0 when the
+ *   search stopped early.
  * @property shortlistedCandidatesCount size of [results] after the per-game diversity cap and limit.
  * @property engineCompletedCount engine searches completed for this query (1 for the query position when
  *   [queryTokensSource] is `ENGINE`, plus any candidate searches) in dynamic mode; always 0 in structural mode and on
@@ -152,7 +153,7 @@ data class SimilarOccurrenceDto(
  * [DynamicQueryResolver], may run Stockfish on the query and on uncached candidates, is gated by
  * [SimilarityConcurrencyManager], runs outside any transaction, and degrades to a result
  * with a [SimilarPositionsResult.fallbackReason] instead of throwing on engine failure or lack of capacity.
- * At most `chess.similarity.dynamic.candidate-budget` (default 100) candidates are retrieved from the
+ * At most `chess.similarity.dynamic.candidate-budget` (default 100) positions with a mistake are taken from the
  * dynamic index per query.
  */
 @Service
@@ -429,7 +430,7 @@ class PositionSimilarityService(
     ): SimilarPositionsResult {
         val targetDepth = maxOf(depth, DYNAMIC_TARGET_DEPTH)
         val queryPvs = listOf(PrincipalVariation(1, query.moves, query.depth))
-        val scoredCandidates = retrieveScoredCandidates(account, query.tokens.keys, activeTurn, cacheIndex)
+        val scoredCandidates = retrieveScoredCandidates(account, query.tokens.keys, activeTurn, cacheIndex, expectedColor, excludeGameId)
 
         // Read once for qualification and the candidate cache. A failed read is an error: it must not look like "no matches".
         val analyses =
@@ -482,14 +483,21 @@ class PositionSimilarityService(
         queryTokens: Set<String>,
         activeTurn: String,
         cacheIndex: Boolean,
+        expectedColor: String,
+        excludeGameId: UUID?,
     ): List<ScoredCandidate> {
         val build = { DynamicInvertedIndex(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)) }
         val dynamicIndex = if (cacheIndex) dynamicCache.getOrBuild(account.id, build) else build()
-        return dynamicIndex.retrieveCandidates(
-            queryTerms = queryTokens,
-            activeTurn = activeTurn,
-            maxCandidates = candidateBudget,
-        )
+        val matches = dynamicIndex.retrieveCandidates(queryTokens, activeTurn, maxCandidates = Int.MAX_VALUE)
+        // Most positions were played well or never analysed; they must not use up the budget.
+        val mistakes =
+            occurrenceRepository.findMistakePositionIds(
+                account.id,
+                expectedColor,
+                EvaluationLossPolicy.THRESHOLD_INACCURACY,
+                excludeGameId,
+            )
+        return matches.filter { it.positionId in mistakes }.take(candidateBudget)
     }
 
     private fun buildDynamicFallbackResult(

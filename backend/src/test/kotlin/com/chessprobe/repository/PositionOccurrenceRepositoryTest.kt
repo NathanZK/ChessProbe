@@ -6,12 +6,14 @@ import com.chessprobe.domain.Game
 import com.chessprobe.domain.MoveEvaluation
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.PositionOccurrence
+import com.chessprobe.service.similarity.createTestGame
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.test.context.ActiveProfiles
 import java.time.Instant
+import java.util.UUID
 
 @DataJpaTest
 @ActiveProfiles("test")
@@ -129,6 +131,51 @@ class PositionOccurrenceRepositoryTest {
         val refreshed = positionOccurrenceRepository.findById(occ.id).orElseThrow()
         assertEquals(3000L, refreshed.decisionTimeMs)
         assertEquals(170000L, refreshed.remainingClockMs)
+    }
+
+    @Test
+    fun `findMistakePositionIds keeps the positions where the account's own move lost enough, outside the excluded game`() {
+        val account = chessAccountRepository.save(ChessAccount(platform = "CHESS_COM", username = "mistakes"))
+        val other = chessAccountRepository.save(ChessAccount(platform = "CHESS_COM", username = "mistakes_other"))
+        val excluded = gameRepository.save(createTestGame(account))
+
+        fun played(
+            hash: String,
+            loss: Double?,
+            by: ChessAccount = account,
+            color: String = "WHITE",
+            game: Game = gameRepository.save(createTestGame(by)),
+            evaluatedMove: String = "e4",
+        ): UUID {
+            val position = positionRepository.save(Position(hash = hash, fen = "8/8/8/8/8/8/8/K1k5 w - - 0 1"))
+            val analysis = EngineAnalysis(position = position, depth = 16, bestMove = "d4")
+            analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = evaluatedMove, evalLossFromBest = loss))
+            engineAnalysisRepository.save(analysis)
+            positionOccurrenceRepository.save(
+                PositionOccurrence(
+                    game = game,
+                    position = position,
+                    chessAccount = by,
+                    plyNumber = 1,
+                    movePlayed = "e4",
+                    playerColor = color,
+                ),
+            )
+            return position.id
+        }
+        val inaccuracy = played("mistake_inaccuracy", 0.30)
+        val noStoredLoss = played("mistake_no_loss", null)
+        val inExcludedGame = played("mistake_excluded_game", 2.0, game = excluded)
+        played("mistake_small", 0.29)
+        played("mistake_not_evaluated", 2.0, evaluatedMove = "a4")
+        played("mistake_black", 2.0, color = "BLACK")
+        played("mistake_other_account", 2.0, by = other)
+        positionOccurrenceRepository.flush()
+
+        fun mistakes(excludeGameId: UUID?) = positionOccurrenceRepository.findMistakePositionIds(account.id, "WHITE", 0.30, excludeGameId)
+
+        assertEquals(setOf(inaccuracy, noStoredLoss, inExcludedGame), mistakes(excludeGameId = null))
+        assertEquals(setOf(inaccuracy, noStoredLoss), mistakes(excludeGameId = excluded.id))
     }
 
     private fun setupMateBlunderAnalysis(position: Position) {

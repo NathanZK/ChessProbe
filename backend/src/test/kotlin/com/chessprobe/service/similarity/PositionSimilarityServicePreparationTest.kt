@@ -130,6 +130,7 @@ class PositionSimilarityServicePreparationTest {
         val analysis = EngineAnalysis(position = Position(id = preparedId, fen = candidateFen, hash = "h"), depth = 10, bestMove = null)
         analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = "e4", evalLossFromBest = 1.0))
         whenever(engineAnalysisRepository.findByPositionIdInWithMoveEvaluations(any())).thenReturn(listOf(analysis))
+        whenever(occurrenceRepository.findMistakePositionIds(any(), any(), any(), anyOrNull())).thenReturn(setOf(preparedId))
         val running = PreparationProgress(PreparationState.RUNNING, 1, 2)
         whenever(preparationService.progress(account.id)).thenReturn(running)
 

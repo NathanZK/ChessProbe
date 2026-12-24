@@ -28,6 +28,7 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.check
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -114,6 +115,40 @@ class PositionSimilarityServiceDynamicTest {
     }
 
     @Test
+    fun `positions without a mistake do not use up the candidate budget`() {
+        queryResolves(queryFen, "e2e4")
+        val terms = dynamicScorer.extractDynamicTokens(queryFen, listOf("e2e4"))
+
+        fun document(terms: Map<String, Double>) =
+            PositionDocument(UUID.randomUUID(), candidateFen1, PositionDocument.canonicalizeFen(candidateFen1), terms)
+
+        // The mistake matches worse than a whole budget of positions the account played well.
+        val playedWell = List(PositionSimilarityService.MAX_ENGINE_SHORTLIST) { document(terms) }
+        val mistake = document(terms + ("!-Q" to 9.0))
+        whenever(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)).thenReturn(playedWell + mistake)
+        val excludedGame = UUID.randomUUID()
+        doReturn(setOf(mistake.positionId))
+            .whenever(occurrenceRepository)
+            .findMistakePositionIds(account.id, "WHITE", 0.30, excludedGame)
+        whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(eq(account.id), any())).thenAnswer { invocation ->
+            invocation.getArgument<Collection<UUID>>(1).map {
+                val move = if (it == mistake.positionId) "e4" else "best"
+                createTestOccurrence(account, createTestGame(account), it, candidateFen1, "WHITE", move, 1)
+            }
+        }
+
+        val result =
+            service.findSimilarPositions(
+                queryFen = queryFen,
+                account = account,
+                mode = SimilarityRetrievalMode.DYNAMIC,
+                excludeGameId = excludedGame,
+            )
+
+        assertEquals(listOf(mistake.positionId), result.results.map { it.positionId })
+    }
+
+    @Test
     fun `an analysis read that fails is an error, not an empty result`() {
         val posId = UUID.randomUUID()
         queryResolves(queryFen, "e2e4")
@@ -149,6 +184,13 @@ class PositionSimilarityServiceDynamicTest {
     @BeforeEach
     fun setUp() {
         // By default every move these tests play is a recorded mistake, with no cached best line.
+        whenever(occurrenceRepository.findMistakePositionIds(any(), any(), any(), anyOrNull())).thenAnswer { invocation ->
+            occurrenceRepository
+                .findAllByChessAccountIdAndPositionIdIn(account.id, emptyList())
+                .filter { it.playerColor == invocation.getArgument<String>(1) }
+                .map { it.position.id }
+                .toSet()
+        }
         whenever(engineAnalysisRepository.findByPositionIdInWithMoveEvaluations(any())).thenAnswer { invocation ->
             invocation.getArgument<Collection<UUID>>(0).map { analysis(it, "e4" to 1.0, "c5" to 1.0, "e6" to 1.0) }
         }
