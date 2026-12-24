@@ -224,6 +224,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     lines.push(`- Source: https://repo1.maven.org/maven2/${String(entry.group).replace(/\./g, '/')}/${artifact}/${version}/`);
     const refs = [];
     const notices = [];
+    const bundled = [];
     for (const f of own) {
       if (/^notice/i.test(f.name.slice(f.name.lastIndexOf('/') + 1)) && !/^(META-INF\/)?licen[cs]es?\//i.test(f.name)) notices.push({ name: f.name, text: f.text });
       else refs.push(`${texts.add(f.text, 'Licence text as shipped inside', `${artifact} ${version}`)} (${f.name})`);
@@ -231,6 +232,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     for (const extra of entry.notices ?? []) {
       const text = existsSync(join(textsDir, extra.file)) ? decode(readFileSync(join(textsDir, extra.file))) : undefined;
       if (text === undefined) problems.push(`${file}: licenses/texts/${extra.file} is missing`);
+      else if (extra.appendix) bundled.push(`- Bundled code: ${texts.add(text, extra.label, `${artifact} ${version}`)} (${extra.label})`);
       else notices.push({ name: extra.label, text });
     }
     if (refs.length === 0 && entry.textFile) {
@@ -246,6 +248,7 @@ export function generateNotices({ backendJar, frontendDir, uiDir, policy: review
     if (refs.length) lines.push(`- Licence text: ${refs.join('; ')}`);
     else lines.push('- Licence text: NOT BUNDLED. The jar carries none and no standard text is provided here; read it at the source above.');
     if (entry.election === null) for (const id of standardIdsFor(entry.spdx)) lines.push(`- Licence text of the option ${id}: ${texts.standard(id, `${artifact} ${version}`)} (standard text)`);
+    lines.push(...bundled);
     for (const e of entry.embeds ?? []) {
       if (!zip.names().some((n) => n.startsWith(e.prefix))) problems.push(`${file}: the policy says it embeds ${e.name} (${e.prefix}) but no such classes are in the jar: update the policy`);
       lines.push(`- Embedded code: ${e.name} (${e.spdx}); ${e.note}`);
