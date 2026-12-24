@@ -1,16 +1,15 @@
 // What ships in the interface (the static export that the desktop application serves), checked against the reviewed
-// licenses/policy.json. Package-level attribution of bundled JavaScript is not reliably possible from the shipped
-// chunks (they are minified, carry no licence banners, and the bundler's source maps name some packages only by a relative
-// path), so the checks are deterministic ones with stated limits:
+// licenses/policy.json. The shipped chunks cannot say which packages they hold (they are minified and carry no licence
+// banners); the build itself can, and bundled-packages.cjs checks that. The checks here are deterministic ones with
+// stated limits:
 //  1. every package in the *production* dependency closure of frontend/package-lock.json is either listed as shipped or
 //     covered by a named exclusion rule with a reason, so a new production dependency (or a changed version of a listed
 //     one) cannot appear unreviewed; development-only packages are not in the closure by construction;
 //  2. the licence recorded in the lockfile must agree with the policy;
 //  3. the export itself is scanned for licence banners, native binaries and media/font/image files, each of which must be
 //     accounted for in the policy.
-// What these checks cannot prove: that a *listed* package's code is really in the bundle, that an excluded package's code
-// is not, or that a build tool's output (like the tailwindcss stylesheet) is detected (only through its banner).
-// `listSourceMapPackages` supports re-deriving the exclusions from a build with source maps (see licenses/README.md).
+// What these checks cannot prove: that a *listed* package's code is really in the bundle, or that a build tool's output
+// (like the tailwindcss stylesheet) is detected (only through its banner).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readWoff2Names } from './woff2.mjs';
@@ -80,27 +79,6 @@ export function checkNpmInventory({ packages, policy }) {
     }
   }
   return problems;
-}
-
-/** Packages named by node_modules paths in the `sources` of every .map file under `dir` (best effort, see the header). */
-export function listSourceMapPackages(dir) {
-  const found = new Set();
-  const walk = (d) => {
-    for (const f of readdirSync(d)) {
-      const p = join(d, f);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (f.endsWith('.map')) {
-        for (const s of JSON.parse(readFileSync(p, 'utf8')).sources ?? []) {
-          const m = [...s.matchAll(/node_modules\/((?:@[^/]+\/)?[^/]+)/g)];
-          if (m.length > 0) found.add(m[m.length - 1][1]);
-          const c = /next\/dist\/compiled\/([^/]+)/.exec(s);
-          if (c) found.add(`next/dist/compiled/${c[1]}`);
-        }
-      }
-    }
-  };
-  walk(dir);
-  return [...found].sort();
 }
 
 const CODE = new Set(['.js', '.css', '.html', '.txt', '.json']);

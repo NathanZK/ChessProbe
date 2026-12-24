@@ -49,6 +49,10 @@ jobs:
               - 'API_CONTRACT.md'
             frontend:
               - 'frontend/**'
+              - 'licenses/**'
+              # Read by the licence tests this job runs.
+              - 'website/**'
+              - 'README.md'
               - '.github/workflows/ci.yml'
               - 'API_CONTRACT.md'
             docker:
@@ -124,6 +128,10 @@ jobs:
         env:
           NEXT_PUBLIC_DEMO_MODE: 'true'
           NEXT_PUBLIC_BASE_PATH: /demo
+      # The licence inventory against that export: assets, fonts and banners (the build itself checks the compiled packages).
+      - name: Check the demo export against the licence inventory
+        working-directory: ${{ github.workspace }}
+        run: CHESSPROBE_REQUIRE_UI=1 node --test licenses/test/*.test.mjs
 
   docker:
     needs: [changes, backend-lint, build]
@@ -242,6 +250,14 @@ jobs:
           cache-from: type=gha,scope=backend-arm64
       - name: Smoke check the image before it is pushed
         run: scripts/smoke-image.sh chessprobe-backend:publish "${{ github.sha }}"
+      # LGPL-2.1 section 6: a published image must be accompanied by the source of its LGPL libraries. The image does not
+      # carry it yet (#1018), so this stops the push until it does.
+      - name: Require the LGPL sources in the image
+        run: |
+          set -eo pipefail
+          for file in hibernate-core-6.5.3.Final-sources.jar hibernate-commons-annotations-6.0.6.Final-sources.jar hibernate-orm-6.5.3-source.tar.gz hibernate-commons-annotations-6.0.6.Final-source.tar.gz; do
+            docker run --rm --entrypoint test chessprobe-backend:publish -s "/licenses/sources/$file" || { echo "::error title=LGPL source missing::/licenses/sources/$file is not in the image (#1018)."; exit 1; }
+          done
       # The image that passed the smoke checks is the image that is pushed.
       - name: Push the tested image
         run: |

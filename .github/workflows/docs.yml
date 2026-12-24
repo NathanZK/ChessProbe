@@ -75,7 +75,8 @@ jobs:
           exit 1
 
   # The reviewed licence inventory (licenses/policy.json) must still describe the jar the backend builds (#1019, #1026).
-  # Not part of the ci-gate: a new library fails here until it is reviewed, on pull requests only.
+  # This job is not part of the ci-gate (pull requests only). The ci-gate's Docker job also fails on an unreviewed library
+  # of the image's jar, so a new one is not mergeable there either; the desktop-only ones are checked here.
   licence-inventory:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
