@@ -731,6 +731,22 @@
       "reason": "Recorded demo fixture data (a data import, no logic)."
     },
     {
+      "glob": "frontend/src/utils/practiceConstants.ts",
+      "status": "measured",
+      "shard": "frontend-utils",
+      "subsystem": "utils",
+      "expectNoMutants": true,
+      "reason": "A single numeric constant: Stryker generates no mutants."
+    },
+    {
+      "glob": "frontend/src/demo/recording.ts",
+      "status": "measured",
+      "shard": "frontend-utils",
+      "subsystem": "demo",
+      "expectNoMutants": true,
+      "reason": "Type declarations only: Stryker generates no mutants."
+    },
+    {
       "glob": "frontend/src/utils/**",
       "status": "measured",
       "shard": "frontend-utils",
@@ -1155,7 +1171,8 @@
       "status": "measured",
       "shard": "frontend-components-d",
       "subsystem": "components",
-      "reason": "Presentation code measured by the Vitest suites that render it; string and object-literal mutants are left out (see frontend/stryker.config.mjs)."
+      "expectNoMutants": true,
+      "reason": "Style constants only: every mutant is a string or object literal, which are left out (see frontend/stryker.config.mjs)."
     },
     {
       "glob": "frontend/src/components/progressReports.ts",
