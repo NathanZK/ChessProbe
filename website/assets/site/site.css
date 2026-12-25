@@ -109,6 +109,8 @@ section { padding-block: clamp(3rem, 7vw, 5.5rem); }
 .feature-grid { display: grid; gap: 1rem; list-style: none; padding: 0; margin: 0; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); }
 .feature-grid h3 { font-size: 1rem; font-weight: 800; color: var(--primary); }
 .platforms { display: grid; gap: 1rem; list-style: none; padding: 0; margin: 0 0 2rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.platforms ol { margin: 0; padding-left: 1.25rem; color: var(--on-surface-variant); font-size: 0.875rem; }
+.platforms code { overflow-wrap: anywhere; }
 .platforms .state { font-size: 0.8125rem; font-weight: 700; color: var(--amber); }
 .next { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
 .next h3 { font-size: 1.0625rem; font-weight: 800; margin-bottom: 0.4rem; }

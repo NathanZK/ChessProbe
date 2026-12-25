@@ -5,6 +5,8 @@ description: Turn any folder of files into a navigable knowledge graph
 
 # Workflow: graphify
 
-Follow the graphify skill to run the full pipeline.
+Run `graphify update <path>` to build or refresh the graph in `graphify-out/` (code only, local, no API cost).
 
 If no path argument is given, use `.` (current directory).
+
+For querying the graph, follow `.agents/rules/graphify.md`.

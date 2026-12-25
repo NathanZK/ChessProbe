@@ -31,9 +31,8 @@ The script crops off the demo's own notice bar. If a screenshot's height changes
 
 The page says only what exists. Update it when these change:
 
-- **Downloads.** No installer has been published, so the "Get ChessProbe" section says so and has no download links.
-  `scripts/website.test.mjs` fails if an installer link is added without that being a deliberate change.
-- **Platforms.** macOS (Apple silicon) is the only build that has been run; Windows and Linux are unbuilt (#894).
+- **Downloads.** The "Get ChessProbe" section links the assets of the `desktop-v0.1.0` pre-release by exact tag (`releases/latest` does not resolve to a pre-release). A new release means changing the tag and file names there and in the root `README.md`; `scripts/website.test.mjs` checks that the installer links and the release page link agree. The builds are unsigned and do not update themselves, and the page says so.
+- **Platforms.** macOS (Apple silicon), Windows x64 and Linux x64 each have their own card. Remove a card if its build is not published. There is no Intel Mac build.
 - **License.** The footer says ChessProbe's original material is MIT-licensed and that third-party components keep their own licences (`LICENSE` at the repository root). Keep it in step with `LICENSE`. The footer links to `https://github.com/NathanZK/ChessProbe/blob/main/LICENSE`, which answers 404 until `LICENSE` is on `main`, so the licence change must be merged before (or in the same merge as) the site that carries this footer is deployed; it cannot be made to resolve earlier. A fork's page still points at the upstream file.
 - **Demo.** It answers from recorded sample data. The page says so; do not describe it as the full application.
 - **Chess.com.** The footer says the project is not affiliated with Chess.com (`licenses/lib/statements.mjs` holds the sentence; a test keeps it the same on the README, the footer and the notices page).

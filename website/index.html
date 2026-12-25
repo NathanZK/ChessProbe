@@ -46,10 +46,10 @@
           <h1 id="hero-title">Stop repeating <em>the same mistake.</em></h1>
           <p class="lede">Most analysis tools list every blunder in every game. ChessProbe looks across your games for the positions you reach again and again, shows where your decisions keep costing you, and turns them into practice.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="demo/">Try the demo</a>
-            <a class="btn btn-secondary" href="#download">Get ChessProbe</a>
+            <a class="btn btn-primary" href="#download">Download the preview</a>
+            <a class="btn btn-secondary" href="demo/">Try the demo</a>
           </div>
-          <p class="status">The desktop app is not released yet: there is no installer to download today. The demo runs in your browser on made-up games.</p>
+          <p class="status">The desktop app is an early, unsigned preview for macOS (Apple silicon), Windows and Linux. The demo runs in your browser on made-up games.</p>
         </div>
         <figure class="shot">
           <div class="frame">
@@ -162,17 +162,43 @@
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Get ChessProbe</span>
-          <h2 id="download-title">The desktop app is not released yet</h2>
-          <p class="lede">ChessProbe is being built as an installable desktop application. The design is that the engine is included, so nothing else needs installing, and that your data stays on your computer, with only the Chess.com import going online. None of that has shipped: no installer has been published, and this page will link them when they exist (<a href="https://github.com/NathanZK/ChessProbe/issues/845">roadmap</a>).</p>
+          <h2 id="download-title">Download the desktop preview</h2>
+          <p class="lede">Version 0.1.0 is an early preview. It is not code-signed or notarised, so your system warns you the first time you open it, and it does not update itself. There is nothing else to install: Java and Stockfish are included. Your data stays on your computer; the app goes online to fetch your games from Chess.com, using your username (no Chess.com password).</p>
         </div>
         <ul class="platforms">
-          <li class="card"><h3>macOS</h3><span class="state">No installer yet</span><p>Apple silicon builds are in testing. Other Macs are not planned yet.</p></li>
-          <li class="card"><h3>Windows</h3><span class="state">Not built yet</span><p>No build exists yet.</p></li>
-          <li class="card"><h3>Linux</h3><span class="state">Not built yet</span><p>No build exists yet.</p></li>
+          <li class="card">
+            <h3>macOS</h3><span class="state">Unsigned preview</span>
+            <p>Apple silicon, macOS 13 Ventura or later. There is no build for Intel Macs.</p>
+            <a class="btn btn-primary" href="https://github.com/NathanZK/ChessProbe/releases/download/desktop-v0.1.0/ChessProbe-0.1.0-mac-arm64.dmg">Download for macOS (.dmg)</a>
+            <ol>
+              <li>Open the .dmg and drag ChessProbe to Applications.</li>
+              <li>Open ChessProbe once. macOS blocks it; close the warning without moving the app to the Trash.</li>
+              <li>Go to System Settings &gt; Privacy &amp; Security, scroll down and choose <strong>Open Anyway</strong> (<a href="https://support.apple.com/en-us/102445">Apple's instructions</a>).</li>
+            </ol>
+          </li>
+          <li class="card">
+            <h3>Windows</h3><span class="state">Unsigned preview</span>
+            <p>Windows 10 or later, 64-bit (x64).</p>
+            <a class="btn btn-primary" href="https://github.com/NathanZK/ChessProbe/releases/download/desktop-v0.1.0/ChessProbe-0.1.0-win-x64.exe">Download for Windows (.exe)</a>
+            <ol>
+              <li>Run the installer.</li>
+              <li>If SmartScreen says it protected your PC, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+              <li>Smart App Control, where it is on, may block the installer with no option to run it.</li>
+            </ol>
+          </li>
+          <li class="card">
+            <h3>Linux</h3><span class="state">Unsigned preview</span>
+            <p>64-bit (x86-64) Ubuntu 24.04 or a similar Debian-based system. There is no package for other distributions yet.</p>
+            <a class="btn btn-primary" href="https://github.com/NathanZK/ChessProbe/releases/download/desktop-v0.1.0/ChessProbe-0.1.0-linux-amd64.deb">Download for Linux (.deb)</a>
+            <ol>
+              <li>In the folder you downloaded it to, run <code>sudo apt install ./ChessProbe-0.1.0-linux-amd64.deb</code></li>
+              <li>Open ChessProbe from your applications menu, or run <code>chessprobe</code>.</li>
+            </ol>
+          </li>
         </ul>
         <div class="next">
           <div class="card">
-            <h3>Try it now</h3>
+            <h3>Try it first</h3>
             <p>The demo runs in your browser on made-up games. It answers from recorded sample data, so importing, new analysis and live engine play are not available in it.</p>
             <a class="btn btn-secondary" href="demo/">Open the demo</a>
           </div>
@@ -183,9 +209,9 @@
             <a href="https://github.com/NathanZK/ChessProbe#getting-started">Getting started in the README</a>
           </div>
           <div class="card">
-            <h3>Follow the release</h3>
-            <p>Release status is tracked in the open: the releases page lists any published version, and the roadmap issue shows what is left.</p>
-            <p><a href="https://github.com/NathanZK/ChessProbe/releases">Releases</a> · <a href="https://github.com/NathanZK/ChessProbe/issues/845">Desktop roadmap</a></p>
+            <h3>Release files</h3>
+            <p>The release page has the installers, their checksums and the corresponding source of bundled components.</p>
+            <p><a href="https://github.com/NathanZK/ChessProbe/releases/tag/desktop-v0.1.0">Preview release 0.1.0</a> · <a href="https://github.com/NathanZK/ChessProbe/issues/845">Desktop roadmap</a></p>
           </div>
         </div>
       </div>
