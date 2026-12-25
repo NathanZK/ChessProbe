@@ -12,6 +12,18 @@ A single mistake may be accidental. A mistake you repeat across fifty games is a
 
 ---
 
+## Download
+
+The desktop app is an early preview (0.1.0): **[download it from the website](https://nathanzk.github.io/ChessProbe/#download)**, with first-open steps, or from the **[release page](https://github.com/NathanZK/ChessProbe/releases/tag/desktop-v0.1.0)**, with checksums.
+
+- macOS (Apple silicon, 13 Ventura or later; no Intel build), Windows 10 or later (x64), Ubuntu 24.04 or similar Debian-based Linux (x86-64).
+- Not code-signed or notarised, so your system warns you on first open. No automatic updates.
+- Java and Stockfish are included. Your data stays on your computer; games are imported from Chess.com by username.
+
+To run it from source instead, see [Getting Started](#getting-started).
+
+---
+
 ## Why ChessProbe?
 
 Most post-game analysis tools answer: *"What went wrong in this game?"*
@@ -146,14 +158,7 @@ SPRING_DATASOURCE_PASSWORD=chessprobe_pass \
 
 Runs the backend inside Docker without requiring a local Java 21 JDK or Stockfish installation on the host.
 
-`make up` starts PostgreSQL and the backend using the latest image published by `main` (`nathanzk/chessprobe-backend:latest`). It always pulls that image and never builds locally, so it does not reflect local working-tree changes:
-
-```bash
-make up          # pulls the latest published image and starts database + application
-make app-up      # pulls the latest published image and starts the application (Compose starts PostgreSQL too)
-```
-
-To run your local source instead (useful for verifying container parity), build and run the local image, tagged `chess-probe`:
+Build the image from the local source, tagged `chess-probe`, and run it with PostgreSQL:
 
 ```bash
 make up-local       # builds the image from local source, then starts database + application
@@ -161,7 +166,7 @@ make app-build      # only builds the local image (chess-probe)
 make app-up-local   # starts the application from the already-built local image
 ```
 
-> **Note:** The published image is built for **`linux/arm64` (Apple Silicon)** only. On other architectures, use `make up-local`.
+> **Note:** No image is published on Docker Hub at the moment, so `make up`, which pulls one, does not work.
 
 The containerized backend calls the real Chess.com PubAPI and uses the Stockfish binary bundled in the image. Set `CHESS_PUBAPI_USERNAME` and `CHESS_PUBAPI_CONTACT` (see the PubAPI note above) in a `.env` file at the repository root; Docker Compose reads it automatically. The Chess.com test double and the depth-capped Stockfish in `scripts/test-double/` are used only by the real-backend journeys (see [Running Tests](#running-tests)).
 
@@ -178,65 +183,6 @@ To stop only the application container:
 ```bash
 make app-down
 ```
-
-**Option C — Run pre-built Docker image from Docker Hub (no local build)**
-
-Runs the published backend container alongside PostgreSQL without needing to clone the source repository or build the image locally. This workflow pulls the pre-built `nathanzk/chessprobe-backend:latest` image via standalone `docker run` commands; it does not compile or reflect local working-tree code changes.
-
-> **Note:** The pre-built Docker image (`nathanzk/chessprobe-backend:latest`) is published natively for **`linux/arm64` (Apple Silicon)**. If you are on a different architecture, use Option A (local Gradle) or Option B (local Docker build).
-
-1. **Create a shared network:**
-   Containers must share a user-defined network so the backend can resolve the database hostname (`chessprobe-postgres`) via Docker DNS:
-   ```bash
-   docker network create chessprobe-net
-   ```
-
-2. **Start PostgreSQL:**
-   ```bash
-   docker run -d \
-     --name chessprobe-postgres \
-     --network chessprobe-net \
-     -p 5432:5432 \
-     -e POSTGRES_DB=chessprobe \
-     -e POSTGRES_USER=chessprobe \
-     -e POSTGRES_PASSWORD=chessprobe_pass \
-     -v postgres_data:/var/lib/postgresql/data \
-     postgres:16-alpine
-   ```
-
-3. **Start the pre-built backend:**
-   ```bash
-   docker run -d \
-     --name chessprobe-app \
-     --network chessprobe-net \
-     -p 8080:8080 \
-     -e SPRING_DATASOURCE_URL=jdbc:postgresql://chessprobe-postgres:5432/chessprobe \
-     -e SPRING_DATASOURCE_USERNAME=chessprobe \
-     -e SPRING_DATASOURCE_PASSWORD=chessprobe_pass \
-     -e STOCKFISH_PATH=stockfish \
-     -e CHESS_PUBAPI_USERNAME=your_chesscom_username \
-     -e CHESS_PUBAPI_CONTACT=your_email@example.com \
-     nathanzk/chessprobe-backend:latest
-   ```
-
-4. **Inspect logs:**
-   ```bash
-   docker logs chessprobe-app -f
-   ```
-
-5. **Update to the latest published image:**
-   ```bash
-   docker pull nathanzk/chessprobe-backend:latest
-   docker stop chessprobe-app && docker rm chessprobe-app
-   # Re-run step 3
-   ```
-
-6. **Stop and tear down the standalone environment:**
-   ```bash
-   docker stop chessprobe-app chessprobe-postgres
-   docker rm chessprobe-app chessprobe-postgres
-   docker network rm chessprobe-net
-   ```
 
 The backend starts on **http://localhost:8080**.
 Swagger UI is available at **http://localhost:8080/swagger-ui.html**.
@@ -575,4 +521,4 @@ The four sound cues (`frontend/public/sounds`) are generated by [`scripts/genera
 
 ### Third-party notices
 
-The reviewed inventory of third-party components, their licences and the notices they require is [`licenses/policy.json`](licenses/policy.json), with the licence texts in [`licenses/texts/`](licenses/texts) and the generator in [`licenses/`](licenses/README.md). It produces the notices page of the website and the demo (`node licenses/build-web-notices.mjs`). The backend Docker image carries the same inventory's notices in `/licenses` (`docker run --rm --entrypoint ls <image> /licenses`), generated while the image is built from the jar it runs; its Stockfish is built from the `sf_19` release tag, and the image is built from the repository root (`make app-build`). The desktop branch keeps its own earlier copy of this inventory (`desktop/licenses/` on `desktop/local-application`) until it adopts this one. The lists are not yet complete: items still being resolved are named in the generated notices rather than omitted, so this repository should not be taken to be fully licence-reviewed.
+The reviewed inventory of third-party components, their licences and the notices they require is [`licenses/policy.json`](licenses/policy.json), with the licence texts in [`licenses/texts/`](licenses/texts) and the generator in [`licenses/`](licenses/README.md). It produces the notices page of the website and the demo (`node licenses/build-web-notices.mjs`). The backend Docker image carries the same inventory's notices in `/licenses` (`docker run --rm --entrypoint ls <image> /licenses`), generated while the image is built from the jar it runs; its Stockfish is built from the `sf_19` release tag, and the image is built from the repository root (`make app-build`). The desktop package, built from `desktop/local-application`, generates its notices with the same generator and inventory, after its own hand-written ones. The lists are not yet complete: items still being resolved are named in the generated notices rather than omitted, so this repository should not be taken to be fully licence-reviewed.
