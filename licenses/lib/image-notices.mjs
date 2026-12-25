@@ -1,11 +1,12 @@
 // The hand-written head of the Docker image's notices (everything the generator cannot read from the jar), from the
 // reviewed licenses/policy.json: the project's own licence, Stockfish (GPL), the base images and the Alpine packages.
 import { MIT_STATEMENT, NON_AFFILIATION } from './statements.mjs';
+import { underLgpl } from './notices.mjs';
 
 /** The LGPL libraries the Docker image ships, as `{ artifact, version }`. */
 export function lgplLibraries(policy) {
   return Object.entries(policy.jars)
-    .filter(([, e]) => e.spdx.startsWith('LGPL-2.1') && (!e.profiles || e.profiles.includes('docker')))
+    .filter(([, e]) => underLgpl(e) && (!e.profiles || e.profiles.includes('docker')))
     .map(([file]) => /^(.+?)-(\d.*)\.jar$/.exec(file).slice(1, 3))
     .map(([artifact, version]) => ({ artifact, version, group: policy.jars[`${artifact}-${version}.jar`].group }))
     .map((l) => ({ ...l, maven: `https://repo1.maven.org/maven2/${l.group.replace(/\./g, '/')}/${l.artifact}/${l.version}/`, tree: `https://github.com/hibernate/${l.artifact === 'hibernate-core' ? 'hibernate-orm' : l.artifact}/tree/${l.version.replace(/\.Final$/, l.artifact === 'hibernate-core' ? '' : '.Final')}` }));

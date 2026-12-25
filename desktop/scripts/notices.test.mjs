@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { generateNotices, splitJarName, stockfishNotice } from '../../licenses/lib/notices.mjs';
+import { generateNotices, splitJarName, stockfishNotice, underLgpl } from '../../licenses/lib/notices.mjs';
 import { NON_AFFILIATION } from '../../licenses/lib/statements.mjs';
 
 // The licence inventory and the generator are shared with the web and Docker distributions (licenses/ at the repository
@@ -30,12 +30,37 @@ test('the Electron runtime components of the policy are those of the Electron ve
 
 test('the hand-written notices name every LGPL library of the policy at the version it ships', () => {
   const template = readFileSync(join(root, 'licenses', 'THIRD-PARTY-NOTICES.md'), 'utf8');
-  const lgpl = Object.entries(policyFile.jars).filter(([, e]) => e.spdx === 'LGPL-2.1-or-later');
+  const lgpl = Object.entries(policyFile.jars).filter(([, e]) => underLgpl(e));
   assert.equal(lgpl.length, 3);
   for (const [file] of lgpl) {
     const { artifact, version } = splitJarName(file);
     assert.ok(template.includes(`\`${artifact}\` ${version}`), `${file} is not named in THIRD-PARTY-NOTICES.md`);
   }
+});
+
+test('the hand-written notices give the source address of the version of each LGPL library', () => {
+  const template = read('licenses/THIRD-PARTY-NOTICES.md');
+  for (const a of policyFile.sourceArchives) assert.ok(template.includes(`<https://github.com/${a.repository}/tree/${a.tag}>`), `${a.name} ${a.tag}`);
+  const { artifact, version } = splitJarName(Object.keys(policyFile.jars).find((f) => f.startsWith('hibernate-core-')));
+  assert.ok(template.includes(`<https://repo1.maven.org/maven2/org/hibernate/orm/${artifact}/${version}/>`), `${artifact} ${version}`);
+});
+
+test('the copyright line the application shows names the LGPL library and where its licence is', async () => {
+  const { copyright } = JSON.parse(read('package.json')).build;
+  assert.match(copyright, /^Copyright © 2026 ChessProbe contributors\. /);
+  assert.match(copyright, /Hibernate ORM \(LGPL-2\.1-or-later\)/);
+  assert.ok(copyright.includes('Help > Licences and Notices'));
+  assert.match(read('src/menu.ts'), /label: 'Licences and Notices'/);
+});
+
+test('the package takes nothing beyond the reviewed files: a runtime dependency or a new resource needs a licence review', () => {
+  const { dependencies, build } = JSON.parse(read('package.json'));
+  assert.equal(dependencies, undefined, 'a runtime dependency is shipped in the package and the licence inventory does not cover it');
+  assert.deepEqual(build.files, ['dist/src/**/*', 'package.json']);
+  assert.deepEqual(build.extraResources.map((r) => `${r.from} > ${r.to}`), ['backend', 'runtime', 'ui', 'engine', 'licenses'].map((d) => `build/stage/${d} > ${d}`));
+  assert.deepEqual(build.linux.extraResources, [{ from: 'resources/icon.png', to: 'icon.png' }]);
+  for (const platform of ['mac', 'win']) assert.equal(build[platform].extraResources ?? build[platform].extraFiles ?? build[platform].files, undefined, platform);
+  assert.equal(build.extraFiles, undefined);
 });
 
 test('the Stockfish details follow engine.lock.json, and say so plainly for a custom engine', () => {
