@@ -609,8 +609,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
                 <span className="font-bold text-white">
                   {formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse
                 </span>{' '}
-                than the best move. Try{' '}
-                <span className="font-bold text-emerald-300">{puzzle.targetMove}</span> instead!
+                than the best move. You have played it before; look for a better one.
               </p>
             </div>
           </div>
@@ -681,7 +680,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           <HelpCircle className="w-4 h-4 text-slate-400 shrink-0" />
           <div>
             <p className="text-caption">
-              {`Find ${promptColor} ${puzzle.prompt ?? 'best move or an acceptable alternative to fix your opening habit.'}`}
+              {`Find ${promptColor} ${puzzle.prompt ?? 'best move or an acceptable alternative to fix this habit.'}`}
             </p>
           </div>
         </div>

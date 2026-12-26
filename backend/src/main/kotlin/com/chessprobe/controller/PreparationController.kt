@@ -42,7 +42,13 @@ class PreparationController(
         principal: AuthenticatedPrincipal?,
     ): PreparationProgressResponse {
         val progress = preparationService.progress(resolveAccount(accountId, username, platform, principal).id)
-        return PreparationProgressResponse(progress.state.name, progress.preparedPositions, progress.totalPositions)
+        return PreparationProgressResponse(
+            state = progress.state.name,
+            preparedPositions = progress.preparedPositions,
+            totalPositions = progress.totalPositions,
+            checkedPositions = progress.checkedPositions,
+            depth = progress.depth,
+        )
     }
 
     private fun resolveAccount(

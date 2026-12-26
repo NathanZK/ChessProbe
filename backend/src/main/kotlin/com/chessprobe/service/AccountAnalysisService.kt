@@ -135,7 +135,9 @@ class AccountAnalysisService(
     ): () -> Unit {
         // One position per permit, so a long job does not hold engine capacity between positions.
         val outOfCapacity =
-            positionIds.any { id -> !queue.withPermit { engineAnalysisOrchestrator.analyzeAffectedPositions(setOf(id)) } }
+            positionIds.any { id ->
+                !queue.withPermit(background = true) { engineAnalysisOrchestrator.analyzeAffectedPositions(setOf(id)) }
+            }
         return {
             val outcome =
                 when {

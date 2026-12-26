@@ -120,7 +120,7 @@ describe('SimilarPositionsView', () => {
     similarCountStore.invalidate();
     window.location.hash = 'similar-positions';
     respond();
-    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0 });
+    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 });
   });
 
   it('has the plain title and words, a 10 or 20 menu starting at 10, and a slider without numbers', () => {
@@ -219,7 +219,7 @@ describe('SimilarPositionsView', () => {
 
   it('says the games are still being prepared instead of finding nothing, for Dynamic only', async () => {
     respond({ results: [] });
-    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300 });
+    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300, checkedPositions: 120, depth: 10 });
     renderView();
     searchFor();
     expect(await screen.findByText('No similar positions found for this position.')).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe('SimilarPositionsView', () => {
     vi.mocked(api.fetchSimilarPositions)
       .mockResolvedValueOnce({ ...mockResponse, results: [], preparationState: 'RUNNING', preparedPositions: 1, totalPositions: 3 })
       .mockResolvedValueOnce({ ...mockResponse, preparationState: 'READY' });
-    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 3, totalPositions: 3 });
+    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 3, totalPositions: 3, checkedPositions: 3, depth: 10 });
     renderView();
     press('Dynamic');
     searchFor();

@@ -61,6 +61,9 @@ enum class PositionClusterAssignmentStatus {
     ISOLATE,
 }
 
+/** [PositionClusterSnapshot.errorMessage] of a build that a restart cut off. */
+const val INTERRUPTED_BUILD_MESSAGE = "Build interrupted by a restart"
+
 /**
  * One versioned clustering run for an account and [ClusterType], with the parameters it used and summary counts.
  *
@@ -72,7 +75,9 @@ enum class PositionClusterAssignmentStatus {
  * counts positions whose continuation was evaluated (with or without tokens, or incomplete) and
  * [eligiblePositionCount] those evaluated with or without tokens; for STRUCTURAL, both equal [totalPositions].
  * [completedAt] is when generation finished or failed; null while GENERATING.
- * [analyzedGameIds] are the account's games that were analysed when generation started.
+ * [gameIds] are the account's imported games with at least one position when generation started.
+ * [configHash] and [preparationDepth] identify the preparation the clusters were built from; both are null for a
+ * snapshot from before they were recorded.
  */
 @Entity
 @Table(
@@ -125,10 +130,14 @@ class PositionClusterSnapshot(
     var completedAt: Instant? = null,
     @Column(name = "error_message")
     var errorMessage: String? = null,
+    @Column(name = "config_hash", length = 64)
+    var configHash: String? = null,
+    @Column(name = "preparation_depth")
+    var preparationDepth: Int? = null,
     @ElementCollection
     @CollectionTable(name = "position_cluster_snapshot_game", joinColumns = [JoinColumn(name = "snapshot_id")])
     @Column(name = "game_id", nullable = false)
-    val analyzedGameIds: MutableSet<UUID> = mutableSetOf(),
+    val gameIds: MutableSet<UUID> = mutableSetOf(),
 )
 
 /**
@@ -286,4 +295,8 @@ class PositionContinuationArtifact(
     val createdAt: Instant = Instant.now(),
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = Instant.now(),
+    @Column(name = "best_eval_cp")
+    var bestEvalCp: Int? = null,
+    @Column(name = "best_eval_mate")
+    var bestEvalMate: Int? = null,
 )

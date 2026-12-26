@@ -382,7 +382,7 @@ async function openQueue(page: Page, puzzles = QUEUE, extra: MockOptions = {}) {
   // Whether clusters have been built, and when.
   await page.route(/\/api\/weaknesses\/recurring\/freshness(\?|$)/, async (route) => {
     const built = puzzles.length > 0;
-    await route.fulfill({ json: { built, completedAt: built ? freshness.completedAt : null, newAnalyzedGames: 0 } });
+    await route.fulfill({ json: { built, completedAt: built ? freshness.completedAt : null, newGames: 0, types: {}, interrupted: false } });
   });
   await page.goto('/#puzzles', { waitUntil: 'domcontentloaded' });
 }

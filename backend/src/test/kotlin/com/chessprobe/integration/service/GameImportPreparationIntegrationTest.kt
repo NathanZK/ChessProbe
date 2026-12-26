@@ -38,7 +38,7 @@ class GameImportPreparationIntegrationTest : GameImportServiceBaseIntegrationTes
         @Primary
         fun gatedStockfishService(): StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer { inv ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { inv ->
                     gate.await(60, TimeUnit.SECONDS)
                     val move =
                         Board()

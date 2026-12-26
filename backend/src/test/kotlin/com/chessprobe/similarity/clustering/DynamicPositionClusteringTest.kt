@@ -12,6 +12,7 @@ import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.clustering.PositionClusteringService
+import com.chessprobe.service.clustering.everythingPrepared
 import com.chessprobe.service.similarity.PersonalDynamicCorpusProvider
 import com.chessprobe.service.similarity.PersonalPositionCorpusProvider
 import com.chessprobe.similarity.PositionAnalysisOutcome
@@ -65,6 +66,7 @@ class DynamicPositionClusteringTest {
                 properties = properties,
                 objectMapper = objectMapper,
                 transactionManager = transactionManager,
+                preparedCorpus = everythingPrepared(),
             )
     }
 

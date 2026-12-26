@@ -1,6 +1,7 @@
 package com.chessprobe.service.similarity
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -99,5 +100,29 @@ class SimilarityConcurrencyManagerTest {
 
         assertEquals("success", result)
         assertTrue(acquiredOnRetry, "Permit must be re-acquirable after exception in prior holder")
+    }
+
+    @Test
+    fun `a background permit uses capacity but leaves the manager idle, an interactive one does not`() {
+        val manager = SimilarityConcurrencyManager(maxConcurrentSessions = 2)
+
+        manager.withPermitOrFallback(
+            onPermitAcquired = {
+                assertTrue(manager.isIdle())
+                manager.withPermitOrFallback(
+                    onPermitAcquired = {
+                        assertFalse(manager.isIdle())
+                        assertFalse(manager.hasFreePermit())
+                    },
+                    onCapacityExceeded = { error("no second permit") },
+                )
+                assertTrue(manager.isIdle())
+            },
+            onCapacityExceeded = { error("no permit") },
+            background = true,
+        )
+
+        manager.withPermitOrFallback({ assertFalse(manager.isIdle()) }, { error("no permit") })
+        assertTrue(manager.isIdle())
     }
 }

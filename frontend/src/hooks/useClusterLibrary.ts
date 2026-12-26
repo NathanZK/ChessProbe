@@ -80,6 +80,15 @@ function useFollowedJob({ accountId, username }: Account, reload: () => Promise<
   const [job, setJob] = useState<RecurringDiscoveryJobResponse | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
+  const finishedRef = useRef<{ jobId: string; count: number }>({ jobId: '', count: 0 });
+
+  /** Whether `next` has promoted a type that was not there before, so the list should be read again. */
+  const noteFinished = useCallback((next: RecurringDiscoveryJobResponse) => {
+    const seen = finishedRef.current.jobId === next.jobId ? finishedRef.current.count : 0;
+    const count = next.finishedClusterTypes?.length ?? 0;
+    finishedRef.current = { jobId: next.jobId, count };
+    return count > seen;
+  }, []);
 
   const forgetToken = useCallback(() => {
     tokenRef.current = null;
@@ -91,9 +100,10 @@ function useFollowedJob({ accountId, username }: Account, reload: () => Promise<
     (next: RecurringDiscoveryJobResponse) => {
       setJob(next);
       if (!isRunning(next)) forgetToken();
-      if (next.status === 'COMPLETED') void reload();
+      const grew = noteFinished(next);
+      if (next.status === 'COMPLETED' || grew) void reload();
     },
-    [forgetToken, reload]
+    [forgetToken, noteFinished, reload]
   );
 
   /** Picks up the account's running job, if any. A failed read is ignored: a later start answers 409. */
@@ -101,12 +111,14 @@ function useFollowedJob({ accountId, username }: Account, reload: () => Promise<
     tokenRef.current = accountId ? null : readDiscoveryToken(username);
     try {
       const active = await fetchActiveDiscoveryJob(accountId, username, tokenRef.current);
-      if (active) setJob(active);
-      else forgetToken();
+      if (active) {
+        noteFinished(active);
+        setJob(active);
+      } else forgetToken();
     } catch (err) {
       console.error('Failed to read the running discovery job:', err);
     }
-  }, [accountId, username, forgetToken]);
+  }, [accountId, username, forgetToken, noteFinished]);
 
   return { job, setJob, jobError, setJobError, tokenRef, forgetToken, applyJob, adoptActiveJob };
 }
@@ -177,7 +189,8 @@ function useBuildActions({ accountId, username }: Account, followed: FollowedJob
       applyJob(started);
     } catch (err: unknown) {
       setJobError(errorMessageOf(err) ?? 'Failed to start discovery');
-      if (err instanceof DiscoveryApiError && err.status === 409) await adoptActiveJob();
+      // A build refused because preparation is unfinished is not a running job.
+      if (err instanceof DiscoveryApiError && err.status === 409 && err.code !== 'PREPARATION_INCOMPLETE') await adoptActiveJob();
     } finally {
       startingRef.current = false;
       setIsStarting(false);

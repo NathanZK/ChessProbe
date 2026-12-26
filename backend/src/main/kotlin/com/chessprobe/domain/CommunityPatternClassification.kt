@@ -1,12 +1,13 @@
 package com.chessprobe.domain
 
-/**
- * Classification of a position cluster by how many distinct games its occurrences come from.
- *
- * `RECURRING_WEAKNESS` means occurrences from at least two games; `SINGLE_GAME_PATTERN` means all occurrences come
- * from one game. Only recurring weaknesses are reported by recurring-weakness discovery.
- */
+/** What the evidence says about a position cluster. */
 enum class CommunityPatternClassification {
+    /** At least 10 mistake positions, with mistakes in at least 2 distinct games; checks may still be pending. */
     RECURRING_WEAKNESS,
-    SINGLE_GAME_PATTERN,
+
+    /** Not yet a weakness, and some played move has no final verdict. */
+    EVALUATION_INCOMPLETE,
+
+    /** Not a weakness, and every played move has a final verdict. */
+    INSUFFICIENT_EVIDENCE,
 }

@@ -40,7 +40,7 @@ class RelaxedMnnGraphBuilder(
      * Ranks neighbours for every vector and returns the relaxed MNN graph over [vectors].
      *
      * When [candidateMap] is given, each position is compared only with its listed candidates (unknown ids are
-     * ignored; a position with no entry is compared with all others); otherwise all pairs are compared, which is
+     * ignored; a position with no entry has no candidates); otherwise all pairs are compared, which is
      * quadratic. Neighbour ties break by canonical FEN, then position id, so the result is deterministic.
      *
      * @param vectors positions to connect; an empty list yields an empty graph.
@@ -88,13 +88,8 @@ class RelaxedMnnGraphBuilder(
         val result = mutableMapOf<UUID, List<CandidateRank>>()
 
         for (u in vectors) {
-            val candidateIds = candidateMap?.get(u.positionId)
-            val candidateVectors =
-                if (candidateIds != null) {
-                    candidateIds.mapNotNull { vectorById[it] }.filter { it.positionId != u.positionId }
-                } else {
-                    vectors.filter { it.positionId != u.positionId }
-                }
+            val candidates = if (candidateMap == null) vectors else candidateMap[u.positionId].orEmpty().mapNotNull { vectorById[it] }
+            val candidateVectors = candidates.filter { it.positionId != u.positionId }
 
             result[u.positionId] = rankCandidates(u, candidateVectors)
         }

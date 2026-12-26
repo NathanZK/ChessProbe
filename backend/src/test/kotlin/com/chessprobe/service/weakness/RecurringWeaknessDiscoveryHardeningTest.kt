@@ -48,6 +48,7 @@ class RecurringWeaknessDiscoveryHardeningTest {
                 occurrenceRepository = occurrenceRepository,
                 snapshotRepository = snapshotRepository,
                 clusteringService = clusteringService,
+                preparationService = settledPreparation(),
             )
     }
 

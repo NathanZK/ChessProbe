@@ -1,6 +1,7 @@
 package com.chessprobe.controller
 
 import com.chessprobe.domain.ChessAccount
+import com.chessprobe.domain.CommunityPatternClassification
 import com.chessprobe.domain.DecisionSeverity
 import com.chessprobe.domain.DiscoveryJobStatus
 import com.chessprobe.domain.DiscoveryStage
@@ -253,6 +254,14 @@ class RecurringWeaknessControllerTest {
                 memberPositionCount = 12,
                 totalOccurrences = 15,
                 distinctGamesCount = 3,
+                classification = CommunityPatternClassification.INSUFFICIENT_EVIDENCE,
+                mistakePositionCount = 0,
+                playedWellPositionCount = 0,
+                unevaluatedPositionCount = 0,
+                pendingPositionCount = 0,
+                mistakeGamesCount = 0,
+                mistakePositionPercentage = null,
+                preparationDepth = 10,
                 mistakeCount = 5,
                 rates = null,
                 meanMistakeLoss = null,
@@ -286,6 +295,14 @@ class RecurringWeaknessControllerTest {
                 memberPositionCount = 5,
                 totalOccurrences = 8,
                 distinctGamesCount = 2,
+                classification = CommunityPatternClassification.INSUFFICIENT_EVIDENCE,
+                mistakePositionCount = 0,
+                playedWellPositionCount = 0,
+                unevaluatedPositionCount = 0,
+                pendingPositionCount = 0,
+                mistakeGamesCount = 0,
+                mistakePositionPercentage = null,
+                preparationDepth = 10,
                 mistakeCount = 3,
                 rates = null,
                 meanMistakeLoss = null,
@@ -318,6 +335,14 @@ class RecurringWeaknessControllerTest {
                 memberPositionCount = 5,
                 totalOccurrences = 8,
                 distinctGamesCount = 2,
+                classification = CommunityPatternClassification.INSUFFICIENT_EVIDENCE,
+                mistakePositionCount = 0,
+                playedWellPositionCount = 0,
+                unevaluatedPositionCount = 0,
+                pendingPositionCount = 0,
+                mistakeGamesCount = 0,
+                mistakePositionPercentage = null,
+                preparationDepth = 10,
                 mistakeCount = 3,
                 rates = null,
                 meanMistakeLoss = null,

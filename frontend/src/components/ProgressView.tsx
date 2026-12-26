@@ -126,7 +126,7 @@ function ProgressRows({
       {clusters.length === 0 ? (
         <StatusBanner
           variant="empty"
-          message="You haven't practised a weakness yet. Practise one in the Weakness Library to see your progress here."
+          message="No solved puzzles yet. Solve one from a weakness in the Weakness Library to see your progress here."
           action={{ label: 'Go to Weakness Library', onClick: onNavigateWeaknesses }}
         />
       ) : (

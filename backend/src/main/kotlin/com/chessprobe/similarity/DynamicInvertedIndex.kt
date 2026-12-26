@@ -1,5 +1,6 @@
 package com.chessprobe.similarity
 
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.ln
 
@@ -37,16 +38,80 @@ data class TraversalMetrics(
  *
  * Indexing is not thread-safe: build it fully (via the constructor or [index]) before sharing. After that,
  * concurrent retrievals are safe. Only terms with a positive weight are posted.
+ *
+ * Documents and terms get dense numbers and postings are primitive arrays, so a query adds up its scores in a reused
+ * array instead of a set and a sorted list of every match.
  */
 class DynamicInvertedIndex(
     docs: Collection<PositionDocument> = emptyList(),
 ) {
-    private val documents = mutableMapOf<UUID, PositionDocument>()
-    private val postings = mutableMapOf<String, MutableList<UUID>>()
-    private val docLengths = mutableMapOf<UUID, Double>()
-    private val docFrequencies = mutableMapOf<String, Int>()
-    private var totalDocs: Int = 0
+    private val ordinals = mutableMapOf<UUID, Int>()
+    private val documents = mutableListOf<PositionDocument>()
+    private val termIds = mutableMapOf<String, Int>()
+    private val postings = mutableListOf<TermPostings>()
+    private val scratch = ThreadLocal<ScoreScratch>()
+
+    /** BM25 length normalization per document ordinal. */
+    private var normalizations = DoubleArray(0)
     private var avgDocLen: Double = 0.0
+
+    /** One term's document ordinals and the term's weight in each; a weight of 0 marks an entry a re-index retired. */
+    private class TermPostings {
+        var ordinals = IntArray(4)
+        var frequencies = DoubleArray(4)
+        var size = 0
+
+        fun add(
+            ordinal: Int,
+            frequency: Double,
+        ) {
+            if (size == ordinals.size) {
+                ordinals = ordinals.copyOf(size * 2)
+                frequencies = frequencies.copyOf(size * 2)
+            }
+            ordinals[size] = ordinal
+            frequencies[size++] = frequency
+        }
+
+        fun replace(
+            ordinal: Int,
+            frequency: Double,
+        ) {
+            for (i in 0 until size) {
+                if (ordinals[i] == ordinal) frequencies[i] = frequency
+            }
+        }
+    }
+
+    /** One thread's score arrays; only the [touched] entries of the last query are cleared before the next. */
+    private class ScoreScratch(
+        capacity: Int,
+    ) {
+        val scores = DoubleArray(capacity)
+
+        /** 1-based number of the last query term added to each ordinal; 0 when untouched. */
+        val lastTerm = IntArray(capacity)
+        val touched = IntArray(capacity)
+        var touchedCount = 0
+
+        fun begin() {
+            for (i in 0 until touchedCount) lastTerm[touched[i]] = 0
+            touchedCount = 0
+        }
+
+        fun add(
+            ordinal: Int,
+            termNumber: Int,
+            weight: Double,
+        ) {
+            if (lastTerm[ordinal] == 0) {
+                scores[ordinal] = 0.0
+                touched[touchedCount++] = ordinal
+            }
+            lastTerm[ordinal] = termNumber
+            scores[ordinal] += weight
+        }
+    }
 
     /** Number of distinct positions indexed. */
     val size: Int
@@ -71,17 +136,34 @@ class DynamicInvertedIndex(
      * document but double-counts its postings, so index each position once.
      */
     fun index(docs: Collection<PositionDocument>) {
-        docs.forEach { doc ->
-            documents[doc.positionId] = doc
-            val docLen = doc.terms.values.sum()
-            docLengths[doc.positionId] = docLen
-            doc.terms.filterValues { it > 0.0 }.keys.forEach { term ->
-                postings.computeIfAbsent(term) { mutableListOf() }.add(doc.positionId)
-                docFrequencies.merge(term, 1, Int::plus)
+        docs.forEach { add(it) }
+        val lengths = DoubleArray(documents.size) { documents[it].terms.values.sum() }
+        avgDocLen = if (documents.isNotEmpty()) lengths.sum() / documents.size else 0.0
+        normalizations = DoubleArray(lengths.size) { K1 * (1.0 - B + B * lengths[it] / avgDocLen) }
+    }
+
+    private fun add(doc: PositionDocument) {
+        val existing = ordinals[doc.positionId]
+        val ordinal = existing ?: documents.size
+        if (existing == null) {
+            ordinals[doc.positionId] = ordinal
+            documents.add(doc)
+        } else {
+            // Scores always come from the newest document, so older entries take its weights.
+            documents[ordinal].terms.filterValues { it > 0.0 }.keys.forEach { term ->
+                postings[termIds.getValue(term)].replace(ordinal, doc.terms[term]?.takeIf { it > 0.0 } ?: 0.0)
             }
+            documents[ordinal] = doc
         }
-        totalDocs = documents.size
-        avgDocLen = if (totalDocs > 0) docLengths.values.sum() / totalDocs else 0.0
+        doc.terms.forEach { (term, frequency) ->
+            if (frequency > 0.0) postingsFor(term).add(ordinal, frequency)
+        }
+    }
+
+    private fun postingsFor(term: String): TermPostings {
+        val id = termIds.getOrPut(term) { postings.size }
+        if (id == postings.size) postings.add(TermPostings())
+        return postings[id]
     }
 
     /**
@@ -112,17 +194,18 @@ class DynamicInvertedIndex(
         val startNs = System.nanoTime()
         val validTurn = normalizeActiveTurn(activeTurn)
 
-        if (queryTerms.isEmpty() || totalDocs == 0 || validTurn == null) {
+        if (queryTerms.isEmpty() || documents.isEmpty() || validTurn == null) {
             val emptyMetrics = buildMetrics(startNs, postingsVisited = 0L, candidateCount = 0)
             lastTraversalMetrics = emptyMetrics
             return Pair(emptyList(), emptyMetrics)
         }
 
-        val (candidateIds, postingsVisited) = collectCandidates(queryTerms, validTurn)
-        val scoredCandidates = scoreAndSortCandidates(candidateIds, queryTerms)
-        val result = scoredCandidates.take(maxCandidates)
+        // Summed in sorted term order, so a score does not depend on the query set's iteration order.
+        val queryPostings = queryTerms.sorted().mapNotNull { term -> termIds[term]?.let { postings[it] } }
+        val scores = accumulateScores(queryPostings, validTurn)
+        val (result, candidateCount) = bestCandidates(scores, maxCandidates)
 
-        val metrics = buildMetrics(startNs, postingsVisited, scoredCandidates.size)
+        val metrics = buildMetrics(startNs, queryPostings.sumOf { it.size.toLong() }, candidateCount)
         lastTraversalMetrics = metrics
         return Pair(result, metrics)
     }
@@ -134,70 +217,63 @@ class DynamicInvertedIndex(
             else -> null
         }
 
-    private fun collectCandidates(
-        queryTerms: Set<String>,
-        validTurn: String,
-    ): Pair<Set<UUID>, Long> {
-        var visited = 0L
-        val candidateIds = mutableSetOf<UUID>()
-        for (term in queryTerms) {
-            val postingList = postings[term] ?: continue
-            visited += postingList.size
-            for (id in postingList) {
-                val doc = documents[id] ?: continue
-                if (doc.sideToMove == validTurn) {
-                    candidateIds.add(id)
-                }
+    private fun accumulateScores(
+        queryPostings: List<TermPostings>,
+        sideToMove: String,
+    ): ScoreScratch {
+        val scores = scratchFor(documents.size)
+        scores.begin()
+        if (avgDocLen == 0.0) return scores
+
+        queryPostings.forEachIndexed { termIndex, list ->
+            val idf = ln(1.0 + (documents.size - list.size + 0.5) / (list.size + 0.5))
+            for (i in 0 until list.size) {
+                val ordinal = list.ordinals[i]
+                val tf = list.frequencies[i]
+                // A re-indexed position is posted twice but scored once.
+                if (tf <= 0.0 || scores.lastTerm[ordinal] == termIndex + 1) continue
+                if (documents[ordinal].sideToMove != sideToMove) continue
+                scores.add(ordinal, termIndex + 1, idf * (tf * (K1 + 1.0)) / (tf + normalizations[ordinal]))
             }
         }
-        return Pair(candidateIds, visited)
+        return scores
     }
 
-    private fun scoreAndSortCandidates(
-        candidateIds: Set<UUID>,
-        queryTerms: Set<String>,
-    ): List<ScoredCandidate> {
-        if (candidateIds.isEmpty() || avgDocLen == 0.0 || totalDocs == 0) return emptyList()
+    private fun scratchFor(capacity: Int): ScoreScratch {
+        val existing = scratch.get()
+        if (existing != null && existing.scores.size >= capacity) return existing
+        return ScoreScratch(capacity).also { scratch.set(it) }
+    }
 
-        val candidates = ArrayList<ScoredCandidate>(candidateIds.size)
-        val sortedQueryTerms = queryTerms.sorted()
-        val idfArray = computeIdfArray(sortedQueryTerms)
-
-        for (id in candidateIds) {
-            val doc = documents[id] ?: continue
-            val score = scoreDocument(doc, sortedQueryTerms, idfArray)
+    /** The best [maxCandidates] positive scores in ranking order, and how many positive scores there were. */
+    private fun bestCandidates(
+        scores: ScoreScratch,
+        maxCandidates: Int,
+    ): Pair<List<ScoredCandidate>, Int> {
+        // The head of this queue is the worst candidate kept so far.
+        val kept = PriorityQueue(minOf(maxCandidates, scores.touchedCount) + 1, CANDIDATE_COMPARATOR.reversed())
+        var positive = 0
+        for (i in 0 until scores.touchedCount) {
+            val ordinal = scores.touched[i]
+            val score = scores.scores[ordinal]
             if (score > 0.0) {
-                candidates.add(ScoredCandidate(id, doc.canonicalFen, score))
+                positive++
+                kept.offer(ordinal, score, maxCandidates)
             }
         }
-
-        candidates.sortWith(CANDIDATE_COMPARATOR)
-        return candidates
+        return kept.sortedWith(CANDIDATE_COMPARATOR) to positive
     }
 
-    private fun computeIdfArray(sortedQueryTerms: List<String>): DoubleArray {
-        val idfArray = DoubleArray(sortedQueryTerms.size)
-        for (i in sortedQueryTerms.indices) {
-            val df = docFrequencies[sortedQueryTerms[i]] ?: 0
-            idfArray[i] = ln(1.0 + (totalDocs - df + 0.5) / (df + 0.5))
-        }
-        return idfArray
-    }
-
-    private fun scoreDocument(
-        doc: PositionDocument,
-        sortedQueryTerms: List<String>,
-        idfArray: DoubleArray,
-    ): Double {
-        val docLen = docLengths[doc.positionId] ?: doc.terms.values.sum()
-        val normalization = K1 * (1.0 - B + B * docLen / avgDocLen)
-        var score = 0.0
-        for (i in sortedQueryTerms.indices) {
-            val tf = doc.terms[sortedQueryTerms[i]] ?: continue
-            if (tf <= 0.0) continue
-            score += idfArray[i] * (tf * (K1 + 1.0)) / (tf + normalization)
-        }
-        return score
+    private fun PriorityQueue<ScoredCandidate>.offer(
+        ordinal: Int,
+        score: Double,
+        maxCandidates: Int,
+    ) {
+        // A score below the worst kept one cannot enter, so no candidate is built for it.
+        if (size >= maxCandidates && score < peek().score) return
+        val doc = documents[ordinal]
+        add(ScoredCandidate(doc.positionId, doc.canonicalFen, score))
+        if (size > maxCandidates) poll()
     }
 
     private fun buildMetrics(
@@ -217,7 +293,7 @@ class DynamicInvertedIndex(
      */
     fun estimatedHeapFootprintBytes(): Long {
         val docCount = documents.size.toLong()
-        val totalPostings = postings.values.sumOf { it.size.toLong() }
+        val totalPostings = postings.sumOf { it.size.toLong() }
         return docCount * 630L + totalPostings * 32L + 1024L
     }
 

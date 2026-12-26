@@ -81,12 +81,14 @@ export interface SimilarResultsProps {
   onPractice: (result: SimilarPositionResult) => void;
 }
 
-function PreparationNotice({ preparation }: { preparation: SimilarityPreparation | null }) {
+function PreparationNotice({ preparation }: { preparation: PreparationCounts | null }) {
   if (preparation?.state === 'RUNNING') {
     return <Notice message={`Dynamic search is still getting your games ready: ${preparation.preparedPositions} of ${preparation.totalPositions} positions.`} />;
   }
   return preparation?.state === 'PARTLY_FAILED' ? <Notice message={PREPARATION_PARTLY_FAILED} /> : null;
 }
+
+type PreparationCounts = Pick<SimilarityPreparation, 'state' | 'preparedPositions' | 'totalPositions'>;
 
 /** The two ways the engine can fall short, told apart by whether any matches came back (F127). */
 function EngineNotice({ hasResults, onRetry, onSearchByStructure }: { hasResults: boolean; onRetry: () => void; onSearchByStructure: () => void }) {
@@ -104,7 +106,7 @@ function EngineNotice({ hasResults, onRetry, onSearchByStructure }: { hasResults
  */
 function preparationOf(response: SimilarPositionsResponse | null, read: SimilarityPreparation | null) {
   const partial = response?.preparationState === 'RUNNING';
-  const progress: SimilarityPreparation | null =
+  const progress: PreparationCounts | null =
     partial && read?.state !== 'RUNNING'
       ? { state: 'RUNNING', preparedPositions: response?.preparedPositions ?? 0, totalPositions: response?.totalPositions ?? 0 }
       : read;

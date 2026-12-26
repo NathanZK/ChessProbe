@@ -122,4 +122,16 @@ class AccountAnalysisQueueTest {
             Thread.sleep(10)
         }
     }
+
+    @Test
+    fun `work run as background keeps the engine idle for precompute, other work does not`() {
+        var idleInBackground = false
+        var idleInteractive = true
+
+        queue.withPermit(background = true) { idleInBackground = permits.isIdle() }
+        queue.withPermit { idleInteractive = permits.isIdle() }
+
+        assertTrue(idleInBackground)
+        assertFalse(idleInteractive)
+    }
 }

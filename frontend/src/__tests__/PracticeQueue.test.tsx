@@ -29,7 +29,7 @@ const puzzle = (puzzleId: string, indexInWeakness: number): Puzzle => ({
 const QUEUE = [puzzle('first', 1), puzzle('second', 2)];
 const board = () => screen.getByTestId('practice-board-area');
 const games = (totalElements: number) => ({ content: [], totalElements, totalPages: 1, number: 0, size: 1 });
-const built = (completedAt: string) => ({ built: true, completedAt, newAnalyzedGames: 0 });
+const built = (completedAt: string) => ({ built: true, completedAt, newGames: 0, types: {}, interrupted: false });
 
 const view = (hidden = false) => (
   <PracticePuzzlesView

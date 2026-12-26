@@ -1,8 +1,13 @@
 package com.chessprobe.service.similarity
 
+import com.chessprobe.domain.clustering.PositionMoveVerdict
 import com.chessprobe.repository.PositionOccurrenceRepository
 import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.clustering.DynamicContinuationCoordinator
+import org.slf4j.LoggerFactory
+import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -26,7 +31,8 @@ enum class PreparationState {
 /**
  * Preparation progress for one account under the current configuration hash. [preparedPositions] counts only positions
  * with a COMPLETED continuation (pending and failed ones are not prepared); [totalPositions] is the account's distinct
- * positions, so `preparedPositions <= totalPositions`.
+ * positions, so `preparedPositions <= totalPositions`. [state] and [preparedPositions] describe the engine lines only;
+ * the moves played are judged afterwards and counted in [checkedPositions].
  */
 data class PreparationProgress(
     /** Where preparation stands; see [PreparationState]. */
@@ -35,6 +41,10 @@ data class PreparationProgress(
     val preparedPositions: Int,
     /** The account's distinct positions; 0 for an account with no games. */
     val totalPositions: Int,
+    /** Positions whose every move played by the account has a final verdict. */
+    val checkedPositions: Int = 0,
+    /** Search depth of the lines and verdicts. */
+    val depth: Int = DynamicContinuationCoordinator.PREPARATION_DEPTH,
 ) {
     /** True when more preparation will not change the corpus: [PreparationState.READY] or [PreparationState.PARTLY_FAILED]. */
     val isSettled: Boolean get() = state == PreparationState.READY || state == PreparationState.PARTLY_FAILED
@@ -50,7 +60,24 @@ class SimilarityPreparationService(
     private val occurrenceRepository: PositionOccurrenceRepository,
     private val coordinator: DynamicContinuationCoordinator,
     private val transactionTemplate: TransactionTemplate,
+    private val verdictRepository: PositionMoveVerdictRepository,
 ) {
+    private val logger = LoggerFactory.getLogger(SimilarityPreparationService::class.java)
+
+    /**
+     * Once the application is ready, [prepare]s every account with a position that has no row under the current
+     * configuration, as after an engine or timeout change. Failures are logged, never thrown.
+     */
+    @EventListener(ApplicationReadyEvent::class)
+    fun prepareUnpreparedAccounts() {
+        runCatching { artifactRepository.findAccountIdsWithUnpreparedPositions(coordinator.defaultConfigHash) }
+            .onFailure { logger.warn("Could not look for accounts to prepare again", it) }
+            .getOrDefault(emptyList())
+            .forEach { accountId ->
+                runCatching { prepare(accountId) }.onFailure { logger.warn("Could not prepare account {}", accountId, it) }
+            }
+    }
+
     /**
      * Gives every position of account [accountId] that has no continuation row under the current configuration a
      * leaseless PENDING row, then queues the account's PENDING positions. Returns without waiting for any engine work.
@@ -88,6 +115,8 @@ class SimilarityPreparationService(
                 counts.withRow == 0L -> PreparationState.NOT_STARTED
                 else -> PreparationState.RUNNING
             }
-        return PreparationProgress(state, counts.prepared.toInt(), total.toInt())
+        val checked =
+            verdictRepository.countCheckedPositions(accountId, coordinator.defaultConfigHash, PositionMoveVerdict.MAX_ATTEMPTS)
+        return PreparationProgress(state, counts.prepared.toInt(), total.toInt(), checked.toInt())
     }
 }

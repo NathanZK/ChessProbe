@@ -1,7 +1,9 @@
 package com.chessprobe.service.clustering
 
 import com.chessprobe.config.PositionClusteringProperties
+import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.clustering.ClusterType
+import com.chessprobe.domain.clustering.INTERRUPTED_BUILD_MESSAGE
 import com.chessprobe.domain.clustering.PositionCluster
 import com.chessprobe.domain.clustering.PositionClusterAssignment
 import com.chessprobe.domain.clustering.PositionClusterAssignmentId
@@ -12,7 +14,6 @@ import com.chessprobe.repository.ChessAccountRepository
 import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
-import com.chessprobe.service.EngineAnalysisOrchestrator
 import com.chessprobe.service.similarity.PersonalDynamicCorpusProvider
 import com.chessprobe.service.similarity.PersonalPositionCorpusProvider
 import com.chessprobe.similarity.DynamicInvertedIndex
@@ -26,7 +27,8 @@ import com.chessprobe.similarity.clustering.PositionClusterVector
 import com.chessprobe.similarity.clustering.PositionLeidenCommunityDetector
 import com.chessprobe.similarity.clustering.RelaxedMnnGraphBuilder
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -47,7 +49,8 @@ class ClusteringInProgressException(
  *
  * Generation loads the account's positions, builds TF-IDF vectors, a relaxed MNN graph, Leiden communities and
  * centroid-pruned clusters, and persists the snapshot, clusters and assignments. A promoted snapshot becomes the
- * only ACTIVE one for its account and type. Each snapshot records the games analysed when its generation started.
+ * only ACTIVE one for its account and type. Only positions with a completed line under the current configuration are
+ * clustered, and each snapshot records that configuration and the games imported when its generation started.
  */
 @Service
 class PositionClusteringService(
@@ -60,9 +63,10 @@ class PositionClusteringService(
     private val properties: PositionClusteringProperties,
     private val objectMapper: ObjectMapper,
     private val transactionManager: PlatformTransactionManager,
-    @Value("\${chess.analysis.min-occurrences:5}")
-    private val minOccurrences: Long = EngineAnalysisOrchestrator.DEFAULT_MIN_OCCURRENCES,
+    private val preparedCorpus: PreparedCorpus,
 ) {
+    private val startedAt = Instant.now()
+
     private data class AccountLockKey(
         val accountId: UUID,
         val clusterType: ClusterType,
@@ -86,6 +90,14 @@ class PositionClusteringService(
                 PositionClusterSnapshotStatus.SUPERSEDED,
                 PositionClusterSnapshotStatus.EXPERIMENTAL,
             )
+    }
+
+    /** Fails the snapshots a previous process left GENERATING, marking them as interrupted. */
+    @EventListener(ApplicationReadyEvent::class)
+    fun failInterruptedSnapshots() {
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            snapshotRepository.failGenerating(INTERRUPTED_BUILD_MESSAGE, startedAt)
+        }
     }
 
     /**
@@ -161,11 +173,7 @@ class PositionClusteringService(
             } ?: throw IllegalStateException("Failed to initialize snapshot")
 
         return try {
-            val positions =
-                when (clusterType) {
-                    ClusterType.STRUCTURAL -> corpusProvider.loadPersonalPositions(account)
-                    ClusterType.DYNAMIC -> dynamicCorpusProvider.loadPersonalDynamicPositions(account)
-                }.filterNot { it.canonicalFen.substringBefore(" ") in OPENING_REPLY_PLACEMENTS }
+            val positions = loadPreparedPositions(account, clusterType, requireNotNull(snapshot.configHash))
             if (positions.isEmpty()) {
                 txTemplate.execute {
                     publishEmptySnapshot(snapshot.id, accountId, promoteToActive)
@@ -182,6 +190,21 @@ class PositionClusteringService(
             }
             throw e
         }
+    }
+
+    /** The corpus of [clusterType] without book opening replies and positions lacking a line under [configHash]. */
+    private fun loadPreparedPositions(
+        account: ChessAccount,
+        clusterType: ClusterType,
+        configHash: String,
+    ): List<PositionDocument> {
+        val corpus =
+            when (clusterType) {
+                ClusterType.STRUCTURAL -> corpusProvider.loadPersonalPositions(account)
+                ClusterType.DYNAMIC -> dynamicCorpusProvider.loadPersonalDynamicPositions(account)
+            }.filterNot { it.canonicalFen.substringBefore(" ") in OPENING_REPLY_PLACEMENTS }
+        val prepared = preparedCorpus.preparedOf(corpus.map { it.positionId }, configHash)
+        return corpus.filter { it.positionId in prepared }
     }
 
     private fun createInitialSnapshot(
@@ -201,10 +224,12 @@ class PositionClusteringService(
                 top1Threshold = properties.top1Threshold,
                 resolution = properties.rbResolution,
                 centroidThreshold = properties.centroidThreshold,
+                configHash = preparedCorpus.configHash,
+                preparationDepth = preparedCorpus.depth,
             )
         val saved = snapshotRepository.save(snapshot)
-        // Recorded before positions are loaded, so a game analysed during the build still counts as new.
-        snapshotRepository.recordAnalyzedGames(saved.id, accountId, minOccurrences)
+        // Recorded before positions are loaded, so a game imported during the build still counts as new.
+        snapshotRepository.recordGames(saved.id, accountId)
         return saved
     }
 

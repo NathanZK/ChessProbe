@@ -34,6 +34,7 @@ describe('Practising a weakness from the Library', () => {
     memberPositionCount: 4,
     totalOccurrences: 18,
     distinctGamesCount: 14,
+    classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
     mistakeCount: 10,
     rates: { inaccuracy: 10, mistake: 20, blunder: 25 },
     meanMistakeLoss: 1.1,
@@ -50,9 +51,9 @@ describe('Practising a weakness from the Library', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(api, 'fetchClusterFreshness').mockResolvedValue({ built: true, completedAt: null, newAnalyzedGames: 0 });
+    vi.spyOn(api, 'fetchClusterFreshness').mockResolvedValue({ built: true, completedAt: null, newGames: 0, types: {}, interrupted: false });
     vi.spyOn(api, 'fetchActiveDiscoveryJob').mockResolvedValue(null);
-    vi.spyOn(api, 'fetchSimilarityPreparation').mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0 });
+    vi.spyOn(api, 'fetchSimilarityPreparation').mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 });
   });
 
   const FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
@@ -65,9 +66,11 @@ describe('Practising a weakness from the Library', () => {
     positionId, fen: FEN, playerColor: 'WHITE', movePlayed: 'Bc4', targetMove: 'Bb5', acceptableMoves: [], evalLoss: 0.9,
     mistakeSeverity: 'MISTAKE', decisionTimeMs: 3200, decisionSeverity: 'NO_CONCERN', timeControl: 'RAPID', gameId: 'game-1',
     platformGameId: 'chesscom_1', plyNumber: 5, moveNumber: 3,
+    evaluatedOccurrenceCount: 1, mistakeOccurrenceCount: 1, representedPositionCount: 1, practisable: true,
   } as api.ClusterMemberPosition);
   const page = (positions: api.ClusterMemberPosition[], extra: object = {}) =>
-    ({ page: 0, size: 100, totalElements: positions.length, totalPages: 1, hasNext: false, positions, ...extra });
+    ({ page: 0, size: 100, totalElements: positions.length, totalPages: 1, hasNext: false, positions,
+      mistakePositionCount: positions.length, playedWellPositionCount: 0, unevaluatedPositionCount: 0, ...extra });
   const NOTHING = 'No verified engine solutions available to practice for this cluster.';
 
   const open = async (props: object = {}) => {

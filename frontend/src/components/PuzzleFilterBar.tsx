@@ -12,7 +12,7 @@ export interface QueueFilters {
   minMistakes: number;
 }
 
-export const DEFAULT_QUEUE_FILTERS: QueueFilters = { color: 'BOTH', type: '', tag: '', speed: '', minMistakes: 0 };
+export const DEFAULT_QUEUE_FILTERS: QueueFilters = { color: 'BOTH', type: '', tag: '', speed: '', minMistakes: 1 };
 
 export const sameFilters = (a: QueueFilters, b: QueueFilters) =>
   (Object.keys(a) as (keyof QueueFilters)[]).every((key) => a[key] === b[key]);

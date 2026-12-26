@@ -2,7 +2,7 @@
 
 # REST API reference (generated)
 
-39 endpoint mappings across 17 `@RestController` classes, extracted from the controller source.
+40 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
 This lists what the code maps; behaviour and access rules are documented by hand in
 [`API_CONTRACT.md`](../../API_CONTRACT.md) and the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -34,6 +34,7 @@ CSRF and filter rules are not visible here.
 | GET | `/api/positions/long-decisions` | [LongDecisionController](#longdecisioncontroller) |
 | GET | `/api/positions/similar` | [PositionSimilarityController](#positionsimilaritycontroller) |
 | GET | `/api/positions/weaknesses` | [WeaknessController](#weaknesscontroller) |
+| POST | `/api/positions/{positionId}/analysis` | [PositionAnalysisController](#positionanalysiscontroller) |
 | GET | `/api/positions/{positionId}/occurrences` | [WeaknessController](#weaknesscontroller) |
 | GET | `/api/positions/{positionId}/progress` | [ProgressController](#progresscontroller) |
 | GET | `/api/progress/positions` | [PracticeProgressController](#practiceprogresscontroller) |
@@ -132,6 +133,14 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/LongDecisionControll
 | Method | Path | Handler | Parameters | Request body | Response | Session |
 |---|---|---|---|---|---|---|
 | GET | `/api/positions/long-decisions` | `getLongDecisions` | query `accountId` (UUID)<br>query `timeControl` (TimeControl, optional)<br>query `minDurationSeconds` (Int, optional)<br>query `thresholdSeconds` (Int, optional)<br>query `minSeverity` (DecisionSeverity, optional)<br>query `page` (Int, optional, default `0`)<br>query `size` (Int, optional, default `20`) |  | [LongDecisionPageResponse](#longdecisionpageresponse) | required |
+
+### PositionAnalysisController
+
+Source: [`backend/src/main/kotlin/com/chessprobe/controller/PositionAnalysisController.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/PositionAnalysisController.kt)
+
+| Method | Path | Handler | Parameters | Request body | Response | Session |
+|---|---|---|---|---|---|---|
+| POST | `/api/positions/{positionId}/analysis` | `analyzePosition` | path `positionId` (UUID)<br>query `accountId` (UUID, optional)<br>query `username` (String, optional)<br>query `platform` (Platform, optional, default `CHESS_COM`) |  | ResponseEntity&lt;[ErrorResponse](#errorresponse)&gt; | optional |
 
 ### PositionSimilarityController
 
@@ -318,7 +327,8 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `types` | Map&lt;[ClusterType](#clustertype), [ClusterTypeFreshness](#clustertypefreshness)&gt; | no |  |  |
 | `built` | Boolean | no |  |  |
 | `completedAt` | Instant? | yes |  |  |
-| `newAnalyzedGames` | Int? | yes |  |  |
+| `newGames` | Int? | yes |  |  |
+| `interrupted` | Boolean | no |  |  |
 
 ### ClusterMemberPositionDto
 
@@ -345,6 +355,10 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `lastPlayedAt` | Instant? | yes | yes |  |
 | `headlineBand` | [EvaluationLossSeverity](#evaluationlossseverity)? | yes | yes |  |
 | `occurrences` | List&lt;[ClusterOccurrenceDto](#clusteroccurrencedto)&gt; | no | yes |  |
+| `evaluatedOccurrenceCount` | Int | no | yes |  |
+| `mistakeOccurrenceCount` | Int | no | yes |  |
+| `representedPositionCount` | Int | no | yes |  |
+| `practisable` | Boolean | no | yes |  |
 
 ### ClusterMemberPositionsResponse
 
@@ -358,6 +372,9 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `totalPages` | Int | no |  |  |
 | `hasNext` | Boolean | no |  |  |
 | `positions` | List&lt;[ClusterMemberPositionDto](#clustermemberpositiondto)&gt; | no |  |  |
+| `mistakePositionCount` | Int | no | yes |  |
+| `playedWellPositionCount` | Int | no | yes |  |
+| `unevaluatedPositionCount` | Int | no | yes |  |
 
 ### ClusterOccurrenceDto
 
@@ -446,6 +463,12 @@ Values: `STRUCTURAL`, `DYNAMIC`
 | `built` | Boolean | no |  |  |
 | `completedAt` | Instant? | yes |  |  |
 
+### CommunityPatternClassification
+
+`enum class` in [`backend/src/main/kotlin/com/chessprobe/domain/CommunityPatternClassification.kt`](../../backend/src/main/kotlin/com/chessprobe/domain/CommunityPatternClassification.kt)
+
+Values: `RECURRING_WEAKNESS`, `EVALUATION_INCOMPLETE`, `INSUFFICIENT_EVIDENCE`
+
 ### ComparatorMethod
 
 `enum class` in [`backend/src/main/kotlin/com/chessprobe/config/PracticalEvidenceProperties.kt`](../../backend/src/main/kotlin/com/chessprobe/config/PracticalEvidenceProperties.kt)
@@ -518,6 +541,15 @@ Values: `NO_CONCERN`, `MINOR`, `SIGNIFICANT`, `CRITICAL`, `UNKNOWN`
 | `inaccuracy` | Double | no |  |  |
 | `mistake` | Double | no |  |  |
 | `blunder` | Double | no |  |  |
+
+### ErrorResponse
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/ErrorResponse.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/ErrorResponse.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `error` | String | no |  |  |
+| `details` | List&lt;String&gt; | no |  |  |
 
 ### EvaluationLossSeverity
 
@@ -903,6 +935,8 @@ Values: `POSITION`, `DECISION`
 | `state` | String | no |  |  |
 | `preparedPositions` | Int | no |  |  |
 | `totalPositions` | Int | no |  |  |
+| `checkedPositions` | Int | no |  |  |
+| `depth` | Int | no |  |  |
 
 ### PrincipalVariationDto
 
@@ -1046,6 +1080,8 @@ Values: `LOSS`, `DECISION_TIME`
 | `createdAt` | Instant | no |  |  |
 | `updatedAt` | Instant | no |  |  |
 | `failedClusterTypes` | List&lt;[ClusterType](#clustertype)&gt; | no | yes |  |
+| `finishedClusterTypes` | List&lt;[ClusterType](#clustertype)&gt; | no | yes |  |
+| `currentClusterType` | [ClusterType](#clustertype)? | yes | yes |  |
 | `guestAccessToken` | String? | yes | yes | `@JsonInclude(JsonInclude.Include.NON_NULL)` |
 
 ### RecurringDiscoveryRequest
@@ -1071,6 +1107,14 @@ Values: `LOSS`, `DECISION_TIME`
 | `memberPositionCount` | Int | no |  |  |
 | `totalOccurrences` | Int | no |  |  |
 | `distinctGamesCount` | Int | no |  |  |
+| `classification` | [CommunityPatternClassification](#communitypatternclassification) | no |  |  |
+| `mistakePositionCount` | Int | no |  |  |
+| `playedWellPositionCount` | Int | no |  |  |
+| `unevaluatedPositionCount` | Int | no |  |  |
+| `pendingPositionCount` | Int | no |  |  |
+| `mistakeGamesCount` | Int | no |  |  |
+| `mistakePositionPercentage` | Double? | yes |  |  |
+| `preparationDepth` | Int? | yes |  |  |
 | `mistakeCount` | Int | no |  |  |
 | `rates` | [ErrorRates](#errorrates)? | yes |  |  |
 | `evaluatedOccurrences` | Int | no |  |  |
@@ -1289,5 +1333,6 @@ Exceptions mapped by `@ExceptionHandler` methods to an `ErrorResponse` body (`er
 | `MissingServletRequestParameterException` | BAD_REQUEST | `VALIDATION_ERROR` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `HttpMessageNotReadableException` | BAD_REQUEST | `VALIDATION_ERROR` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `ActiveImportJobException` | CONFLICT | `CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
+| `PreparationIncompleteException` | CONFLICT | `PREPARATION_INCOMPLETE` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `DiscoveryJobConflictException` | CONFLICT | `DISCOVERY_JOB_CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `AnalysisAlreadyRunningException` | CONFLICT | `ANALYSIS_ALREADY_RUNNING` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |

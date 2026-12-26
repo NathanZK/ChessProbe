@@ -8,9 +8,7 @@ import com.chessprobe.dto.ClusterProgressPoint
 import com.chessprobe.dto.ClusterProgressResponse
 import com.chessprobe.dto.ClusterProgressRow
 import com.chessprobe.dto.ProgressIntervalState
-import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
-import com.chessprobe.repository.PositionRepository
 import com.chessprobe.repository.PuzzleSchedulingEventRepository
 import com.chessprobe.repository.SolvedPuzzle
 import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
@@ -19,7 +17,7 @@ import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.changeMagnitude
-import com.chessprobe.service.clustering.meanErrorLoss
+import com.chessprobe.service.clustering.PositionCheckReader
 import com.chessprobe.service.headlineBandOf
 import com.chessprobe.service.progressTrend
 import com.chessprobe.service.relativeChange
@@ -33,7 +31,8 @@ import java.util.UUID
 
 /**
  * Derives, at read time, the practice progress of cluster weaknesses over the current members of the active
- * snapshots. Nothing is stored against a cluster id.
+ * snapshots, with losses from the same preparation verdicts as the Weakness Library. Nothing is stored against a
+ * cluster id.
  */
 @Service
 class ClusterProgressService(
@@ -41,16 +40,15 @@ class ClusterProgressService(
     private val queryService: RecurringWeaknessQueryService,
     private val snapshotRepository: PositionClusterSnapshotRepository,
     private val assignmentRepository: PositionClusterAssignmentRepository,
-    private val positionRepository: PositionRepository,
     private val occurrenceRepository: PositionOccurrenceRepository,
     private val eventRepository: PuzzleSchedulingEventRepository,
-    private val analysisRepository: EngineAnalysisRepository,
+    private val checkReader: PositionCheckReader,
 ) {
     /**
      * One row per cluster of the active snapshots with a solved member, largest absolute change first, null change
-     * last, then by type and rank. A cluster the Weakness Library lists keeps its position there as its rank; unlisted
-     * ones are numbered after them, per type, in the same cost order. Reads one database snapshot, so a rebuild
-     * promoted mid-request cannot split the ranked list from the members.
+     * last, then by type and rank. A cluster's rank is its position in the Weakness Library among those of its type;
+     * one the Library cannot show, having no occurrences, is numbered after them. Reads one database snapshot, so a
+     * rebuild promoted mid-request cannot split the ranked list from the members.
      *
      * @throws com.chessprobe.service.AccountNotFoundException when the account is unknown or not connected.
      */
@@ -67,12 +65,12 @@ class ClusterProgressService(
         val solvedPositions = solved.mapTo(mutableSetOf()) { it.positionId }
         val practised = clusters.filterValues { cluster -> cluster.positionIds.any { it in solvedPositions } }
         if (practised.isEmpty()) return emptyList()
-        val occurrences = occurrences(account, clusters.values.flatMapTo(mutableSetOf()) { it.positionIds })
-        val ranks = ranks(account, clusters, occurrences)
+        val occurrences = occurrences(account, practised)
+        val ranks = ranks(account, clusters)
 
         return practised
             .map { (clusterId, cluster) ->
-                row(clusterId, cluster.type, ranks.getValue(clusterId), timeline(cluster.positionIds, occurrences, solved))
+                row(clusterId, cluster.type, ranks.getValue(clusterId), timeline(occurrences.getValue(clusterId), solved))
             }.sortedWith(ORDER)
     }
 
@@ -88,11 +86,11 @@ class ClusterProgressService(
         principal: AuthenticatedPrincipal,
     ): ClusterProgressResponse {
         val account = accountOwnershipService.requireConnectedAccountForProgress(accountId, principal)
-        val positionIds =
-            clusters(account)[clusterId]?.positionIds
+        val cluster =
+            clusters(account)[clusterId]
                 ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Cluster $clusterId not found")
         val solved = eventRepository.findSolved(principal.appUserId, account.id)
-        val timeline = timeline(positionIds, occurrences(account, positionIds), solved)
+        val timeline = timeline(occurrences(account, mapOf(clusterId to cluster)).getValue(clusterId), solved)
         val intervals = timeline.intervals
 
         return ClusterProgressResponse(
@@ -149,35 +147,30 @@ class ClusterProgressService(
     }
 
     private fun clusters(account: ChessAccount): Map<UUID, Cluster> {
-        val types =
+        val snapshots =
             snapshotRepository
                 .findAllByAccountIdAndStatus(account.id, PositionClusterSnapshotStatus.ACTIVE)
-                .associate { it.id to it.clusterType }
-        if (types.isEmpty()) return emptyMap()
+                .associateBy { it.id }
+        if (snapshots.isEmpty()) return emptyMap()
         return assignmentRepository
-            .findClustered(types.keys)
+            .findClustered(snapshots.keys)
             .groupBy { requireNotNull(it.clusterId) }
             .mapValues { (_, assigned) ->
-                Cluster(types.getValue(assigned.first().id.snapshotId), assigned.mapTo(mutableSetOf()) { it.id.positionId })
+                val snapshot = snapshots.getValue(assigned.first().id.snapshotId)
+                Cluster(
+                    snapshot.clusterType,
+                    checkReader.effectiveHash(snapshot.configHash),
+                    assigned.mapTo(mutableSetOf()) { it.id.positionId },
+                )
             }
     }
 
     private fun ranks(
         account: ChessAccount,
         clusters: Map<UUID, Cluster>,
-        occurrences: Map<UUID, List<Occurrence>>,
     ): Map<UUID, Int> {
         val listed = queryService.getRecurringWeaknesses(account).map { it.clusterId }
-        val listedIds = listed.toSet()
-        val unlisted =
-            clusters.keys
-                .filter { it !in listedIds }
-                .map { id ->
-                    val members = clusters.getValue(id).positionIds.flatMap { occurrences[it].orEmpty() }
-                    Cost(id, meanErrorLoss(members.mapNotNull { it.evalLoss }), members.size)
-                }.sortedWith(COST_ORDER)
-                .map { it.clusterId }
-
+        val unlisted = (clusters.keys - listed.toSet()).sortedBy { it.toString() }
         return (listed + unlisted)
             .groupBy { clusters.getValue(it).type }
             .values
@@ -185,18 +178,25 @@ class ClusterProgressService(
             .toMap()
     }
 
+    /** Each cluster's occurrences, judged by the verdicts of its own configuration. */
     private fun occurrences(
         account: ChessAccount,
-        positionIds: Set<UUID>,
+        clusters: Map<UUID, Cluster>,
     ): Map<UUID, List<Occurrence>> {
-        if (positionIds.isEmpty()) return emptyMap()
-        // Positions first, so each analysis resolves its position from the persistence context.
-        positionRepository.findAllById(positionIds)
-        val analyses = analysisRepository.findByPositionIdInWithMoveEvaluations(positionIds).associateBy { it.position.id }
-        return occurrenceRepository
-            .findProgressRows(account.id, positionIds)
-            .map {
-                val loss = clusterLossOf(it.movePlayed, analyses[it.positionId])
+        val positionIds = clusters.values.flatMapTo(mutableSetOf()) { it.positionIds }
+        if (positionIds.isEmpty()) return clusters.mapValues { emptyList() }
+        val rows = occurrenceRepository.findProgressRows(account.id, positionIds)
+        val playedMoves =
+            rows.groupBy { it.positionId }.mapValues { (_, played) -> played.mapTo(mutableSetOf()) { it.movePlayed } }
+        val checks =
+            clusters.values
+                .map { it.configHash }
+                .distinct()
+                .associateWith { checkReader.read(it, playedMoves) }
+        val byPosition = rows.groupBy { it.positionId }
+        return clusters.mapValues { (_, cluster) ->
+            cluster.positionIds.flatMap { byPosition[it].orEmpty() }.map {
+                val loss = checks.getValue(cluster.configHash)[it.positionId]?.losses?.get(it.movePlayed)
                 Occurrence(
                     positionId = it.positionId,
                     playerColor = it.playerColor,
@@ -205,16 +205,16 @@ class ClusterProgressService(
                     evalLoss = loss,
                     severity = EvaluationLossPolicy.classify(loss),
                 )
-            }.groupBy { it.positionId }
+            }
+        }
     }
 
     /** A solve counts for occurrences of its own colour; without one every dated occurrence stays in the baseline. */
     private fun timeline(
-        positionIds: Set<UUID>,
-        occurrences: Map<UUID, List<Occurrence>>,
+        members: List<Occurrence>,
         solved: List<SolvedPuzzle>,
     ): Timeline {
-        val members = positionIds.flatMap { occurrences[it].orEmpty() }
+        val positionIds = members.mapTo(mutableSetOf()) { it.positionId }
         val colors = members.mapTo(mutableSetOf()) { it.playerColor }
         // `solved` is oldest first.
         val checkpoints = solved.filter { it.positionId in positionIds && it.playerColor in colors }
@@ -286,13 +286,8 @@ class ClusterProgressService(
 
     private class Cluster(
         val type: ClusterType,
+        val configHash: String,
         val positionIds: Set<UUID>,
-    )
-
-    private class Cost(
-        val clusterId: UUID,
-        val meanMistakeLoss: Double?,
-        val occurrences: Int,
     )
 
     private class Timeline(
@@ -306,12 +301,6 @@ class ClusterProgressService(
 
     private companion object {
         const val PERCENT = 100.0
-
-        // The Weakness Library's cost order, for the clusters it does not list.
-        val COST_ORDER: Comparator<Cost> =
-            compareBy<Cost, Double?>(nullsLast(reverseOrder())) { it.meanMistakeLoss }
-                .thenByDescending { it.occurrences }
-                .thenBy { it.clusterId.toString() }
 
         val ORDER: Comparator<ClusterProgressRow> =
             compareBy<ClusterProgressRow, Long?>(nullsLast(reverseOrder())) { changeMagnitude(it.change) }

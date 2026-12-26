@@ -94,8 +94,14 @@ class AccountAnalysisQueue(
     /** True when an engine permit is free now. */
     fun hasCapacity(): Boolean = permits.hasFreePermit()
 
-    /** Runs [work] under an engine permit, waiting its turn; returns false, without running it, if none came. */
-    fun withPermit(work: () -> Unit): Boolean {
+    /**
+     * Runs [work] under an engine permit, waiting its turn; returns false, without running it, if none came. A
+     * [background] permit does not hold back continuation precompute.
+     */
+    fun withPermit(
+        background: Boolean = false,
+        work: () -> Unit,
+    ): Boolean {
         val deadline = System.nanoTime() + capacityWaitMs * NANOS_PER_MS
         if (!jobSlots.tryAcquire(capacityWaitMs, TimeUnit.MILLISECONDS)) return false
         try {
@@ -107,6 +113,7 @@ class AccountAnalysisQueue(
                             true
                         },
                         onCapacityExceeded = { false },
+                        background = background,
                     )
                 if (ran) return true
                 if (System.nanoTime() >= deadline) return false

@@ -781,6 +781,9 @@ class StockfishService(
      * `FullPvAnalysisResult(0, emptyList())`, and the process is always closed. When [reader] is supplied (test seam),
      * no subprocess is started; commands go to [sendCommand], output is parsed from [reader] with no timeout, and
      * exceptions propagate.
+     *
+     * [searchMove] (UCI) restricts the root to that move; the score stays that of the side to move in [fen]. A failure
+     * before the search was sent to the engine also sets `engineStarted` to false.
      */
     fun analyzeFullPv(
         fen: String,
@@ -788,20 +791,24 @@ class StockfishService(
         timeoutMs: Long = 5000L,
         reader: BufferedReader? = null,
         sendCommand: (String) -> Unit = {},
+        searchMove: String? = null,
     ): FullPvAnalysisResult {
         val safeFen = toEngineFen(fen)
+        val go = "go depth $targetDepth" + searchMove?.let { " searchmoves $it" }.orEmpty()
         return if (reader != null) {
-            sendCommand("uci\nisready\nposition fen $safeFen\ngo depth $targetDepth")
+            sendCommand("uci\nisready\nposition fen $safeFen\n$go")
             FullPvParser.parseFullPvOutput(reader)
         } else {
             val context = SubprocessContext(processStarter, resolvedExecutablePath)
+            var searching = false
             try {
                 context.start()
                 context.send("uci\nsetoption name Threads value $UCI_THREADS\nsetoption name Hash value $UCI_HASH_MB")
                 context.send("setoption name Ponder value $UCI_PONDER\nisready")
                 val proc = context.process ?: throw IOException("Stockfish process not available")
                 context.reader?.let { waitForToken(proc, it, "readyok") }
-                context.send("position fen $safeFen\ngo depth $targetDepth")
+                context.send("position fen $safeFen\n$go")
+                searching = true
                 val future =
                     engineExecutor.submit(
                         java.util.concurrent.Callable { FullPvParser.parseFullPvOutput(context.reader!!) },
@@ -810,7 +817,7 @@ class StockfishService(
             } catch (e: Exception) {
                 if (e is InterruptedException) Thread.currentThread().interrupt()
                 logger.warn("analyzeFullPv failed for FEN {}", fen, e)
-                FullPvAnalysisResult(0, emptyList())
+                FullPvAnalysisResult(0, emptyList(), engineStarted = searching)
             } finally {
                 context.close()
             }

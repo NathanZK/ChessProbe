@@ -70,7 +70,7 @@ class DynamicContinuationCoordinatorShutdownTest {
             }
         val engine: StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer {
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer {
                     engineStarted.countDown()
                     try {
                         releaseEngine.await(5, TimeUnit.SECONDS)

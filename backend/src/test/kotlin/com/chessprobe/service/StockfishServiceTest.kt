@@ -668,4 +668,31 @@ class StockfishServiceTest {
         assertEquals("Nf6", candidates[2].move)
         assertEquals(50, candidates[2].score.cp)
     }
+
+    @Test
+    fun `analyzeFullPv restricts the root to searchMove and keeps the side to move's score`() {
+        val stockfishService = StockfishService()
+        val sent = mutableListOf<String>()
+
+        val result =
+            stockfishService.analyzeFullPv(
+                fen = "4k3/4p3/8/8/8/8/8/4K3 b - - 0 1",
+                targetDepth = 10,
+                reader = simulatedReader("info depth 10 multipv 1 score cp 50 pv e7e6", "bestmove e7e6"),
+                sendCommand = { sent += it },
+                searchMove = "e7e6",
+            )
+
+        assertTrue(sent.joinToString("\n").endsWith("go depth 10 searchmoves e7e6"))
+        assertEquals(50, result.evalCentipawns)
+    }
+
+    @Test
+    fun `analyzeFullPv reports an engine that could not be started`() {
+        val service = StockfishService(processStarter = { throw java.io.IOException("no engine") })
+
+        val result = service.analyzeFullPv("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
+
+        assertEquals(false, result.engineStarted)
+    }
 }

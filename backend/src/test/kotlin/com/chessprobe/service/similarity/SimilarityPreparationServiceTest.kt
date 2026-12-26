@@ -4,6 +4,7 @@ import com.chessprobe.config.PositionClusteringProperties
 import com.chessprobe.domain.clustering.PositionContinuationArtifact
 import com.chessprobe.domain.clustering.PositionContinuationStatus
 import com.chessprobe.domain.continuation.TerminationReason
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
@@ -13,28 +14,35 @@ import com.chessprobe.testsupport.AbstractContinuationPreparationTest
 import com.github.bhlangonijr.chesslib.Board
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.springframework.beans.factory.annotation.Autowired
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** #908: preparation progress states, seeding and queueing, and recovery of dropped positions (PostgreSQL). */
 class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
+    @Autowired
+    private lateinit var verdictRepository: PositionMoveVerdictRepository
+
     private val owned = mutableListOf<DynamicContinuationCoordinator>()
 
     private val stubCoordinator: DynamicContinuationCoordinator = mock { on { defaultConfigHash } doReturn configHash }
 
     private fun service(coordinator: DynamicContinuationCoordinator = stubCoordinator) =
-        SimilarityPreparationService(artifactRepository, occurrenceRepository, coordinator, transactionTemplate)
+        SimilarityPreparationService(artifactRepository, occurrenceRepository, coordinator, transactionTemplate, verdictRepository)
 
     @AfterEach
     fun destroyOwnedCoordinators() {
@@ -65,7 +73,8 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
                 status = PositionContinuationStatus.COMPLETED,
             ),
         )
-        val underBefore = SimilarityPreparationService(artifactRepository, occurrenceRepository, before, transactionTemplate)
+        val underBefore =
+            SimilarityPreparationService(artifactRepository, occurrenceRepository, before, transactionTemplate, verdictRepository)
         val underAfter =
             SimilarityPreparationService(
                 artifactRepository,
@@ -75,6 +84,7 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
                         after.defaultConfigHash
                 },
                 transactionTemplate,
+                verdictRepository,
             )
 
         assertEquals(PreparationState.READY, underBefore.progress(account.id).state)
@@ -154,12 +164,48 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
     }
 
     @Test
+    fun `at start-up every account with a position lacking a row for the current hash is prepared again`() {
+        val stale = newAccount()
+        val stalePosition = play(stale)
+        artifact(stalePosition, PositionContinuationStatus.COMPLETED, hash = "$configHash-old")
+        val current = newAccount()
+        val currentPosition = play(current)
+        artifact(currentPosition, PositionContinuationStatus.COMPLETED)
+
+        service().prepareUnpreparedAccounts()
+
+        assertEquals(
+            PositionContinuationStatus.PENDING,
+            artifactRepository.findByPositionIdAndConfigHash(stalePosition.id, configHash)?.status,
+        )
+        val queued = argumentCaptor<Collection<UUID>>()
+        verify(stubCoordinator, atLeastOnce()).enqueuePositions(queued.capture())
+        val ids = queued.allValues.flatten()
+        assertTrue(stalePosition.id in ids)
+        assertFalse(currentPosition.id in ids)
+    }
+
+    @Test
+    fun `a failing re-seed at start-up is not fatal`() {
+        play(newAccount())
+        val failing: DynamicContinuationCoordinator =
+            mock {
+                on { defaultConfigHash } doReturn configHash
+                on { enqueuePositions(any()) } doThrow IllegalStateException("queue gone")
+            }
+
+        service(failing).prepareUnpreparedAccounts()
+
+        verify(failing, atLeastOnce()).enqueuePositions(any())
+    }
+
+    @Test
     fun `positions dropped from a full queue are recovered by the sweep until the account is READY`() {
         val account = newAccount()
         val release = CountDownLatch(1)
         val engine: StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any()) } doAnswer { inv ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { inv ->
                     release.await(30, TimeUnit.SECONDS)
                     val move =
                         Board()

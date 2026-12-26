@@ -15,6 +15,15 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
 - A line that stays incomplete gives no tokens and is resolved again by the next search.
 - The corpus side comes from the same artifacts: after each completed import `SimilarityPreparationService` seeds a `PENDING` row for every position of the account and queues them on `DynamicContinuationCoordinator`, whose recovery sweep retries failures. While that preparation runs, each search rebuilds the index from the prepared positions only (it is cached once preparation has settled), and the response carries the progress.
 
+## Background Preparation
+
+- One worker thread does it all, lines first. A verdict batch runs only when no line is queued or recoverable, and ends as soon as one is queued.
+- The line pass also stores the nominal search's score (`best_eval_cp` / `best_eval_mate`, side to move).
+- The verdict pass (`MoveVerdictService`) writes `position_move_verdict` for each move played from a prepared position: the best move loses 0.0 with no search, any other gets one `go depth 10 searchmoves <uci>` search. A row without a best score gets one unrestricted search first, once. Failed searches are retried up to 3 times. Each move is committed on its own, and work is found from the database, so a restart resumes. It never writes `engine_analysis`. How accurate depth-10 verdicts are is not established; the evidence is limited.
+- The worker waits while an engine permit is held, except background permits (account analysis), which do not block it.
+- After start-up, every account with a position lacking a row for the current configuration hash is prepared again (engine or timeout change).
+- Progress: `state` and `preparedPositions` cover lines; `checkedPositions` counts positions whose every played move is judged; `depth` is the preparation depth.
+
 ## Two-Stage Retrieval Pipeline
 
 1. **Stage 1: Inverted Index Retrieval & Pre-Qualification**

@@ -158,6 +158,12 @@ interface PositionOccurrenceRepository : JpaRepository<PositionOccurrence, UUID>
         @Param("remainingClockMs") remainingClockMs: Long? = null,
     ): Int
 
+    /** Whether account [chessAccountId] ever reached position [positionId], as either color. */
+    fun existsByPositionIdAndChessAccountId(
+        positionId: UUID,
+        chessAccountId: UUID,
+    ): Boolean
+
     /** Occurrences of position [positionId] across all accounts and colors, in no defined order. */
     fun findByPositionId(positionId: UUID): List<PositionOccurrence>
 

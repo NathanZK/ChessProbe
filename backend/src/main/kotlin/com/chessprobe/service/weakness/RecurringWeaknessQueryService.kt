@@ -8,6 +8,8 @@ import com.chessprobe.domain.EvaluationLossSeverity
 import com.chessprobe.domain.PositionOccurrence
 import com.chessprobe.domain.TimeControl
 import com.chessprobe.domain.clustering.ClusterType
+import com.chessprobe.domain.clustering.INTERRUPTED_BUILD_MESSAGE
+import com.chessprobe.domain.clustering.PositionClusterSnapshot
 import com.chessprobe.domain.clustering.PositionClusterSnapshotStatus
 import com.chessprobe.dto.AcceptableMove
 import com.chessprobe.dto.ClusterFreshnessResponse
@@ -23,21 +25,25 @@ import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.DecisionTimingPolicy
-import com.chessprobe.service.EngineAnalysisOrchestrator
 import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.GameReviewReader
 import com.chessprobe.service.clustering.CommunityWeaknessProfile
 import com.chessprobe.service.clustering.CommunityWeaknessService
-import org.springframework.beans.factory.annotation.Value
+import com.chessprobe.service.clustering.PositionCheck
+import com.chessprobe.service.clustering.PositionCheckReader
+import com.chessprobe.service.clustering.PositionCheckResult
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
+import java.time.Instant
 import java.util.UUID
+import kotlin.math.abs
 
 /**
- * Reads recurring weaknesses from the ACTIVE cluster snapshots. Nothing here is cached or depends on a discovery job,
- * so results survive restarts and imports. Statistics cover every current occurrence of a cluster's member positions.
+ * Reads the clusters of the ACTIVE snapshots and what their evidence says. Nothing here is cached or depends on a
+ * discovery job, so results survive restarts and imports. Statistics cover every current occurrence of a cluster's
+ * member positions, judged by the verdicts of the snapshot's own configuration.
  */
 @Service
 class RecurringWeaknessQueryService(
@@ -50,15 +56,15 @@ class RecurringWeaknessQueryService(
     private val communityWeaknessService: CommunityWeaknessService,
     private val decisionTimingPolicy: DecisionTimingPolicy,
     private val gameReviewReader: GameReviewReader,
-    @Value("\${chess.analysis.min-occurrences:5}")
-    private val minOccurrences: Long = EngineAnalysisOrchestrator.DEFAULT_MIN_OCCURRENCES,
+    private val checkReader: PositionCheckReader,
 ) {
     /**
-     * The account's recurring weaknesses (clusters of at least [MIN_COMMUNITY_SIZE] positions seen in two or more
-     * games), both types unless [clusterType] is given.
+     * Every cluster of the account's active snapshots the account has played, both types unless [clusterType] is
+     * given.
      *
-     * Ordered by mean mistake loss, highest first and clusters without an error last; ties by total occurrences, more
-     * first, then cluster id. Issues a fixed number of queries whatever the number of clusters.
+     * Weaknesses come first, by mean mistake loss, highest first, then total occurrences; then those awaiting verdicts
+     * and then those with insufficient evidence, each by mistake positions then member positions. Cluster id settles
+     * ties. Issues a fixed number of queries whatever the number of clusters.
      */
     @Transactional(readOnly = true)
     fun getRecurringWeaknesses(
@@ -66,7 +72,7 @@ class RecurringWeaknessQueryService(
         clusterType: ClusterType? = null,
     ): List<RecurringWeaknessResponse> = loadRanked(account, clusterType).clusters.map { it.weakness }
 
-    /** [getRecurringWeaknesses] with the occurrences and analyses its statistics came from; same queries and order. */
+    /** [getRecurringWeaknesses] with the occurrences and analyses behind it; same queries and order. */
     internal fun loadRanked(
         account: ChessAccount,
         clusterType: ClusterType? = null,
@@ -78,47 +84,56 @@ class RecurringWeaknessQueryService(
         if (snapshots.isEmpty()) return RankedWeaknesses(emptyList(), emptyMap())
 
         val snapshotIds = snapshots.map { it.id }
-        val typeBySnapshot = snapshots.associate { it.id to it.clusterType }
-        val clusters = clusterRepository.findBySnapshotIdIn(snapshotIds).filter { it.size >= MIN_COMMUNITY_SIZE }
+        val snapshotsById = snapshots.associateBy { it.id }
+        val clusters = clusterRepository.findBySnapshotIdIn(snapshotIds)
         val assignments = assignmentRepository.findClustered(snapshotIds)
-        val positionIdsByCluster = assignments.groupBy({ it.clusterId }, { it.id.positionId })
         val clusterIdsByPosition = assignments.groupBy({ it.id.positionId }, { it.clusterId })
 
         // Games, then occurrences, then analyses: each later row resolves its references from the persistence context.
         gameRepository.findClusteredGames(account.id, snapshotIds)
         val occurrencesByCluster = mutableMapOf<UUID?, MutableList<PositionOccurrence>>()
+        val playedMoves = mutableMapOf<UUID, MutableSet<String>>()
         occurrenceRepository.findClusteredOccurrences(account.id, snapshotIds).forEach { occurrence ->
+            playedMoves.getOrPut(occurrence.position.id) { mutableSetOf() }.add(occurrence.movePlayed)
             clusterIdsByPosition[occurrence.position.id].orEmpty().forEach {
                 occurrencesByCluster.getOrPut(it) { mutableListOf() }.add(occurrence)
             }
         }
         val analyses = engineAnalysisRepository.findClusteredWithMoveEvaluations(snapshotIds).associateBy { it.position.id }
+        val checksByHash =
+            snapshots
+                .map { checkReader.effectiveHash(it.configHash) }
+                .distinct()
+                .associateWith { checkReader.read(it, playedMoves) }
 
         val ranked =
             clusters.mapNotNull { cluster ->
-                // Newest first, so the card's position is the first row of its positions list (#828).
                 val occurrences = occurrencesByCluster[cluster.id] ?: return@mapNotNull null
-                val losses = occurrences.associate { it.id to clusterLossOf(it.movePlayed, analyses[it.position.id]) }
-                val profile = communityWeaknessService.profileCommunity(cluster, occurrences, losses, account.username)
-                if (profile == null || profile.classification != CommunityPatternClassification.RECURRING_WEAKNESS) {
-                    return@mapNotNull null
-                }
+                val snapshot = snapshotsById.getValue(cluster.snapshotId)
+                val checks = checksByHash.getValue(checkReader.effectiveHash(snapshot.configHash))
+                val profile = communityWeaknessService.profileCommunity(cluster, occurrences, checks, account.username)
+                val byPosition = occurrences.groupBy { it.position.id }
+                val practisable =
+                    byPosition
+                        .filter { (id, played) -> isPractisable(checks.getValue(id), played, analyses[id]) }
+                        .keys
                 val weakness =
                     toWeaknessResponse(
                         profile = profile,
-                        clusterType = typeBySnapshot.getValue(cluster.snapshotId),
-                        representativeFen = occurrences.first().position.fen,
-                        playablePositionCount =
-                            positionIdsByCluster[cluster.id].orEmpty().count { !analyses[it]?.bestMove.isNullOrBlank() },
+                        snapshot = snapshot,
+                        // The first row of the positions list, or the newest position when it lists none.
+                        representativeFen =
+                            (firstMistake(byPosition, checks) ?: occurrences.first()).position.fen,
+                        playablePositionCount = practisable.size,
                     )
-                RankedCluster(weakness, occurrences)
+                RankedCluster(weakness, occurrences, practisable)
             }
         return RankedWeaknesses(ranked.sortedWith(compareBy(RANKING) { it.weakness }), analyses)
     }
 
     /**
-     * Which cluster types are built, when, and how many analysed games the older snapshot does not include. See
-     * [ClusterFreshnessResponse].
+     * Which cluster types are built, when, how many imported games the older snapshot does not include, and whether a
+     * restart cut off the latest build. See [ClusterFreshnessResponse].
      */
     @Transactional(readOnly = true)
     fun getFreshness(account: ChessAccount): ClusterFreshnessResponse {
@@ -132,9 +147,11 @@ class RecurringWeaknessQueryService(
             types = ClusterType.entries.associateWith { ClusterTypeFreshness(it in active, active[it]?.completedAt) },
             built = built,
             completedAt = older?.completedAt,
-            newAnalyzedGames =
-                older?.let { snapshot ->
-                    gameRepository.findAnalyzedGameIds(account.id, minOccurrences).count { it !in snapshot.analyzedGameIds }
+            newGames = older?.let { gameRepository.countGamesNotInSnapshot(account.id, it.id) },
+            interrupted =
+                ClusterType.entries.any { type ->
+                    val newest = snapshotRepository.findByAccountIdAndClusterTypeOrderBySnapshotVersionDesc(account.id, type)
+                    newest.firstOrNull()?.errorMessage == INTERRUPTED_BUILD_MESSAGE
                 },
         )
     }
@@ -147,12 +164,12 @@ class RecurringWeaknessQueryService(
     }
 
     /**
-     * Pages through the cluster's member positions the account has played, each with all of its occurrences,
-     * engine-derived target move and acceptable moves (eval loss <= 0.80 pawns). Positions are ordered by their
-     * newest occurrence.
+     * Pages through the cluster's mistake positions, each with all of its occurrences, the engine-derived target move
+     * and acceptable moves (depth-16 eval loss <= 0.80 pawns). Positions are ordered by their worst loss, then their
+     * newest occurrence; a position reached within four plies of an earlier row in the same game is folded into it.
      *
-     * [page] is 0-based and pages positions. With [playableOnly], positions without an engine best move are skipped.
-     * Each occurrence's `gameAnalysed` is resolved for the returned page's games only, in one batch.
+     * [page] is 0-based and pages the folded rows. With [playableOnly], positions that are not practisable are skipped
+     * before folding. Each occurrence's `gameAnalysed` is resolved for the returned page's games only, in one batch.
      *
      * @throws ResponseStatusException 404 if the cluster is unknown, belongs to another account, or its snapshot was
      *   never promoted.
@@ -166,7 +183,7 @@ class RecurringWeaknessQueryService(
         size: Int = 20,
         playableOnly: Boolean = false,
     ): ClusterMemberPositionsResponse {
-        requireActiveCluster(clusterId, account)
+        val snapshot = requireActiveCluster(clusterId, account)
 
         val positionIds = assignmentRepository.findByClusterId(clusterId).map { it.positionId }.distinct()
         if (positionIds.isEmpty()) return paginatePositions(emptyList(), page, size)
@@ -176,50 +193,56 @@ class RecurringWeaknessQueryService(
             engineAnalysisRepository
                 .findByPositionIdInWithMoveEvaluations(positionIds.toSet())
                 .associateBy { it.position.id }
+        val byPosition = occurrences.groupBy { it.position.id }
+        val playedMoves = byPosition.mapValues { (_, played) -> played.mapTo(mutableSetOf()) { it.movePlayed } }
+        val checks = checkReader.read(snapshot.configHash, playedMoves)
 
         val rows =
-            occurrences
-                .groupBy { it.position.id }
-                .mapNotNull { (positionId, played) -> toPositionRow(played, analyses[positionId], playableOnly) }
+            mistakesInOrder(byPosition, checks)
+                .map { (id, played) -> toPositionRow(played, checks.getValue(id), analyses[id]) }
+                .filter { !playableOnly || it.practisable }
 
-        val paged = paginatePositions(rows, page, size)
+        val paged = paginatePositions(foldNearCopies(rows), page, size)
         val gamesById = occurrences.associate { it.game.id to it.game }
         val pageGames = paged.positions.flatMap { row -> row.occurrences.map { gamesById.getValue(it.gameId) } }
         val analysed = gameReviewReader.analysedGameIds(pageGames, account)
+        val results = checks.values.groupingBy { it.result }.eachCount()
         return paged.copy(
             positions =
                 paged.positions.map { row ->
                     row.copy(occurrences = row.occurrences.map { it.copy(gameAnalysed = it.gameId in analysed) })
                 },
+            mistakePositionCount = results[PositionCheckResult.MISTAKE] ?: 0,
+            playedWellPositionCount = results[PositionCheckResult.PLAYED_WELL] ?: 0,
+            unevaluatedPositionCount = results[PositionCheckResult.UNEVALUATED] ?: 0,
         )
     }
 
-    /** Throws as [getClusterPositions] does unless [clusterId] is a cluster of the account's active snapshots. */
+    /** The cluster's snapshot; throws unless [clusterId] is a cluster of the account's active snapshots. */
     internal fun requireActiveCluster(
         clusterId: UUID,
         account: ChessAccount,
-    ) {
+    ): PositionClusterSnapshot {
         val cluster = clusterRepository.findById(clusterId).orElse(null) ?: throw clusterNotFound(clusterId)
         val snapshot = snapshotRepository.findById(cluster.snapshotId).orElse(null) ?: throw clusterNotFound(clusterId)
         if (snapshot.accountId != account.id) throw clusterNotFound(clusterId)
         if (snapshot.status == PositionClusterSnapshotStatus.SUPERSEDED) throw ClusterSupersededException(clusterId)
         if (snapshot.status != PositionClusterSnapshotStatus.ACTIVE) throw clusterNotFound(clusterId)
+        return snapshot
     }
 
     private fun clusterNotFound(clusterId: UUID) = ResponseStatusException(HttpStatus.NOT_FOUND, "Cluster $clusterId not found")
 
-    /** [played] holds one position's occurrences, newest first. */
+    /** [played] holds one mistake position's occurrences, newest first. */
     private fun toPositionRow(
         played: List<PositionOccurrence>,
+        check: PositionCheck,
         analysis: EngineAnalysis?,
-        playableOnly: Boolean,
-    ): ClusterMemberPositionDto? {
+    ): ClusterMemberPositionDto {
         val hasAnalysis = !analysis?.bestMove.isNullOrBlank()
-        if (playableOnly && !hasAnalysis) return null
-
         val occurrences =
             played.map { occurrence ->
-                val loss = clusterLossOf(occurrence.movePlayed, analysis)
+                val loss = check.losses[occurrence.movePlayed]
                 ClusterOccurrenceDto(
                     gameId = occurrence.game.id,
                     platformGameId = occurrence.game.platformGameId,
@@ -251,34 +274,103 @@ class RecurringWeaknessQueryService(
             plyNumber = latest.plyNumber,
             occurrenceCount = occurrences.size,
             lastPlayedAt = latest.game.playedAt,
-            headlineBand =
-                occurrences.map { it.severity }.filter { it != EvaluationLossSeverity.UNEVALUATED }.maxOrNull(),
+            headlineBand = EvaluationLossPolicy.classify(check.worstLoss),
             occurrences = occurrences,
+            evaluatedOccurrenceCount = occurrences.count { it.evalLoss != null },
+            mistakeOccurrenceCount = occurrences.count { it.severity.isMistake() },
+            practisable = isPractisable(check, played, analysis),
         )
     }
 
-    /** Listing rules shared by the reads: the cluster size floor and the ranking. */
+    /** The ranking of the list: weaknesses, then clusters awaiting verdicts, then the rest. */
     private companion object {
-        const val MIN_COMMUNITY_SIZE = 10
-
         val RANKING: Comparator<RecurringWeaknessResponse> =
-            compareBy<RecurringWeaknessResponse, Double?>(nullsLast(reverseOrder())) { it.meanMistakeLoss }
-                .thenByDescending { it.totalOccurrences }
+            compareBy<RecurringWeaknessResponse> { it.classification }
+                .thenByDescending { it.meanMistakeLoss }
+                .thenByDescending {
+                    if (it.classification == CommunityPatternClassification.RECURRING_WEAKNESS) {
+                        it.totalOccurrences
+                    } else {
+                        it.mistakePositionCount
+                    }
+                }.thenByDescending { it.memberPositionCount }
                 .thenBy { it.clusterId.toString() }
     }
 }
 
-/** One listed weakness and every occurrence of its member positions, newest first. */
+/** One listed cluster, every occurrence of its member positions (newest first) and its practisable positions. */
 internal class RankedCluster(
     val weakness: RecurringWeaknessResponse,
     val occurrences: List<PositionOccurrence>,
+    val practisable: Set<UUID>,
 )
 
-/** The account's weaknesses in ranking order, with its member positions' analyses by position id. */
+/** The account's clusters in ranking order, with their member positions' analyses by position id. */
 internal class RankedWeaknesses(
     val clusters: List<RankedCluster>,
     val analyses: Map<UUID, EngineAnalysis>,
 )
+
+private fun EvaluationLossSeverity.isMistake() = this != EvaluationLossSeverity.UNEVALUATED && this >= EvaluationLossSeverity.INACCURACY
+
+/** A mistake position whose depth-16 analysis has a best move and finds an error in a move played there. */
+private fun isPractisable(
+    check: PositionCheck,
+    played: List<PositionOccurrence>,
+    analysis: EngineAnalysis?,
+): Boolean =
+    check.result == PositionCheckResult.MISTAKE &&
+        !analysis?.bestMove.isNullOrBlank() &&
+        played.any { (clusterLossOf(it.movePlayed, analysis) ?: 0.0) >= EvaluationLossPolicy.THRESHOLD_INACCURACY }
+
+/** The mistake positions of [byPosition] (occurrences newest first), worst loss first, then newest, then id. */
+private fun mistakesInOrder(
+    byPosition: Map<UUID, List<PositionOccurrence>>,
+    checks: Map<UUID, PositionCheck>,
+): List<Pair<UUID, List<PositionOccurrence>>> =
+    byPosition
+        .toList()
+        .filter { (id, _) -> checks.getValue(id).result == PositionCheckResult.MISTAKE }
+        .sortedWith(
+            compareByDescending<Pair<UUID, List<PositionOccurrence>>> { checks.getValue(it.first).worstLoss }
+                .thenByDescending {
+                    it.second
+                        .first()
+                        .game.playedAt ?: Instant.MIN
+                }.thenBy { it.first.toString() },
+        )
+
+private fun firstMistake(
+    byPosition: Map<UUID, List<PositionOccurrence>>,
+    checks: Map<UUID, PositionCheck>,
+): PositionOccurrence? = mistakesInOrder(byPosition, checks).firstOrNull()?.second?.first()
+
+private const val NEAR_COPY_PLIES = 4
+
+/**
+ * Folds, for presentation, each row into the first kept row sharing a game within [NEAR_COPY_PLIES] plies, adding to
+ * that row's `representedPositionCount`.
+ */
+private fun foldNearCopies(rows: List<ClusterMemberPositionDto>): List<ClusterMemberPositionDto> {
+    val represented = mutableListOf<Int>()
+    val kept = mutableListOf<ClusterMemberPositionDto>()
+    val keptPlies = mutableMapOf<UUID, MutableList<Pair<Int, Int>>>()
+    rows.forEach { row ->
+        val into =
+            row.occurrences
+                .flatMap { occurrence ->
+                    keptPlies[occurrence.gameId].orEmpty().filter { abs(it.first - occurrence.plyNumber) <= NEAR_COPY_PLIES }
+                }.minOfOrNull { it.second }
+        if (into == null) {
+            row.occurrences.forEach { keptPlies.getOrPut(it.gameId) { mutableListOf() }.add(it.plyNumber to kept.size) }
+            kept.add(row)
+            represented.add(1)
+        } else {
+            represented[into]++
+        }
+    }
+    return kept.mapIndexed { index, row -> row.copy(representedPositionCount = represented[index]) }
+}
 
 private const val ACCEPTABLE_LOSS = 0.80
 
@@ -302,13 +394,21 @@ internal fun clusterLossOf(
 
 private fun toWeaknessResponse(
     profile: CommunityWeaknessProfile,
-    clusterType: ClusterType,
+    snapshot: PositionClusterSnapshot,
     representativeFen: String,
     playablePositionCount: Int,
 ): RecurringWeaknessResponse =
     RecurringWeaknessResponse(
         clusterId = profile.clusterId,
-        clusterType = clusterType,
+        clusterType = snapshot.clusterType,
+        classification = profile.classification,
+        mistakePositionCount = profile.mistakePositionCount,
+        playedWellPositionCount = profile.playedWellPositionCount,
+        unevaluatedPositionCount = profile.unevaluatedPositionCount,
+        pendingPositionCount = profile.pendingPositionCount,
+        mistakeGamesCount = profile.mistakeGamesCount,
+        mistakePositionPercentage = profile.mistakePositionPercentage,
+        preparationDepth = snapshot.preparationDepth,
         representativeFen = representativeFen,
         memberPositionCount = profile.memberPositionCount,
         totalOccurrences = profile.totalOccurrences,

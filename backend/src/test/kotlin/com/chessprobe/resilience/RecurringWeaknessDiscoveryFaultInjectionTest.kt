@@ -10,6 +10,7 @@ import com.chessprobe.repository.PositionOccurrenceRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.clustering.PositionClusteringService
 import com.chessprobe.service.weakness.RecurringWeaknessDiscoveryService
+import com.chessprobe.service.weakness.settledPreparation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -43,6 +44,7 @@ class RecurringWeaknessDiscoveryFaultInjectionTest {
                 occurrenceRepository = occurrenceRepository,
                 snapshotRepository = snapshotRepository,
                 clusteringService = clusteringService,
+                preparationService = settledPreparation(),
             )
     }
 
