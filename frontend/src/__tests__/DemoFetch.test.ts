@@ -89,6 +89,16 @@ describe('demoFetch', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('filters the recorded games by speed, since the recording has no answer per speed', async () => {
+    const content = [{ timeControl: 'blitz' }, { timeControl: 'standard' }, { timeControl: 'daily' }];
+    const demoFetch = createDemoFetch(recordingWith({ games: routeOf([['/games', { content }]]) }));
+    const read = async (speed: string) => (await demoFetch(`${API}/games?timeControl=${speed}`)).json();
+
+    expect((await read('BLITZ')).content).toEqual([content[0]]);
+    expect((await read('CLASSICAL')).content).toEqual([content[1], content[2]]);
+    expect((await read('RAPID')).totalElements).toBe(0);
+  });
+
   it('echoes the submission id of a puzzle event', async () => {
     const response = await createDemoFetch(recordingWith({}))(`${API}/puzzles/events`, {
       method: 'POST',

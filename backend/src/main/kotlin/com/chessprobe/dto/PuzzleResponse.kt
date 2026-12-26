@@ -18,6 +18,9 @@ enum class PuzzleTag {
  * [rank] is the cluster's place among its [clusterType] in the unfiltered recurring-weakness list (1 = most costly)
  * and [criticality] the band of its mean mistake loss (`null` without a mistake). [puzzleCount] and the 1-based
  * [indexInWeakness] count the weakness's puzzles after filters.
+ *
+ * [mistakePositionPercentage] (percent, 0 to 100, unrounded; `null` when unknown) of the [checkedPositionCount]
+ * positions judged mistake or played well are the recurring-weakness list's figures, whatever the queue's filters.
  */
 data class PuzzleWeakness(
     val clusterId: UUID,
@@ -26,6 +29,8 @@ data class PuzzleWeakness(
     val criticality: EvaluationLossSeverity?,
     val puzzleCount: Int,
     val indexInWeakness: Int,
+    val mistakePositionPercentage: Double?,
+    val checkedPositionCount: Int,
 )
 
 /**

@@ -1648,6 +1648,8 @@ export async function fetchGames(params?: {
   accountId?: string;
   page?: number;
   size?: number;
+  /** Only games of this speed, filtered before paging. */
+  timeControl?: LongDecisionTimeControl;
   /** A guest's analysis token: without it the list says nothing about analysis. */
   token?: string | null;
 }): Promise<GamePageResponse> {
@@ -1657,6 +1659,7 @@ export async function fetchGames(params?: {
   if (params?.accountId) queryParams.set('accountId', params.accountId);
   if (params?.page !== undefined) queryParams.set('page', params.page.toString());
   if (params?.size !== undefined) queryParams.set('size', params.size.toString());
+  if (params?.timeControl) queryParams.set('timeControl', params.timeControl);
   queryParams.set('sort', 'playedAt,desc');
 
   const response = await apiFetch(`${API_BASE_URL}/games?${queryParams}`, {

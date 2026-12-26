@@ -34,6 +34,10 @@ export interface BlindfoldGameState {
   moveCount: number;
   isLoading: boolean;
   isFailed: boolean;
+  /** The entered move is being judged: it is not played yet, and no other is taken. */
+  isEvaluating?: boolean;
+  /** Why the last entered move was not played. */
+  refusal?: string | null;
   isTerminal?: boolean;
   terminalReason?: BlindfoldTerminalReason;
   winner?: BlindfoldWinner;

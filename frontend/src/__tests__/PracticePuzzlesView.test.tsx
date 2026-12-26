@@ -970,6 +970,22 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     });
   };
 
+  it('plays a solved position again without recording it', async () => {
+    renderView();
+    await solveWithD4();
+    await waitFor(() => expect(api.submitTrainingAttempt).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    });
+    expect(screen.getByText("Playing again isn't counted.")).toBeInTheDocument();
+    expect(screen.getByTestId('practice-board-area')).toHaveAttribute('data-feedback-status', 'IDLE');
+
+    await solveWithD4();
+    expect(api.submitTrainingAttempt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Solved in/)).not.toBeInTheDocument();
+  });
+
   it('ignores piece drops on a solved puzzle so the move history stays unchanged', async () => {
     renderView();
     await solveWithD4();
@@ -1087,6 +1103,7 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Continue Exploration →/i }));
     });
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('play-c5-drop'));

@@ -816,7 +816,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(redoPassedGame.history()).toContain('Bb5');
   });
 
-  it('T34 — Exploration move drops: records without judging in CHALLENGE mode, clears styles and returns true in CHESSPROBE mode', async () => {
+  it('T34 — Exploration move drops: are refused in CHALLENGE mode; CHESSPROBE mode clears styles and returns true', async () => {
     vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(
       createMoveEvalResponse({
         acceptable: true,
@@ -826,7 +826,7 @@ describe('Issue 98 — board state derivation', () => {
       })
     );
 
-    // 1. In CHALLENGE mode: the move is stepped onto the board and nothing evaluates it
+    // 1. In CHALLENGE mode the board takes no move
     const challengeProps = boardProps({
       isExplorationActive: true,
       explorationPlayMode: 'CHALLENGE',
@@ -836,7 +836,7 @@ describe('Issue 98 — board state derivation', () => {
     await act(async () => {
       dropResult = capturedOptions.onPieceDrop({ sourceSquare: 'f1', targetSquare: 'b5' });
     });
-    expect(dropResult).toBe(true);
+    expect(dropResult).toBe(false);
     expect(moveEvaluationService.evaluateMove).not.toHaveBeenCalled();
 
     // 2. In CHESSPROBE mode: clears custom styles, returns true, notifies onFenChange
@@ -848,11 +848,6 @@ describe('Issue 98 — board state derivation', () => {
     });
     await act(async () => {
       rerender(<ChessBoardArea {...chessProbeProps} />);
-    });
-
-    // Back to the start, undoing the stepped challenge move
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
     });
 
     // Paint hint styles first
@@ -898,7 +893,7 @@ describe('Issue 98 — board state derivation', () => {
       <ChessBoardArea
         {...boardProps({
           isExplorationActive: true,
-          explorationPlayMode: 'CHESSPROBE',
+          explorationPlayMode: 'BOTH_SIDES',
           onMoveEvaluationPendingChange: onPendingChange,
         })}
       />
@@ -998,7 +993,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(capturedOptions.position).not.toBe(FEN_BB5);
     expect(onUnacceptableMove).toHaveBeenLastCalledWith(null);
 
-    // 3. Inaccurate move in CHESSPROBE mode is accepted: acceptable: false, evalLoss: 3.50.
+    // 3. A blunder of the user's own stays on the board: evalLoss 3.50.
     // Reset to FEN_A so board is clean and white bishop is on f1
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
@@ -1037,9 +1032,9 @@ describe('Issue 98 — board state derivation', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    // The user's own inaccurate move is played and shows its loss; nothing is rolled back.
+    // The user's own blunder is shown; nothing is rolled back.
     expect(capturedOptions.position).not.toBe(FEN_A);
-    expect(playSound).toHaveBeenCalledWith('correct');
+    expect(playSound).toHaveBeenCalledWith('incorrect');
     expect(onUnacceptableMove).toHaveBeenLastCalledWith(null);
 
     // 4. Mutant 31: playerColor is BLACK playing own turn in BOTH_SIDES mode (isOpponentTurn = false).
@@ -1076,45 +1071,25 @@ describe('Issue 98 — board state derivation', () => {
     expect(capturedOptions.position).not.toBe(FEN_BB5);
     expect(onUnacceptableMove).toHaveBeenLastCalledWith(null);
 
-    // 5. Mutant 41: opponent turn in CHESSPROBE mode (NOT BOTH_SIDES mode).
-    // strict threshold must only apply when explorationPlayMode === 'BOTH_SIDES'.
+    // 5. vs ChessProbe: the board takes no move for the opponent.
     await act(async () => {
       rerender(
         <ChessBoardArea
-          {...boardProps({
-            playerColor: 'WHITE',
-            initialFen: FEN_BB5,
-            isExplorationActive: true,
-            explorationPlayMode: 'CHESSPROBE',
-            onUnacceptableMove,
-          })}
+          {...boardProps({ initialFen: FEN_BB5, isExplorationActive: true, explorationPlayMode: 'CHESSPROBE' })}
         />
       );
     });
-
-    // Reset board so it is at initialFen FEN_BB5 with Black to move
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
     });
-    expect(capturedOptions.position).toBe(FEN_BB5);
-
-    vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValueOnce(
-      createMoveEvalResponse({
-        acceptable: true,
-        evalLoss: 0.25,
-        evalCp: -20,
-        bestMove: 'a6',
-      })
-    );
-
+    vi.mocked(moveEvaluationService.evaluateMove).mockClear();
+    let dropped = true;
     await act(async () => {
-      capturedOptions.onPieceDrop({ sourceSquare: 'a7', targetSquare: 'a6' });
+      dropped = capturedOptions.onPieceDrop({ sourceSquare: 'a7', targetSquare: 'a6' });
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(capturedOptions.position).not.toBe(FEN_BB5);
-    expect(onUnacceptableMove).toHaveBeenLastCalledWith(null);
+    expect(dropped).toBe(false);
+    expect(moveEvaluationService.evaluateMove).not.toHaveBeenCalled();
+    expect(capturedOptions.allowDragging).toBe(false);
   });
 
   it('T37 — Sound effects and optional callbacks on exploration moves', async () => {
@@ -1122,7 +1097,7 @@ describe('Issue 98 — board state derivation', () => {
     const onUserExplorationMove = vi.fn();
     const props = boardProps({
       isExplorationActive: true,
-      explorationPlayMode: 'CHESSPROBE',
+      explorationPlayMode: 'BOTH_SIDES',
       onUserExplorationMove,
       onUnacceptableMove: undefined,
     });
@@ -1148,7 +1123,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(onUserExplorationMove).toHaveBeenLastCalledWith(
       'Bb5',
       FEN_BB5,
-      expect.objectContaining({ isBest: true, loss: 0 })
+      expect.objectContaining({ verdict: 'best' })
     );
 
     // 2. Acceptable non-best move (loss > 0): sound correct, onUserExplorationMove called with isBest: false
@@ -1171,7 +1146,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(onUserExplorationMove).toHaveBeenLastCalledWith(
       'Nf6',
       expect.any(String),
-      expect.objectContaining({ isBest: false, loss: 0.15 })
+      expect.objectContaining({ verdict: 'good' })
     );
 
     // 3. Optional chaining on callbacks: moves with onUserExplorationMove, onUnacceptableMove, and onFenChange undefined
@@ -1245,7 +1220,7 @@ describe('Issue 98 — board state derivation', () => {
     });
     expect(capturedOptions.position).toBe(FEN_A);
 
-    // 3c. An unacceptable move on the user's own side is still played
+    // 3c. A blunder on the user's own side is still shown
     vi.mocked(playSound).mockClear();
     vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValueOnce(
       createMoveEvalResponse({
@@ -1262,8 +1237,7 @@ describe('Issue 98 — board state derivation', () => {
       await Promise.resolve();
     });
     expect(capturedOptions.position).not.toBe(FEN_A);
-    expect(playSound).toHaveBeenLastCalledWith('correct');
-    expect(playSound).not.toHaveBeenCalledWith('move');
+    expect(playSound).toHaveBeenLastCalledWith('incorrect');
 
     // Reset to FEN_A
     await act(async () => {
@@ -1271,7 +1245,7 @@ describe('Issue 98 — board state derivation', () => {
     });
     expect(capturedOptions.position).toBe(FEN_A);
 
-    // 3d. Null resolution fallback: tests onUnacceptableMove?.() (Mutant 115)
+    // 3d. No evaluation: the move stays, unscored
     vi.mocked(playSound).mockClear();
     vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValueOnce(null);
     await act(async () => {
@@ -1280,9 +1254,8 @@ describe('Issue 98 — board state derivation', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(capturedOptions.position).toBe(FEN_A);
-    expect(playSound).toHaveBeenLastCalledWith('incorrect');
-    expect(playSound).not.toHaveBeenCalledWith('move');
+    expect(capturedOptions.position).not.toBe(FEN_A);
+    expect(playSound).toHaveBeenLastCalledWith('move');
 
     // Reset to FEN_A
     await act(async () => {
@@ -1334,7 +1307,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(onUserExplorationMoveFn).toHaveBeenCalledWith(
       'Bb5',
       FEN_BB5,
-      expect.objectContaining({ isBest: false, loss: 0 })
+      expect.objectContaining({ verdict: 'unscored' })
     );
   });
 
@@ -1429,9 +1402,9 @@ describe('Issue 98 — board state derivation', () => {
       onUserExplorationMove,
       onFenChange,
     });
-    render(<ChessBoardArea {...props} />);
+    const { rerender } = render(<ChessBoardArea {...props} playerColor="BLACK" explorationPlayMode="BOTH_SIDES" />);
 
-    // 1. evaluateMove resolves to null: rollback and failure message
+    // 1. No verdict on the opponent's side of Play Both Sides: rollback and failure message
     vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValueOnce(null);
     vi.mocked(playSound).mockClear();
     const cloneSpy = vi.spyOn(chessGame, 'cloneChessGameWithHistory');
@@ -1450,6 +1423,8 @@ describe('Issue 98 — board state derivation', () => {
     const rollbackGame = cloneSpy.mock.calls[cloneSpy.mock.calls.length - 1][0];
     expect(rollbackGame.history()).toContain('e4');
 
+    rerender(<ChessBoardArea {...props} />);
+
     // 2. evaluateMove rejects (network failure): fallback accepts move
     vi.mocked(moveEvaluationService.evaluateMove).mockRejectedValueOnce(new Error('Network error'));
     vi.mocked(playSound).mockClear();
@@ -1466,7 +1441,7 @@ describe('Issue 98 — board state derivation', () => {
     expect(onUserExplorationMove).toHaveBeenLastCalledWith(
       'Bb5',
       FEN_BB5,
-      expect.objectContaining({ isBest: false, loss: 0, evalCp: null })
+      expect.objectContaining({ verdict: 'unscored', evalCp: null })
     );
 
     // Navigation and history management after network fallback (Mutants 125, 126, 127, 128, 130, 131, 132, 133, 135)

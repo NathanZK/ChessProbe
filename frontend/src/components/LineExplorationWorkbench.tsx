@@ -11,6 +11,7 @@ import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
 import { classifyEvaluationLoss, EVALUATION_LOSS_NAMES, evaluationLossName } from '@/utils/severityNames';
 import { ContinuationCandidate, ExplorationPlayMode } from '@/services/api';
+import { isSeriousMistake, type MoveVerdict } from '@/utils/moveJudgement';
 
 export interface ChallengeSubmissionResult {
   foundCount: number;
@@ -60,7 +61,9 @@ export interface LineExplorationWorkbenchProps {
   playerColor?: 'WHITE' | 'BLACK';
   unacceptableMoveMessage?: string | null;
   isContinuationLoading?: boolean;
-  explorationFeedback?: { message: string; type: 'best' | 'good' } | null;
+  explorationFeedback?: { message: string; type: MoveVerdict } | null;
+  /** Takes a mistake or blunder back off the board. */
+  onTakeBackMove?: () => void;
   continuationCandidate?: ContinuationCandidate | null;
   activeChallengeCandidate?: string | null;
   challengeSubmission?: ChallengeSubmissionResult;
@@ -88,6 +91,33 @@ export interface LineExplorationWorkbenchProps {
   onAlternativeSelected?: (candidate: ContinuationCandidate) => void;
 }
 
+function MoveFeedback({ feedback, onTakeBack }: {
+  feedback: { message: string; type: MoveVerdict };
+  onTakeBack?: () => void;
+}) {
+  const isMistake = isSeriousMistake(feedback.type);
+  let tone = 'bg-blue-500/10 border-blue-500/30 text-blue-300';
+  let icon = <Sparkles className="w-4 h-4 shrink-0 text-blue-400 mt-0.5" />;
+  if (feedback.type === 'best') {
+    tone = 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300';
+    icon = <Trophy className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />;
+  } else if (isMistake) {
+    tone = 'bg-rose-500/10 border-rose-500/30 text-rose-300';
+    icon = <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />;
+  }
+  return (
+    <div role="status" className={`flex items-start gap-2 p-2.5 rounded-xl text-caption border ${tone}`}>
+      {icon}
+      <span className="font-medium leading-relaxed">{feedback.message}</span>
+      {isMistake && onTakeBack && (
+        <button type="button" onClick={onTakeBack} className="ml-auto shrink-0 font-bold underline cursor-pointer">
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> = ({
   explorationDecisionMove,
   onExitExploration,
@@ -102,6 +132,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
   unacceptableMoveMessage,
   isContinuationLoading,
   explorationFeedback,
+  onTakeBackMove,
   continuationCandidate,
   activeChallengeCandidate,
   challengeSubmission,
@@ -307,12 +338,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                 </div>
               ) : isContinuationLoading && explorationPlayMode === 'CHESSPROBE' ? (
                 <div className="flex flex-col space-y-2">
-                  {explorationFeedback && (
-                    <div className={`flex items-start gap-2 p-2.5 rounded-xl text-caption border ${explorationFeedback.type === 'best' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-blue-500/10 border-blue-500/30 text-blue-300'}`}>
-                      {explorationFeedback.type === 'best' ? <Trophy className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" /> : <Sparkles className="w-4 h-4 shrink-0 text-blue-400 mt-0.5" />}
-                      <span className="font-medium leading-relaxed">{explorationFeedback.message}</span>
-                    </div>
-                  )}
+                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} />}
                   <div className="flex items-center space-x-2 text-slate-400 py-2 justify-center bg-slate-900/60 rounded-xl border border-slate-800">
                     <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
                     <span className="font-medium text-caption">ChessProbe is choosing a response...</span>
@@ -320,14 +346,10 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                 </div>
               ) : (
                 <div className="flex flex-col space-y-2">
-                  {explorationFeedback && (
-                    <div className={`flex items-start gap-2 p-2.5 rounded-xl text-caption border ${explorationFeedback.type === 'best' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-blue-500/10 border-blue-500/30 text-blue-300'}`}>
-                      {explorationFeedback.type === 'best' ? <Trophy className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" /> : <Sparkles className="w-4 h-4 shrink-0 text-blue-400 mt-0.5" />}
-                      <span className="font-medium leading-relaxed">{explorationFeedback.message}</span>
-                    </div>
-                  )}
+                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} />}
 
-                  <div className={`flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-xl border ${explorationPlayMode === 'CHALLENGE' ? 'border-purple-500/20' : 'border-emerald-500/20'}`}>
+                  {/* No turn line under a mistake: nobody moves until it is taken back. */}
+                  {!isSeriousMistake(explorationFeedback?.type) && <div className={`flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-xl border ${explorationPlayMode === 'CHALLENGE' ? 'border-purple-500/20' : 'border-emerald-500/20'}`}>
                     <div className="flex items-center space-x-2">
                       <span className={`w-2 h-2 rounded-full ${explorationPlayMode === 'CHALLENGE' ? 'bg-purple-400' : 'bg-emerald-400'}`} />
                       <span className={`font-semibold text-caption ${explorationPlayMode === 'CHALLENGE' ? 'text-purple-300' : 'text-emerald-300'}`}>
@@ -345,7 +367,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                         (Last: {continuationCandidate.move})
                       </span>
                     )}
-                  </div>
+                  </div>}
 
                   {explorationPlayMode === 'CHALLENGE' && (
                     <div className="pt-2 space-y-3">

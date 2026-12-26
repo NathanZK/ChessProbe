@@ -13,7 +13,7 @@ import { deriveMoveSquares } from '../journeys/support/practiceDom';
 /** The recorded verdicts by position: moves the engine accepts and moves it does not (promotions left out). */
 const verdicts = new Map<string, { right: string[]; wrong: string[] }>();
 recording.evaluateMove.keys.forEach((key, i) => {
-  const params = new URLSearchParams(key.slice(key.indexOf('?') + 1));
+  const params = new URLSearchParams(key.slice(key.indexOf('?') + 1).replaceAll('+', '%2B')); // keys hold "+" as itself
   const fen = params.get('fen') ?? '';
   const move = params.get('move') ?? '';
   if (move.includes('=')) return;
@@ -79,8 +79,12 @@ test('starts signed in to the sample account, with the sample-data notice', asyn
 
 test('J01: a weakness and one of its variations open in practice, and Back returns to the library', async ({ page }) => {
   await page.goto('./#weaknesses');
-  // A weakness can be listed before any of its positions has an answer to practise.
-  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: /^Practice$/ }) }).first();
+  // A weakness can have nothing to practise yet, or its one answer folded under a near-identical position.
+  const practisable = recording.recurringWeaknesses.bodies[0].find(({ clusterId }) =>
+    recording.clusterPositions.keys.some((key, i) => key.includes(clusterId)
+      && recording.clusterPositions.bodies[recording.clusterPositions.at[i]].positions.some((row) => row.practisable)));
+  expect(practisable, 'a weakness with a listed position to practise').toBeTruthy();
+  const card = page.locator(`[data-cluster-id="${practisable!.clusterId}"]`);
   await card.getByRole('button', { name: /^Practice$/ }).click();
   await practise(page, 'right');
   await back(page, /#weaknesses/);

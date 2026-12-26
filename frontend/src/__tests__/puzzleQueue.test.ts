@@ -3,7 +3,7 @@ import type { Puzzle, PuzzleWeakness } from '@/types/puzzle';
 import { nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
 
 const weakness = (clusterId: string, extra: Partial<PuzzleWeakness> = {}): PuzzleWeakness => ({
-  clusterId, clusterType: 'DYNAMIC', rank: 1, criticality: 'BLUNDER', puzzleCount: 2, indexInWeakness: 1, ...extra,
+  clusterId, clusterType: 'DYNAMIC', rank: 1, criticality: 'BLUNDER', puzzleCount: 2, indexInWeakness: 1, mistakePositionPercentage: 62, checkedPositionCount: 31, ...extra,
 });
 const puzzle = (puzzleId: string, clusterId?: string): Puzzle => ({
   puzzleId, fen: '', playerColor: 'WHITE', targetMove: '', openingTitle: '', acceptableMoves: [], movesPlayed: [],

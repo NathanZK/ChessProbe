@@ -716,6 +716,8 @@ describe('user-supplied position exploration', () => {
     fireEvent.click(within(getVisibleBoard()).getByTestId('play-e4'));
     fireEvent.click(await screen.findByRole('button', { name: /Continue Exploration/i }));
 
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
+
     let succeed: (value: null) => void = () => {};
     let fail: (reason: Error) => void = () => {};
     vi.mocked(api.evaluateMove).mockReturnValueOnce(new Promise((resolve, reject) => { succeed = resolve; fail = reject; }));

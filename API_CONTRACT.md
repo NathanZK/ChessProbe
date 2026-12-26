@@ -283,6 +283,8 @@ Retrieves a paginated list of imported games for a specified player and platform
 - `page` (int, optional, default: 0): Zero-indexed page number.
 - `size` (int, optional, default: 50): Page size limit.
 - `sort` (string, optional): Sorting specification.
+- `timeControl` (string, optional): `RAPID`, `BLITZ`, `BULLET` or `CLASSICAL`. Lists only games whose stored time class
+  matches (case-insensitive; `CLASSICAL` also matches `STANDARD` and `DAILY`), filtered before paging. Any other value is `400`.
 
 ### Curl Example
 ```bash
@@ -628,7 +630,9 @@ curl "http://localhost:8080/api/puzzles?platform=CHESS_COM&username=magnuscarlse
       "rank": 1,
       "criticality": "BLUNDER",
       "puzzleCount": 3,
-      "indexInWeakness": 1
+      "indexInWeakness": 1,
+      "mistakePositionPercentage": 62.0,
+      "checkedPositionCount": 31
     },
     "tags": ["LOSS", "DECISION_TIME"]
   }
@@ -639,6 +643,8 @@ curl "http://localhost:8080/api/puzzles?platform=CHESS_COM&username=magnuscarlse
   Dynamic cluster appears in both, with one attempt history.
 - `weakness.rank` is the cluster's place among its type in the unfiltered recurring-weakness list; filters do not
   renumber it. `puzzleCount` and `indexInWeakness` count after filters.
+- `weakness.mistakePositionPercentage` (nullable) and `weakness.checkedPositionCount` are the recurring-weakness list's
+  own figures: the share of checked positions that are mistakes, and how many were checked.
 - `LOSS`: some move there lost 1.50 pawns or more. `DECISION_TIME`: some evaluated move there took a significant or
   critical think for that game's speed.
 - `acceptableMoves` lose at most 0.80 pawns and exclude every move the user made there as a mistake.

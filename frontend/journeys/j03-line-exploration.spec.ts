@@ -299,14 +299,14 @@ test.describe('Journey J03: line exploration and the shared practice view', () =
     await page.getByRole('button', { name: /Previous Move/i }).first().click();
     await expect(board(page)).toHaveAttribute('data-board-fen', F1);
 
-    // Challenge Mode: ChessProbe does not reply, and one press also steps one move.
+    // Challenge Mode: the board takes no move, and one press of Previous / Next Move steps one move.
     await page.getByRole('button', { name: /Challenge Mode/i }).first().click();
     await expect(board(page)).toHaveAttribute('data-board-fen', F1);
     await playSanMove(page, F1, 'exd4');
-    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
-    await page.waitForTimeout(1_000);
-    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
+    await expect(board(page)).toHaveAttribute('data-board-fen', F1);
     await page.getByRole('button', { name: /Previous Move/i }).first().click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F0);
+    await page.getByRole('button', { name: /Next Move/i }).first().click();
     await expect(board(page)).toHaveAttribute('data-board-fen', F1);
   });
 
@@ -377,6 +377,56 @@ test.describe('Journey J03: line exploration and the shared practice view', () =
     await expect(board(page)).toHaveAttribute('data-feedback-status', 'CORRECT');
     await page.clock.fastForward(1_000);
     expect(outcomes).not.toContain('SUBMITTED');
+  });
+
+  test('steps 3–6: a blunder is named, gets no reply and holds the board until "Try again"', async ({ page }) => {
+    await openPuzzle(page, exploreMocks());
+    await solveAndExplore(page, 'vs ChessProbe');
+    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
+
+    await playSanMove(page, F2, 'h4');
+    const held = fenAfter('d4', 'exd4', 'h4');
+    await expect(page.getByText('Blunder. h4 loses 1.60 pawns compared with the best move.')).toBeVisible();
+    await expect(board(page)).toHaveAttribute('data-board-fen', held);
+    // Longer than a reply is held for: none comes, and no other move is taken.
+    await page.waitForTimeout(1_000);
+    await playSanMove(page, held, 'Nf6');
+    await expect(board(page)).toHaveAttribute('data-board-fen', held);
+
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
+    await playSanMove(page, F2, 'Nxd4');
+    await expect(page.getByText(/^Blunder\./)).toHaveCount(0);
+    await expect(board(page)).not.toHaveAttribute('data-board-fen', F2);
+  });
+
+  test('step 12: blindfold does not play a blunder', async ({ page }) => {
+    await openPuzzle(page, exploreMocks());
+    await playSanMove(page, F0, 'd4');
+    await expect(board(page)).toHaveAttribute('data-feedback-status', 'CORRECT');
+    await page.getByRole('button', { name: /Train Blindfold/i }).first().click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
+
+    await page.getByLabel('Move notation').fill('h4');
+    await page.getByLabel('Move notation').press('Enter');
+    await expect(page.getByText('Blunder. That loses 1.60 pawns. Try another move.')).toBeVisible();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F2);
+  });
+
+  test('a solved puzzle can be played again without being counted', async ({ page }) => {
+    await openPuzzle(page, exploreMocks());
+    await playSanMove(page, F0, 'd4');
+    await expect(page.getByText(/Solved: 1/)).toBeVisible();
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F0);
+    await expect(page.getByText("Playing again isn't counted.")).toBeVisible();
+
+    const recorded: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/api/puzzles/')) recorded.push(r.url()); });
+    await playSanMove(page, F0, 'd4');
+    await expect(board(page)).toHaveAttribute('data-feedback-status', 'CORRECT');
+    await expect(page.getByText(/Solved: 1/)).toBeVisible();
+    expect(recorded).toEqual([]);
   });
 
   test('step 12: blindfold hides only the pieces, and "Reveal board" leaves it', async ({ page }) => {

@@ -278,4 +278,19 @@ describe('practice session regressions', () => {
     expect(await screen.findByText('2 moves left')).toBeInTheDocument();
     expect(boardFen()).toBe(START);
   });
+
+  it('counts no move left once a replayed position is solved', async () => {
+    vi.mocked(api.fetchPuzzleContinuation).mockImplementation(async (fen) =>
+      fen === START
+        ? { fen, requestedMode: 'ENGINE', effectiveProvider: 'ENGINE', candidates: [{ move: 'e4', resultingFen: after('e4'), providerType: 'ENGINE', continuationSanMoves: [] }] }
+        : null);
+    await open();
+    await screen.findByText('1 move left');
+    drop('e2-e4');
+    fireEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+    await screen.findByText('1 move left');
+    drop('e2-e4');
+    await screen.findByRole('button', { name: 'Play again' });
+    expect(screen.queryByText(/moves? left/)).not.toBeInTheDocument();
+  });
 });

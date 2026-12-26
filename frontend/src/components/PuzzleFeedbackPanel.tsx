@@ -1,5 +1,7 @@
 'use client';
 
+import { plural } from '@/utils/plural';
+import type { MoveVerdict } from '@/utils/moveJudgement';
 import React, { useEffect } from 'react';
 import {
   AlertTriangle,
@@ -84,7 +86,11 @@ interface PuzzleFeedbackPanelProps {
   isContinuationLoading?: boolean;
   sideToMove?: 'White' | 'Black';
   unacceptableMoveMessage?: string | null;
-  explorationFeedback?: { message: string, type: 'best' | 'good' } | null;
+  explorationFeedback?: { message: string, type: MoveVerdict } | null;
+  onTakeBackMove?: () => void;
+  /** Offered on a solved position: the same position again, uncounted. */
+  onPlayAgain?: () => void;
+  isReplay?: boolean;
   lastContinuationCandidates?: {
     parentFen: string;
     candidates: ContinuationCandidate[];
@@ -159,6 +165,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   isContinuationLoading = false,
   unacceptableMoveMessage,
   explorationFeedback,
+  onTakeBackMove,
+  onPlayAgain,
+  isReplay = false,
   lastContinuationCandidates,
   onAlternativeSelected,
   challengeCandidates = [],
@@ -509,6 +518,17 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               : ''}
           </p>
 
+          {onPlayAgain && (
+            <button
+              type="button"
+              onClick={onPlayAgain}
+              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-caption rounded-xl transition border border-slate-700/60 flex items-center justify-center space-x-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
+              <span>Play again</span>
+            </button>
+          )}
+
           {renderComparison(true)}
 
           {/* Historical Mistakes List Displayed Even on Correct Move */}
@@ -686,6 +706,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
         </div>
       ))}
 
+      {isReplay && <p className="text-caption text-slate-400">Playing again isn&apos;t counted.</p>}
+
       {/* Active Line Exploration Card (Renders ONLY when isExplorationActive is true) */}
       {isExplorationActive && (
         <LineExplorationWorkbench
@@ -702,6 +724,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           unacceptableMoveMessage={unacceptableMoveMessage}
           isContinuationLoading={isContinuationLoading}
           explorationFeedback={explorationFeedback}
+          onTakeBackMove={onTakeBackMove}
           continuationCandidate={continuationCandidate}
           activeChallengeCandidate={activeChallengeCandidate}
           challengeSubmission={challengeSubmission}
@@ -761,23 +784,35 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
         </section>
       )}
 
-      {/* Stats Pill Badges */}
-      {weaknessBacked && <div className="grid grid-cols-2 gap-2 py-0.5">
-        <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
-          <div className="text-caption font-semibold text-slate-400">Mistake Rate</div>
-          <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-amber-500" />
-            {formatDecimal(puzzle.mistakeRate, 1)}%
+      {/* Stats Pill Badges: a weakness's puzzle speaks for the weakness, any other for its own position. */}
+      {puzzle.weakness ? (
+        puzzle.weakness.mistakePositionPercentage != null && (
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Weakness mistake rate</div>
+            <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-amber-500" />
+              {`${Math.round(puzzle.weakness.mistakePositionPercentage)}% of ${puzzle.weakness.checkedPositionCount} checked positions`}
+            </div>
           </div>
-        </div>
+        )
+      ) : weaknessBacked && (
+        <div className="grid grid-cols-2 gap-2 py-0.5">
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Mistake Rate</div>
+            <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-amber-500" />
+              {formatDecimal(puzzle.mistakeRate, 1)}%
+            </div>
+          </div>
 
-        <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
-          <div className="text-caption font-semibold text-slate-400">Times Reached</div>
-          <div className="text-caption font-bold text-slate-200 mt-0.5">
-            {puzzle.timesReached} games
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Times Reached</div>
+            <div className="text-caption font-bold text-slate-200 mt-0.5">
+              {plural(puzzle.timesReached, 'game')}
+            </div>
           </div>
         </div>
-      </div>}
+      )}
 
       {showGameModal && puzzle.gameUrls && puzzle.gameUrls.length > 0 && (
         <HistoricalGamesModal

@@ -22,7 +22,8 @@ export const NotationExchangeUI: React.FC<NotationExchangeUIProps> = ({
   onPlayerMove,
 }) => {
   const [value, setValue] = useState('');
-  const isInputDisabled = state.currentTurn !== 'PLAYER' || state.isLoading || Boolean(state.isTerminal);
+  const isInputDisabled =
+    state.currentTurn !== 'PLAYER' || state.isLoading || Boolean(state.isEvaluating) || Boolean(state.isTerminal);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -41,7 +42,9 @@ export const NotationExchangeUI: React.FC<NotationExchangeUIProps> = ({
           <p className="text-caption text-slate-400">
             {state.isTerminal
               ? 'Game finished'
-              : state.currentTurn === 'PLAYER'
+              : state.isEvaluating
+                ? 'Evaluating…'
+                : state.currentTurn === 'PLAYER'
                 ? 'Your turn — enter SAN notation'
                 : 'ChessProbe is responding…'}
           </p>
@@ -71,6 +74,9 @@ export const NotationExchangeUI: React.FC<NotationExchangeUIProps> = ({
         <p className="mt-2 text-caption text-rose-400">
           {state.notationError.startsWith('Illegal move') ? 'Illegal move. Check your visualization.' : state.notationError}
         </p>
+      )}
+      {state.refusal && (
+        <p role="alert" className="mt-2 text-caption text-rose-400">{state.refusal}</p>
       )}
       {state.lastChessProbeMove?.san && (
         <div

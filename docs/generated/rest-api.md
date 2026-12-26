@@ -116,7 +116,7 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/GameController.kt`](
 
 | Method | Path | Handler | Parameters | Request body | Response | Session |
 |---|---|---|---|---|---|---|
-| GET | `/api/games` | `getGames` | query `username` (String, optional)<br>query `platform` (Platform, optional)<br>query `accountId` (UUID, optional)<br>query/form fields of `Pageable`<br>header `X-Analysis-Token` (String, optional) |  | Page&lt;[GameDto](#gamedto)&gt; | optional |
+| GET | `/api/games` | `getGames` | query `username` (String, optional)<br>query `platform` (Platform, optional)<br>query `accountId` (UUID, optional)<br>query `timeControl` (TimeControl, optional)<br>query/form fields of `Pageable`<br>header `X-Analysis-Token` (String, optional) |  | Page&lt;[GameDto](#gamedto)&gt; | optional |
 
 ### GameImportController
 
@@ -1075,6 +1075,8 @@ Values: `LOSS`, `DECISION_TIME`
 | `criticality` | [EvaluationLossSeverity](#evaluationlossseverity)? | yes |  |  |
 | `puzzleCount` | Int | no |  |  |
 | `indexInWeakness` | Int | no |  |  |
+| `mistakePositionPercentage` | Double? | yes |  |  |
+| `checkedPositionCount` | Int | no |  |  |
 
 ### RecurringDiscoveryJobResponse
 
