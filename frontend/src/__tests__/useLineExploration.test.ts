@@ -247,6 +247,22 @@ describe('useLineExploration', () => {
       expect(api.fetchPuzzleContinuation).not.toHaveBeenCalled();
     });
 
+    it('asks for no reply once the move being explored has ended the game', async () => {
+      const mated = 'R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1';
+      const { result } = renderAt(mated);
+
+      act(() => {
+        result.current.handleEnterExploration(undefined, 'Ra8#');
+      });
+      act(() => {
+        result.current.handleUserExplorationMove('Ra8#', mated, { verdict: 'best', message: 'Best move. No evaluation loss.', evalCp: 9990 });
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(result.current.requestedContinuationFen).toBeUndefined();
+      expect(api.fetchPuzzleContinuation).not.toHaveBeenCalled();
+    });
+
     it('does not ask the engine to play the user’s side after the user moves an opponent piece', async () => {
       let boardFen = opponentTurnFen;
       const { result, rerender } = renderHook(() =>

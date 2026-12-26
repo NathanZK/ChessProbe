@@ -255,3 +255,60 @@ State: authenticated, populated. From comparing the registry and flowchart with 
 | F196 | Open question left from the whole-app review | Undecided | Empty states read "No <thing> yet." with a single button (PO-DEC-31, product owner), narrowed on 2026-12-04 (#956) to a page with nothing at all: a filtered-out list keeps its own wording and clear-filter action, and a journey's own agreed nothing-to-show line stands (decided by the product owner while #956 was implemented) | Fix here |
 | F197 | Open question left from the whole-app review | Undecided | Per-variation Solved status in the Library dialog is out of scope for now (PO-DEC-32, product owner) | Fix here |
 | F198 | Open question left from the whole-app review | Undecided | The partly failed preparation notice reads "Some positions couldn't be prepared for similar-position search." (PO-DEC-33, product owner) | Fix here |
+
+## Desktop app as a player, 2026-12-26
+
+Found by playing the packaged desktop app (`c1782ec7`) on an isolated copy of real games, then traced in the source on `main` (`f8c0a9f8`). Positions are anonymous. S2 misleads or loses work; S3 confuses. "Confirmed" means repeated in the packaged app apart from the session that found it, with the cause read in the source.
+
+| ID | Steps | Observed | Expected | Disposition |
+|---|---|---|---|---|
+| F199 | J02, J03: judge two winning moves where a mate was on | One "is right", the other is a blunder that "misses a forced mate" | One standard for both | Confirmed, S2 |
+| F200 | J01, J02: leave a weakness's practice, then press "Practice Puzzles" | Another weakness opens | The drill that was left | Confirmed, S2. Fixed with this record |
+| F201 | J01: "Analyse to practise" on a mistake the deeper analysis rejects | Still counted and labelled a Blunder | No longer counted anywhere | Confirmed, S2 |
+| F202 | J01, J02: miss a puzzle, solve its retry, practise again | "What you missed moves up", but it moved down | The sentence is true | Partly verified, S3. Fixed with this record |
+| F203 | J03: solve a checkmate, "Continue Exploration" | "ChessProbe couldn't respond. Retry" | Nothing is offered after the game has ended | Confirmed, S3. Fixed with this record |
+| F204 | J02: practise a weakness reached after a pawn's double step | One board is served as two puzzles | One puzzle with one history | Confirmed, S3 |
+| F205 | J03: read ChessProbe's reply | "ChessProbe played Kxg7 — 0.00 pawns" beside a bar at −9.20 | The number says what it is | Confirmed, S3. Fixed with this record |
+
+### F199: missed mates judged by two standards
+- **Reproduce**: practise `8/8/p1R5/2Pr1k2/7B/5PP1/P3PK1P/1R6 w - - 0 1` (e4+ mates in two). Play Rxa6, start again, play Rbb6.
+- **Evidence**: the stored depth-16 answer has Rxa6 as mate in 10 and Rbb6 as +14.68. At depth 20 they change places: Rxa6 is +23.18 and Rbb6 mates in 7. Both win easily.
+- **Cause**: `EvaluationLossPolicy` caps a longer mate at 0.50 pawns but starts at 8.00 for any score without a mate, so whether the search happens to see a far mate decides between "right" and "blunder".
+- **Severity**: S2, not S1: neither move loses the game, but the verdict, the attempt and the weakness's cost are wrong. In the copy, 93 of 5,107 stored blunders were such moves.
+- **Not included**: a mate delayed by three moves or more still costs 0.30 to 0.50, an inaccuracy that counts in a weakness and passes as an answer. That is the open threshold question of [#1071](https://github.com/NathanZK/ChessProbe/issues/1071).
+
+### F200: the drill in progress was dropped
+- **Reproduce**: "Practice" on a card, "Next Puzzle", open My Games, press "Practice Puzzles".
+- **Evidence**: 2 of 2 repeats. A reload at the same point did return to the drill.
+- **Cause**: `PracticePuzzlesView` stores the drill's place for a reload, but pressing the tab only closed the drill and showed the main queue where it had stood.
+- **Severity**: S2: the player loses their place without a word.
+
+### F201: withdrawn mistakes stayed counted
+- **Reproduce**: "See variations", "Analyse to practise" on positions without an answer until one says "Deeper analysis did not confirm a mistake here".
+- **Evidence**: 2 of 4 and 4 of 12 positions in one weakness. Across the copy, the deeper analysis rejected 19 of 105 mistakes it had looked at.
+- **Cause**: the card, the variations and Progress read only the preparation's check; only the practice queue asked the deeper analysis.
+- **Severity**: S2: the app says a mistake is not one, and goes on charging for it.
+
+### F202: a missed puzzle moved down
+- **Reproduce**: miss a puzzle, solve it with "Try again", finish the weakness, practise it again.
+- **Evidence**: weaker than the others. The full path was seen twice by one tester and not repeated independently; the independent repeat covered only a miss left unsolved, which did move up. A test of the scheduling policy reproduces the fall.
+- **Cause**: `AdaptivePuzzleSchedulingPolicy` added 0.5 for the miss and took off 2.0 for its retry, although a miss is agreed to stay a miss when the retry is solved.
+- **Severity**: S3: practice still works, in the wrong order.
+
+### F203: playing on after the game has ended
+- **Reproduce**: in `r2r3k/ppp2Qp1/2nq4/3n1bN1/3B4/2P5/P4PPP/R3R1K1 w - - 0 1` play Qh5+, Qf7+, Qxg7#, then "Continue Exploration".
+- **Evidence**: every attempt, by two testers and the repeat.
+- **Cause**: the panel offered exploration after any solve, and `useLineExploration` asked the engine for a reply whenever it was the opponent's turn, checkmate included.
+- **Severity**: S3.
+
+### F204: one board, two puzzles
+- **Reproduce**: import games that reach `rnbqkb1r/ppp1pppp/5n2/3p4/2PP4/8/PP2PPPP/RNBQKBNR w` both with and without a double step of the d-pawn as the last move.
+- **Evidence**: one such board had its games split 73 and 22. 60 pairs of rows among 42,567 positions (the first count, 62, included positions with a legal capture).
+- **Cause**: a FEN names the square behind any pawn that has just moved two squares, and `GameParserService.generateHash` used it even where no pawn can capture there.
+- **Severity**: S3: counts and practice history are split; no answer is wrong.
+
+### F205: a loss without a name
+- **Reproduce**: miss a puzzle, "Explore this decision", read the line under the board.
+- **Evidence**: 3 of 3 for one tester, once for another, and the repeat.
+- **Cause**: `LineExplorationWorkbench` printed what the reply gives up against ChessProbe's best one as a bare number, which reads as the score of the position.
+- **Severity**: S3.
