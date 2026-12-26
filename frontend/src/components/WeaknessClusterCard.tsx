@@ -5,7 +5,7 @@ import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { RecurringWeaknessResponse } from '@/services/api';
 import { formatDecimal } from '@/utils/formatters';
 import { decisionSeverityLabel, evaluationLossLabel } from '@/utils/severityNames';
-import { clusterTypeName } from '@/utils/puzzleQueue';
+import { clusterTypeName, weaknessName } from '@/utils/puzzleQueue';
 import { plural } from '@/utils/plural';
 
 /** Best to worst, with the fill of the one band ramp (see BAND_BORDER). */
@@ -46,10 +46,17 @@ function Shares({ cluster }: { cluster: RecurringWeaknessResponse }) {
   );
 }
 
+/** With fewer puzzles than this, "Practice" first analyses those of this many costliest mistakes that lack an answer. */
+export const STARTER_PUZZLES = 5;
+
 export interface WeaknessClusterCardProps {
   cluster: RecurringWeaknessResponse;
+  /** Its number among the confirmed weaknesses of its type, as Practice and Progress name it. */
+  rank?: number;
   /** Built from an earlier preparation, so its positions are no longer being checked. */
   outdated: boolean;
+  /** "Practice" can analyse the first mistakes itself; a guest's cannot. */
+  canAnalyse: boolean;
   isStartingPractice: boolean;
   onSeeVariations: () => void;
   onPractice: () => void;
@@ -82,7 +89,7 @@ function Evidence({ cluster }: { cluster: RecurringWeaknessResponse }) {
   return (
     <>
       <p className="text-on-surface">
-        {`${Math.round(cluster.mistakePositionPercentage ?? 0)}% of ${checked} checked positions, in ${plural(cluster.mistakeGamesCount, 'game')}`}
+        {`${Math.round(cluster.mistakePositionPercentage ?? 0)}% of ${checked} checked positions, with mistakes in ${plural(cluster.mistakeGamesCount, 'game')}`}
       </p>
       <Shares cluster={cluster} />
       {cluster.timeControlDecisionStats?.map((stat) => (
@@ -102,15 +109,16 @@ function Evidence({ cluster }: { cluster: RecurringWeaknessResponse }) {
   );
 }
 
-export function WeaknessClusterCard({ cluster, outdated, isStartingPractice, onSeeVariations, onPractice }: WeaknessClusterCardProps) {
+export function WeaknessClusterCard({ cluster, rank, outdated, canAnalyse, isStartingPractice, onSeeVariations, onPractice }: WeaknessClusterCardProps) {
   const confirmed = cluster.classification === 'RECURRING_WEAKNESS';
   let practice: React.ReactNode = null;
   if (confirmed) {
-    practice = cluster.playablePositionCount === 0 ? (
+    const unanswered = cluster.playablePositionCount === 0;
+    practice = unanswered && !canAnalyse ? (
       <span className="text-on-surface-variant">Nothing to practise yet. See variations to analyse a position.</span>
     ) : (
       <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={isStartingPractice} onClick={onPractice}>
-        Practice
+        {canAnalyse && isStartingPractice && cluster.playablePositionCount < STARTER_PUZZLES ? 'Analysing your mistakes...' : 'Practice'}
       </button>
     );
   }
@@ -120,7 +128,7 @@ export function WeaknessClusterCard({ cluster, outdated, isStartingPractice, onS
         fen={cluster.representativeFen}
         orientation={cluster.representativeFen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE'}
         band={confirmed ? cluster.criticality : null}
-        badge={clusterTypeName(cluster.clusterType)}
+        badge={rank ? weaknessName(cluster.clusterType, rank) : clusterTypeName(cluster.clusterType)}
         headline={
           confirmed
             ? plural(cluster.mistakePositionCount, 'mistake position')

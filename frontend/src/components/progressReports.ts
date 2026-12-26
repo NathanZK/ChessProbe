@@ -15,6 +15,7 @@ import type {
   ProgressIntervalState,
   ProgressTrend,
 } from '../services/api';
+import { weaknessName } from '@/utils/puzzleQueue';
 import { EVALUATION_LOSS_LOWER_BOUNDS_PAWNS, EVALUATION_LOSS_NAMES } from '@/utils/severityNames';
 
 interface NamedValue {
@@ -46,19 +47,49 @@ export const TREND_WORDS: Record<ProgressTrend, string> = {
   INSUFFICIENT_DATA: 'Too early to tell',
 };
 
-/** The band's rate then and now at [decimals] places, a whole value without ".0"; null when neither side has a rate. */
+/**
+ * The band's rate then and now at [decimals] places, a whole value without ".0"; a missing side is said in words; null
+ * when neither side has a rate.
+ */
 export function headlineText(
   band: keyof typeof EVALUATION_LOSS_NAMES,
   { rateBefore, rateNow }: PracticeProgressSummary,
   decimals: 0 | 1,
 ): string | null {
   if (rateBefore === null && rateNow === null) return null;
-  const text = (rate: number | null) => (rate === null ? '—' : `${Number(rate.toFixed(decimals))}%`);
-  return `${EVALUATION_LOSS_NAMES[band]} rate ${text(rateBefore)} → ${text(rateNow)}`;
+  const text = (rate: number) => `${Number(rate.toFixed(decimals))}%`;
+  const name = `${EVALUATION_LOSS_NAMES[band]} rate`;
+  if (rateNow === null) return `${name} ${text(rateBefore as number)} before you practised, not measured since`;
+  if (rateBefore === null) return `${name} not measured before you practised, ${text(rateNow)} since`;
+  return `${name} ${text(rateBefore)} → ${text(rateNow)}`;
 }
 
+// The backend's progressTrend (ProgressSummaryRules.kt): a trend needs this many games on each side of practice.
+const TREND_MIN_GAMES = 5;
+
+/** What would settle a "Too early to tell"; null when there is a trend, or no rate at all. */
+export function tooEarlyReason({ trend, rateBefore, rateNow, gamesBefore, gamesAfter }: PracticeProgressSummary): string | null {
+  if (trend !== 'INSUFFICIENT_DATA' || (rateBefore === null && rateNow === null)) return null;
+  const reasons: string[] = [];
+  if (gamesBefore < TREND_MIN_GAMES) {
+    reasons.push(`Only ${counted(gamesBefore, 'game')} measured before you practised (${TREND_MIN_GAMES} needed); importing a longer period can add more.`);
+  }
+  if (gamesAfter === 0) {
+    reasons.push(`No games measured since you practised (${TREND_MIN_GAMES} needed).`);
+  } else if (gamesAfter < TREND_MIN_GAMES) {
+    const more = TREND_MIN_GAMES - gamesAfter;
+    reasons.push(`${counted(more, 'more game')} needed since you practised.`);
+  }
+  // The change is relative to the rate before, so a rate of 0% leaves nothing to compare with.
+  if (reasons.length === 0 && rateBefore === 0) reasons.push('The rate before you practised was 0%, so there is no change to measure.');
+  return reasons.join(' ') || null;
+}
+
+/** Whether games played since the practice are among what is missing. */
+export const needsNewGames = ({ gamesAfter }: PracticeProgressSummary) => gamesAfter < TREND_MIN_GAMES;
+
 export function weaknessTitle({ clusterType, rank }: ClusterProgressRow): string {
-  return `${clusterType === 'DYNAMIC' ? 'Dynamic' : 'Structural'} weakness ${rank}`;
+  return weaknessName(clusterType, rank);
 }
 
 export function notAnalysedText({ evaluatedOccurrences, unevaluatedOccurrences }: ClusterProgressRow): string | null {

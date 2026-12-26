@@ -1211,6 +1211,7 @@ export interface TrainingAttemptPayload {
   /** `SUBMITTED`, `EXPIRED` or `CANCELLED`; a cancelled attempt counts as neither solved nor failed. */
   outcome: string;
   solved: boolean;
+  hintUsed?: boolean;
   positionId?: string;
   fen?: string;
   playerColor?: 'WHITE' | 'BLACK';

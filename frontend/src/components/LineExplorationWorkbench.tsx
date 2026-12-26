@@ -586,7 +586,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                             } else if (loss <= STRICT_OPPONENT_EVAL_LOSS_THRESHOLD) {
                               return (
                                 <span className="text-caption text-emerald-400/80 bg-emerald-950/60 border border-emerald-700/50 px-1.5 py-0.5 rounded font-sans">
-                                  Acceptable move (+{formatPawnLoss(loss)} pawns)
+                                  Acceptable move (loses {formatPawnLoss(loss)} pawns)
                                 </span>
                               );
                             } else {

@@ -154,6 +154,20 @@ test.describe('Journey J03: line exploration and the shared practice view', () =
     await expect(board(page)).toHaveAttribute('data-board-fen', AFTER_H4);
   });
 
+  test('step 2: a rejected move goes back, and "Explore this decision" shows ChessProbe\'s answer to it', async ({ page }) => {
+    const afterA3 = fenAfter('a3');
+    await openPuzzle(page, exploreMocks({ continuationByFen: { [afterA3]: buildContinuationResponse(afterA3, [{ san: 'Nf6', evalCp: 90, evalLoss: 0 }]) } }));
+    await playSanMove(page, F0, 'a3');
+    await expect(page.getByRole('heading', { name: 'Not the Recommended Move' })).toBeVisible();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F0);
+
+    await page.getByRole('button', { name: /Explore this decision/i }).first().click();
+    await expect(page.getByText(/ChessProbe played/i)).toBeVisible();
+    await expect(board(page)).not.toHaveAttribute('data-board-fen', F0);
+    await page.getByRole('button', { name: /Exit Exploration/i }).first().click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', F0);
+  });
+
   test('steps 3–6: vs ChessProbe shows replies and alternatives in SAN, and the user plays forcing lines', async ({ page }) => {
     await openPuzzle(page, exploreMocks());
     await solveAndExplore(page, 'vs ChessProbe');

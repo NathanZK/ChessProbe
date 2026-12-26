@@ -3,6 +3,9 @@ import { RefreshCw } from 'lucide-react';
 import type { ClusterType, RecurringDiscoveryJobResponse } from '@/services/api';
 import { clusterTypeName } from '@/utils/puzzleQueue';
 
+/** What the disabled build buttons point to while a build runs. */
+export const BUILD_PROGRESS_ID = 'build-progress';
+
 const TYPES: ClusterType[] = ['STRUCTURAL', 'DYNAMIC'];
 
 function stateOf(job: RecurringDiscoveryJobResponse, type: ClusterType): string {
@@ -33,7 +36,7 @@ export function BuildProgress({ job, isCancelling, onCancel }: {
           {isCancelling ? 'Cancelling...' : 'Cancel Discovery'}
         </button>
       </div>
-      <div role="status" className="text-caption text-on-surface-variant">
+      <div id={BUILD_PROGRESS_ID} role="status" className="text-caption text-on-surface-variant">
         {TYPES.map((type) => (
           <p key={type}>{`${clusterTypeName(type)}: ${stateOf(job, type)}`}</p>
         ))}

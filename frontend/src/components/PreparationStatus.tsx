@@ -3,7 +3,12 @@ import { isUnsettled, PREPARATION_PARTLY_FAILED } from '@/hooks/useSimilarityPre
 import type { SimilarityPreparation } from '@/services/api';
 
 /** How far the positions are prepared and the played moves checked; nothing once both are done. */
-export function PreparationStatus({ preparation, timeLeft }: { preparation: SimilarityPreparation | null; timeLeft: string | null }) {
+export function PreparationStatus({ preparation, timeLeft, id }: {
+  preparation: SimilarityPreparation | null;
+  timeLeft: string | null;
+  /** Names the progress line, so a button waiting on it can point there. */
+  id?: string;
+}) {
   if (!preparation) return null;
   const { state, preparedPositions, totalPositions, checkedPositions } = preparation;
   let progress: string | null = null;
@@ -11,7 +16,7 @@ export function PreparationStatus({ preparation, timeLeft }: { preparation: Simi
   else if (checkedPositions < preparedPositions) progress = `Checking the moves you played: ${checkedPositions} of ${preparedPositions} positions.`;
   return (
     <>
-      {progress && <p role="status" className="text-caption text-on-surface-variant">{progress}</p>}
+      {progress && <p id={id} role="status" className="text-caption text-on-surface-variant">{progress}</p>}
       {state === 'PARTLY_FAILED' && <p role="status" className="text-caption text-on-surface-variant">{PREPARATION_PARTLY_FAILED}</p>}
     </>
   );

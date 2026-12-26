@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { Chess } from 'chess.js';
 
 import type { DemoRecording } from '@/demo/recording';
+import { BOARD_BATCH } from '@/components/ShowMoreGrid';
 import { demoKey } from '@/demo/routes';
 import type {
   ClusterMemberPositionsResponse,
@@ -150,7 +151,7 @@ test('record the static demo data', async ({ page }) => {
   // J01 variations and J02 practice scoped to a weakness.
   for (const cluster of clusters) {
     for (const members of await pages<ClusterMemberPositionsResponse>(page, (index) =>
-      `/weaknesses/recurring/${cluster.clusterId}/positions?${own({ size: 100, page: index })}`)) {
+      `/weaknesses/recurring/${cluster.clusterId}/positions?${own({ size: BOARD_BATCH, page: index })}`)) {
       for (const member of members.positions) {
         offer(member.fen);
         if (member.targetMove) openable(member.fen, member.positionId);

@@ -5,14 +5,18 @@ import { PositionProgressView, ProgressReportView } from './PositionProgressView
 import {
   clusterReport,
   headlineText,
+  needsNewGames,
   NO_DATED_GAMES_TEXT,
   noDatedGamesText,
   notAnalysedText,
+  tooEarlyReason,
   TREND_WORDS,
   weaknessTitle,
 } from './progressReports';
 import { SectionHeader } from './SectionHeader';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
+import { MoveBoard } from './ChessBoardView';
+import { BOARD_BATCH, ShowMoreGrid } from './ShowMoreGrid';
 import { StatusBanner } from './StatusBanner';
 import { singlePosition } from './PracticePuzzlesView';
 import { NOTHING_TO_PRACTISE, REBUILT } from './WeaknessLibraryView';
@@ -75,9 +79,10 @@ function SignInPrompt() {
   );
 }
 
-function Row({ onOpen, onPractise, children }: { onOpen: () => void; onPractise: () => void; children: React.ReactNode }) {
+function Row({ onOpen, onPractise, board, children }: { onOpen: () => void; onPractise: () => void; board?: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="flex items-center gap-3">
+      {board}
       <button
         type="button"
         onClick={onOpen}
@@ -104,7 +109,41 @@ function Measures({ headline, row }: { headline: string | null; row: PracticePro
       {headline && <span className="font-semibold text-on-surface">{headline}</span>}
       <span className="text-on-surface-variant">{TREND_WORDS[row.trend]}</span>
       <span className="text-outline">{games} {games === 1 ? 'game' : 'games'}</span>
+      {tooEarlyReason(row) && <span className="w-full text-caption text-on-surface-variant">{tooEarlyReason(row)}</span>}
     </>
+  );
+}
+
+/** The practised positions, each recognised by its board; boards are drawn a batch at a time. */
+function ExactPositions({ positions, onSelect, onPractise }: {
+  positions: PracticedPosition[];
+  onSelect: (selection: Selection) => void;
+  onPractise: (selection: Selection) => void;
+}) {
+  const [limit, setLimit] = useState(BOARD_BATCH);
+  return (
+    <section aria-labelledby="exact-positions-heading" className="space-y-3">
+      <h3 id="exact-positions-heading" className="text-section font-bold text-on-surface">Exact positions</h3>
+      <ShowMoreGrid as="ul" className="space-y-3" total={positions.length} shown={Math.min(limit, positions.length)} onMore={() => setLimit(limit + BOARD_BATCH)}>
+        {positions.slice(0, limit).map((row) => (
+          <Row
+            key={`${row.positionId}:${row.playerColor}`}
+            onOpen={() => onSelect({ position: row })}
+            onPractise={() => onPractise({ position: row })}
+            board={
+              <div role="img" aria-label={`Position ${row.fen}`} onClick={() => onSelect({ position: row })} className="w-28 shrink-0 cursor-pointer">
+                {/* A picture: its pieces are not tab stops. */}
+                <div inert><MoveBoard fen={row.fen} orientation={row.playerColor} /></div>
+              </div>
+            }
+          >
+            <span className="w-full font-bold text-on-surface">As {row.playerColor === 'WHITE' ? 'White' : 'Black'}</span>
+            {/* A practised position has no rate on either side only when none of its games is dated. */}
+            <Measures headline={headlineText(row.headlineBand, row, 1) ?? NO_DATED_GAMES_TEXT} row={row} />
+          </Row>
+        ))}
+      </ShowMoreGrid>
+    </section>
   );
 }
 
@@ -114,22 +153,32 @@ function ProgressRows({
   onSelect,
   onPractise,
   onNavigateWeaknesses,
+  onNavigateImport,
 }: {
   clusters: ClusterProgressRow[];
   positions: PracticedPosition[];
   onSelect: (selection: Selection) => void;
   onPractise: (selection: Selection) => void;
   onNavigateWeaknesses: () => void;
+  onNavigateImport: () => void;
 }) {
+  const rows: PracticeProgressSummary[] = [...clusters, ...positions];
+  const allTooEarly = rows.length > 0 && rows.every((row) => row.trend === 'INSUFFICIENT_DATA');
   return (
     <>
-      {clusters.length === 0 ? (
+      {allTooEarly && (
+        <p className="flex flex-wrap items-center gap-3 text-body text-on-surface">
+          <span>{`Nothing can be judged yet.${rows.some(needsNewGames) ? ' Keep playing, then import your new games.' : ''}`}</span>
+          <button type="button" className={CARD_PRIMARY_BUTTON} onClick={onNavigateImport}>Go to Import</button>
+        </p>
+      )}
+      {rows.length === 0 ? (
         <StatusBanner
           variant="empty"
           message="No solved puzzles yet. Solve one from a weakness in the Weakness Library to see your progress here."
           action={{ label: 'Go to Weakness Library', onClick: onNavigateWeaknesses }}
         />
-      ) : (
+      ) : clusters.length > 0 && (
         <ul className="space-y-3">
           {clusters.map((row) => (
             <Row key={row.clusterId} onOpen={() => onSelect({ cluster: row })} onPractise={() => onPractise({ cluster: row })}>
@@ -141,27 +190,7 @@ function ProgressRows({
           ))}
         </ul>
       )}
-      {positions.length > 0 && (
-        <section aria-labelledby="exact-positions-heading" className="space-y-3">
-          <h3 id="exact-positions-heading" className="text-section font-bold text-on-surface">Exact positions</h3>
-          <ul className="space-y-3">
-            {positions.map((row) => (
-              <Row
-                key={`${row.positionId}:${row.playerColor}`}
-                onOpen={() => onSelect({ position: row })}
-                onPractise={() => onPractise({ position: row })}
-              >
-                <span className="w-full">
-                  <span className="font-bold text-on-surface">As {row.playerColor === 'WHITE' ? 'White' : 'Black'}</span>
-                  <span data-mono className="ml-3 text-caption text-outline">{row.fen}</span>
-                </span>
-                {/* A practised position has no rate on either side only when none of its games is dated. */}
-                <Measures headline={headlineText(row.headlineBand, row, 1) ?? NO_DATED_GAMES_TEXT} row={row} />
-              </Row>
-            ))}
-          </ul>
-        </section>
-      )}
+      {positions.length > 0 && <ExactPositions positions={positions} onSelect={onSelect} onPractise={onPractise} />}
     </>
   );
 }
@@ -220,9 +249,10 @@ function ProgressDetail({
 }
 
 /** The signed-in account's practised weaknesses and exact positions, in the server's order. */
-function AccountProgress({ accountId, onNavigateWeaknesses, onPractise }: {
+function AccountProgress({ accountId, onNavigateWeaknesses, onNavigateImport, onPractise }: {
   accountId: string;
   onNavigateWeaknesses: () => void;
+  onNavigateImport: () => void;
   onPractise: ProgressViewProps['onPractise'];
 }) {
   const [rows, setRows] = useState<Rows | null>(null);
@@ -307,6 +337,7 @@ function AccountProgress({ accountId, onNavigateWeaknesses, onPractise }: {
         onSelect={setSelection}
         onPractise={(chosen) => void practise(chosen)}
         onNavigateWeaknesses={onNavigateWeaknesses}
+        onNavigateImport={onNavigateImport}
       />
       {selection && (
         <ProgressDetail
@@ -344,6 +375,7 @@ function ProgressContent({ session, onNavigateTab, onPractise }: ProgressViewPro
       key={accountId}
       accountId={accountId}
       onNavigateWeaknesses={() => onNavigateTab('weaknesses')}
+      onNavigateImport={() => onNavigateTab('import')}
       onPractise={onPractise}
     />
   );

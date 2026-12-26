@@ -105,6 +105,38 @@ describe('practice session regressions', () => {
     await act(async () => { answer(forcedReply(after('e4'))); });
     rendered.rerender(view(false));
     await waitFor(() => expect(boardFen()).toBe(after('e4', 'e5')));
+    expect(screen.getByText(/^e4 is right, and e5 was the reply\. Find White's best move/)).toBeInTheDocument();
+  });
+
+  it('keeps each verdict with its move after a wrong move later in the line', async () => {
+    vi.mocked(api.evaluateMove).mockImplementation(async (fen, move) => ({
+      fen, move, bestMove: 'e4', bestEvalCp: 20, evalCp: move === 'd4' ? -140 : 20, evalLoss: move === 'd4' ? 1.6 : 0,
+      maxEvalLoss: 0.8, threshold: 0.8, acceptable: move !== 'd4',
+    }));
+    await open();
+    drop('e2-e4');
+    await screen.findByText(/^e4 is right/);
+    drop('d2-d4');
+    await screen.findByText('Not the Recommended Move');
+    fireEvent.click(screen.getByRole('button', { name: /Previous Move/ }));
+    expect(await screen.findByText(/^e4 is right/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Next Move/ }));
+    expect(await screen.findByText('Not the Recommended Move')).toBeInTheDocument();
+    expect(screen.queryByText(/^e4 is right/)).not.toBeInTheDocument();
+  });
+
+  it('reads the queue again when the Library has opened a puzzle it does not have', async () => {
+    await open();
+    const added = { ...puzzle, puzzleId: 'p-2', positionId: 'p-2', openingTitle: 'Analysed since' };
+    await act(async () => { actionsRef.current?.selectPracticeFromLibrary(puzzle, [puzzle], 'weaknesses', true); });
+    await act(async () => { actionsRef.current?.showQueue(); });
+    expect(api.fetchPuzzles).toHaveBeenCalledTimes(1);
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([added, puzzle]);
+    await act(async () => { actionsRef.current?.selectPracticeFromLibrary(added, [added], 'weaknesses', true); });
+    await act(async () => { actionsRef.current?.showQueue(); });
+    // The new puzzle is in, and the one that was open still is.
+    expect(await screen.findByText('Puzzle 2 of 2')).toBeInTheDocument();
+    expect(screen.getByText('Line puzzle')).toBeInTheDocument();
   });
 
   it('does not score a move the engine cannot compare, even on a position with a stored target (PO-DEC-05, #956)', async () => {
@@ -216,9 +248,11 @@ describe('practice session regressions', () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Hint' }));
     drop('e2-e4');
-    await screen.findByText('Puzzle Solved! 🎉');
+    await screen.findByText('You found it');
+    expect(screen.getByText(/It counts as a miss because you used a hint\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Puzzle Solved/)).toBeNull();
     await waitFor(() => expect(attempts()).toHaveLength(1));
-    expect(attempts()[0]).toMatchObject({ solved: false, outcome: 'SUBMITTED' });
+    expect(attempts()[0]).toMatchObject({ solved: false, outcome: 'SUBMITTED', hintUsed: true });
     expect(screen.queryByText(/Solved in/)).toBeNull();
   });
 

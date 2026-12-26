@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { Layers, Search, Swords } from 'lucide-react';
-import { lossText, thinkTimeText } from './GameAnalysisPliesList';
+import { lossText, moveNumberText, thinkTimeText } from './GameAnalysisPliesList';
 import type { AnalyzedPly } from '../services/api';
+import { toWhitePerspective } from '../utils/chessMove';
 import { formatEvaluation } from '../utils/gameAnalysisFilters';
 
 export interface GameAnalysisMoveDetailProps {
@@ -19,16 +20,17 @@ export interface GameAnalysisMoveDetailProps {
 export const GameAnalysisMoveDetail: React.FC<GameAnalysisMoveDetailProps> = ({ ply, evalLossThreshold, onPractice, onFindSimilar, viewSimilar }) => {
   const time = thinkTimeText(ply.decisionTimeMs);
   const isMistake = ply.evalLoss !== null && ply.evalLoss !== undefined && ply.evalLoss >= evalLossThreshold;
-  const hasBestEval = ply.bestEvalCp !== null && ply.bestEvalCp !== undefined;
+  // Stored for the side to move; written as the bar beside it shows it.
+  const bestEval = ply.bestEvalCp === null || ply.bestEvalCp === undefined ? null : toWhitePerspective(ply.bestEvalCp, ply.playerColor);
   return (
     <div data-testid="move-detail" className="space-y-2 rounded-lg border border-outline-variant bg-surface-container-high p-3 text-caption">
       <h3 className="text-body font-bold text-on-surface">
-        Ply {ply.plyNumber}: <span className="text-primary">{ply.movePlayed}</span>
+        {moveNumberText(ply)} <span className="text-primary">{ply.movePlayed}</span>
       </h3>
       <p className="text-on-surface-variant">{[lossText(ply.evalLoss), time].filter(Boolean).join(' · ')}</p>
       {ply.bestMove && (
         <p className="font-semibold text-on-surface">
-          {`Best move: ${ply.bestMove}${hasBestEval ? ` (${formatEvaluation(ply.bestEvalCp)})` : ''}`}
+          {`Best move: ${ply.bestMove}${bestEval === null ? '' : ` (${formatEvaluation(bestEval)})`}`}
         </p>
       )}
       <div className="flex flex-wrap gap-2 pt-1">

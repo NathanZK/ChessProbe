@@ -39,7 +39,7 @@ describe('Practising a weakness from the Library', () => {
     rates: { inaccuracy: 10, mistake: 20, blunder: 25 },
     meanMistakeLoss: 1.1,
     criticality: 'MISTAKE',
-    playablePositionCount: 1,
+    playablePositionCount: 5,
     results: { wins: 2, draws: 1, losses: 1, scoreRate: 62.5 },
     evaluatedOccurrences: 18,
     unevaluatedOccurrences: 0,

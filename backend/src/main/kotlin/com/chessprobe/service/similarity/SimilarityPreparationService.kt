@@ -144,7 +144,7 @@ class SimilarityPreparationService(
                 counts.withRow == 0L -> PreparationState.NOT_STARTED
                 else -> PreparationState.RUNNING
             }
-        val checked = verdictRepository.countCheckedPositions(accountId, config.configHash, PositionMoveVerdict.MAX_ATTEMPTS)
+        val checked = total - verdictRepository.countUncheckedPositions(accountId, config.configHash, PositionMoveVerdict.MAX_ATTEMPTS)
         return PreparationProgress(state, counts.prepared.toInt(), total.toInt(), checked.toInt(), config.depth)
     }
 }

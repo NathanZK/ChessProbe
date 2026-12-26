@@ -9,6 +9,8 @@ import { evaluationLossName, type EvaluationLossSeverity } from '@/utils/severit
 
 export const clusterTypeName = (type: PuzzleWeakness['clusterType']) => (type === 'DYNAMIC' ? 'Dynamic' : 'Structural');
 
+export const weaknessName = (type: PuzzleWeakness['clusterType'], rank: number) => `${clusterTypeName(type)} weakness ${rank}`;
+
 const clusterOf = (puzzle: Puzzle | undefined) => puzzle?.weakness?.clusterId ?? '';
 
 /** The first index and the past-the-end index of the weakness holding `index`. */
@@ -46,13 +48,27 @@ export function requeue(items: Puzzle[], missed: Puzzle, openIndex: number): { i
   };
 }
 
+/** Whether the item is a missed puzzle that waits again at the end of its weakness. */
+const isAgain = (items: Puzzle[], index: number) =>
+  items.slice(runAt(items, index)[0], index).some((item) => item.puzzleId === items[index].puzzleId);
+
+/** The queue read again: the misses still waiting after `openIndex` wait in it too, and it opens at the same item. */
+export function carryOver(fresh: Puzzle[], items: Puzzle[], openIndex: number): { items: Puzzle[]; index: number } {
+  const index = resumeIndex(fresh, items[openIndex] ? slotOf(items[openIndex]) : null);
+  return items.reduce((queue, missed, at) => {
+    const same = at > openIndex && isAgain(items, at) && queue.items.find((item) => slotOf(item) === slotOf(missed));
+    return (same && requeue(queue.items, same, queue.index)) || queue;
+  }, { items: fresh, index });
+}
+
 export function queueLabel(items: Puzzle[], index: number): string {
   const weakness = items[index]?.weakness;
   if (!weakness) return `Puzzle ${index + 1} of ${items.length}`;
   return [
     `Puzzle ${weakness.indexInWeakness} of ${weakness.puzzleCount}`,
-    `${clusterTypeName(weakness.clusterType)} weakness ${weakness.rank}`,
+    weaknessName(weakness.clusterType, weakness.rank),
     evaluationLossName(weakness.criticality as EvaluationLossSeverity),
+    isAgain(items, index) && 'Again: you missed it',
   ].filter(Boolean).join(' · ');
 }
 

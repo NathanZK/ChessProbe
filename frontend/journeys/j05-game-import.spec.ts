@@ -329,7 +329,8 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await importAsGuest(page);
 
     // 2. The page says no games were found and points to the period; there is no "Fetch weaknesses".
-    await expect(page.getByText('No games found for carlsen in the last 3 months.')).toBeVisible();
+    await expect(page.getByText('No Rapid or Blitz games found for carlsen in the last 3 months. Classical and Bullet were not included.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Include Classical and Bullet and import again' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Fetch weaknesses$/i })).toHaveCount(0);
     // A different state from "Import finished": no success mark either (J05, #956).
     await expect(page.getByText('Import finished')).toHaveCount(0);
@@ -513,7 +514,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     );
     await importAsGuest(page);
     await expect(page.getByText('Import finished')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('Getting your games ready for similar-position search: 120 of 300 positions.')).toBeVisible();
+    await expect(page.getByText('Preparing your positions: 120 of 300. You can build once this is done.')).toBeVisible();
   });
 
   test('J05 signed in: signing out mid-import shows no progress, and signing in again follows the running import', async ({ page }) => {

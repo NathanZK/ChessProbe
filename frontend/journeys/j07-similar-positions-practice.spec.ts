@@ -277,6 +277,7 @@ test.describe('Journey J07: Similar Positions Practice & Return Flow', () => {
       const move = candidates.map((san) => legal.find((m) => m.san === san)).find(Boolean) ?? legal[0];
       await area.locator(`[data-square="${move.from}"]`).click();
       await area.locator(`[data-square="${move.to}"]`).click();
+      await expect(area).not.toHaveAttribute('data-board-fen', fen);
     };
     await play('d4');
     await page.getByRole('button', { name: /Continue Exploration/i }).click();

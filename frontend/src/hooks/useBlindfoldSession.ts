@@ -21,8 +21,8 @@ export type RequestChessProbeMove = (fen: string) => Promise<string | null>;
 function acceptedMoveText(verdict: MoveVerdict, loss: number): string {
   if (verdict === 'unscored') return 'Evaluation unavailable';
   if (verdict === 'best') return 'Best move!';
-  if (verdict === 'good') return `Good move! (+${formatPawnLoss(loss)} pawns)`;
-  return `${evaluationLossName(classifyEvaluationLoss(loss))} (+${formatPawnLoss(loss)} pawns)`;
+  if (verdict === 'good') return `Good move! It loses ${formatPawnLoss(loss)} pawns.`;
+  return `${evaluationLossName(classifyEvaluationLoss(loss))}. It loses ${formatPawnLoss(loss)} pawns.`;
 }
 
 export interface BlindfoldSession {

@@ -71,18 +71,17 @@ interface PositionMoveVerdictRepository : JpaRepository<PositionMoveVerdict, UUI
     ): List<String>
 
     /**
-     * How many of account [accountId]'s distinct positions have a final verdict under [configHash] (FAILED counts from
-     * [maxAttempts] attempts) for every move that account played from them.
+     * How many of account [accountId]'s distinct positions still have a move that account played without a final verdict
+     * under [configHash] (FAILED counts as final from [maxAttempts] attempts). Asked this way round, because a check per
+     * position over the account's occurrences makes SQLite rescan the whole account for each one.
      */
     @Query(
         "SELECT COUNT(DISTINCT po.position.id) FROM PositionOccurrence po WHERE po.chessAccount.id = :accountId " +
-            "AND NOT EXISTS (SELECT 1 FROM PositionOccurrence o " +
-            "WHERE o.chessAccount.id = :accountId AND o.position.id = po.position.id " +
             "AND NOT EXISTS (SELECT 1 FROM PositionMoveVerdict v " +
-            "WHERE v.positionId = o.position.id AND v.configHash = :configHash AND v.move = o.movePlayed " +
-            "AND (v.status <> com.chessprobe.domain.clustering.MoveVerdictStatus.FAILED OR v.attempts >= :maxAttempts)))",
+            "WHERE v.positionId = po.position.id AND v.configHash = :configHash AND v.move = po.movePlayed " +
+            "AND (v.status <> com.chessprobe.domain.clustering.MoveVerdictStatus.FAILED OR v.attempts >= :maxAttempts))",
     )
-    fun countCheckedPositions(
+    fun countUncheckedPositions(
         @Param("accountId") accountId: UUID,
         @Param("configHash") configHash: String,
         @Param("maxAttempts") maxAttempts: Int,

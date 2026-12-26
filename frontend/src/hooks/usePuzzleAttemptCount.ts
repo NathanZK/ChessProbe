@@ -30,7 +30,7 @@ export type PuzzleAttemptCountState =
 
 export type AnswerAttempt = Pick<
   TrainingAttemptPayload,
-  'solved' | 'mode' | 'elapsedMs' | 'allowedMs' | 'outcome'
+  'solved' | 'mode' | 'elapsedMs' | 'allowedMs' | 'outcome' | 'hintUsed'
 >;
 
 interface PendingAnswer {

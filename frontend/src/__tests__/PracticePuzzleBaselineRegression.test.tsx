@@ -117,7 +117,7 @@ describe('Practice Puzzles baseline regression tests', () => {
     expect(screen.getByRole('button', { name: 'Next Puzzle' })).toBeInTheDocument();
 
     // Feedback panel components
-    expect(screen.getByText(/Target Opening Weakness/i)).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
     expect(screen.getByText("King's Pawn Opening")).toBeInTheDocument();
     expect(screen.getByText("Find White's best move or an acceptable alternative to fix this habit.")).toBeInTheDocument();
 
