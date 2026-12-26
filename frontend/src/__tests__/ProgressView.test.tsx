@@ -63,7 +63,7 @@ describe('ProgressView', () => {
     expect(weakness).toHaveTextContent('18 games');
     expect(weakness).toHaveTextContent('9 of 12 not analysed yet');
     const exact = within(screen.getByRole('region', { name: 'Exact positions' }));
-    expect(exact.getByText('Blunder rate 33.3% → —')).toBeInTheDocument();
+    expect(exact.getByText('Blunder rate 33.3% before you practised, not measured since')).toBeInTheDocument();
     expect(exact.getByText('Too early to tell')).toBeInTheDocument();
     expect(exact.queryByText(/not analysed/)).not.toBeInTheDocument();
   });

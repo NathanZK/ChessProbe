@@ -155,7 +155,7 @@ export async function walkMyGames(page: Page): Promise<void> {
   const listedMoves = page.locator('[data-testid="analysis-ply"]');
   await expect(listedMoves).toHaveCount(mistakes.length);
   for (const [index, mistake] of mistakes.entries()) {
-    await expect(listedMoves.nth(index)).toContainText(`#${mistake.plyNumber} ${mistake.movePlayed}`);
+    await expect(listedMoves.nth(index)).toContainText(`Move ${Math.ceil(mistake.plyNumber / 2)}${side === 'BLACK' ? '...' : '.'} ${mistake.movePlayed}`);
   }
 
   await checkpoint(page, 'my-games:analysis-ready');

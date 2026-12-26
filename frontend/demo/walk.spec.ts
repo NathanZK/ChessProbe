@@ -173,10 +173,10 @@ test('J13: Progress shows a history and a row opens in practice', async ({ page 
   });
   expect(row, 'a practised weakness with puzzles').toBeTruthy();
   const label = `${row!.clusterType === 'DYNAMIC' ? 'Dynamic' : 'Structural'} weakness ${row!.rank}`;
-  await page.getByRole('listitem').filter({ hasText: label }).getByRole('button', { name: 'Practise' }).click();
+  await page.getByRole('listitem').filter({ hasText: label }).getByRole('button', { name: 'Practise', exact: true }).click();
   await practise(page, 'right');
   await back(page, /#progress/);
-  await page.getByRole('region', { name: 'Exact positions' }).getByRole('button', { name: 'Practise' }).first().click();
+  await page.getByRole('region', { name: 'Exact positions' }).getByRole('button', { name: 'Practise', exact: true }).first().click();
   await practise(page, 'wrong');
   await back(page, /#progress/);
 });

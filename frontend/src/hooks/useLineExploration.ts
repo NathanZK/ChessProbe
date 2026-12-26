@@ -27,11 +27,19 @@ const deterministicSelectionPolicy = createDeterministicSelectionPolicy();
 export type PuzzleFeedbackState = {
   status: 'IDLE' | 'CORRECT' | 'HISTORICAL_MISTAKE' | 'INCORRECT' | 'EXPLORING' | 'EVALUATING' | 'EVALUATION_ERROR' | 'UNSCORED';
   lastMove?: string;
+  /** The move played for the other side after a right move, while the line still goes on. */
+  reply?: string;
+  /** After a rejected move: its evaluation, from White's side. */
+  evalCp?: number;
+  /** The best move forced a mate and this one does not: a loss in pawns would say nothing true. */
+  missedMate?: boolean;
   historicalInfo?: { timesPlayed: number; averageLoss: number };
   evalLoss?: number;
   errorMessage?: string;
   onRetry?: () => void;
   attemptElapsedMs?: number;
+  /** Set when the right move was played but the attempt is a miss. */
+  missReason?: 'hint' | 'miss' | 'time';
 };
 
 /**
@@ -362,8 +370,11 @@ export function useLineExploration({
     const baselineUnknown = baselineUnknownOverride ?? isEvalUnknown;
 
     const initialMap: Record<string, { evalCp: number; isUnknown: boolean }> = {};
-    if (!baselineFenOverride && activePuzzle?.fen) {
-      initialMap[activePuzzle.fen] = { evalCp: activePuzzle.evalCp ?? 35, isUnknown: activePuzzle.evalCp === undefined };
+    if (activePuzzle?.fen) {
+      initialMap[activePuzzle.fen] = {
+        evalCp: toWhitePerspective(activePuzzle.evalCp ?? 35, activePuzzle.fen),
+        isUnknown: activePuzzle.evalCp === undefined,
+      };
     }
     if (baselineFen) {
       initialMap[baselineFen] = { evalCp: baselineEval, isUnknown: baselineUnknown };

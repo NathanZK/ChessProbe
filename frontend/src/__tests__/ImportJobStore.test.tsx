@@ -407,7 +407,7 @@ describe('Issue 864 — import polling stays bounded and current', () => {
     render(<ImportGamesView connectedUsername="player1" />);
     await advance(3000);
 
-    expect(screen.getByText(/120 of 300 positions/)).toBeInTheDocument();
+    expect(screen.getByText(/Preparing your positions: 120 of 300/)).toBeInTheDocument();
   });
 
   it('keeps what the start said about an adopted import across status checks', async () => {

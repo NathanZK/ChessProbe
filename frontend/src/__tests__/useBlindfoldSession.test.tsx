@@ -317,9 +317,9 @@ describe('useBlindfoldSession', () => {
     });
 
     it.each([
-      [0.29, 'Good move! (+0.29 pawns)'],
-      [0.3, 'Inaccuracy (+0.30 pawns)'],
-      [0.79, 'Inaccuracy (+0.79 pawns)'],
+      [0.29, 'Good move! It loses 0.29 pawns.'],
+      [0.3, 'Inaccuracy. It loses 0.30 pawns.'],
+      [0.79, 'Inaccuracy. It loses 0.79 pawns.'],
     ])('plays a move losing %s', async (loss, text) => {
       vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(answer(loss));
       const { request, result } = begin();

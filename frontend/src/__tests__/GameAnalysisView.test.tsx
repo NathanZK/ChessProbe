@@ -263,7 +263,7 @@ describe('the analysis page', () => {
   it('shows a requested move that is outside the filter, and keeps it', async () => {
     read.mockResolvedValue(analysis({ plies: [...analysis().plies, ply(6, 'a6', 0.1)] }));
     await open({ snapshot: { gameId: 'g1', plyNumber: 6, evalLossThreshold: 0.8, timingFilters: ['All'] } });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 6: a6');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 3... a6');
   });
 
   it('keeps the open move while more arrive, and counts them', async () => {
@@ -361,7 +361,7 @@ describe('the analysis page', () => {
     read.mockResolvedValue(analysis({ analysisStatus: 'NOT_ANALYZED', plies: [] }));
     window.history.replaceState(null, '', '#game-analysis?game=g1&ply=4');
     show();
-    expect(await screen.findByTestId('move-detail')).toHaveTextContent('Ply 4: g5');
+    expect(await screen.findByTestId('move-detail')).toHaveTextContent('Move 2... g5');
     expect(start).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(similar).toHaveBeenCalledTimes(2));
   });
@@ -380,9 +380,9 @@ describe('the analysis page', () => {
     await open();
     fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true });
     fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 2: f6');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 1... f6');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 4: g5');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 2... g5');
   });
 
   it('forgets the open game\'s address when the account changes', async () => {

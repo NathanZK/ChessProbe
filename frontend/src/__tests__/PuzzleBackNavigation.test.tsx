@@ -116,7 +116,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
 
     // Verify hash was updated to #puzzles by changeTab('puzzles')
     expect(window.location.hash).toBe('#puzzles');
-    expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
 
     // 3. Simulate browser Back button (popstate / hashchange to #weakness-analysis)
     await act(async () => {
@@ -172,7 +172,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
     });
 
     expect(window.location.hash).toBe('#puzzles');
-    expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
 
     // 3. User plays correct move (Nc6) to solve puzzle and enters Line Exploration
     const playBtn = await screen.findByTestId('play-nc6-drop');
@@ -196,7 +196,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
 
     // 5. User should STILL be in practice (#puzzles), and target opening weakness still visible
     expect(window.location.hash).toBe('#puzzles');
-    expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to Exact-Position Analysis' })).toBeInTheDocument();
 
     // 6. Only when clicking explicit "Back to Exact-Position Analysis" do they return to #weakness-analysis
@@ -308,7 +308,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
 
     // 4. Navigates to practice
     expect(window.location.hash).toBe('#puzzles');
-    expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
 
     // 5. Click "Back to Weakness Library"
     const backBtn = await screen.findByRole('button', { name: /Back to Weakness Library/i });

@@ -2,11 +2,21 @@
 
 import React, { useState } from 'react';
 import { CARD_BUTTON } from './BoardCard';
+import { BOARD_BATCH, ShowMoreGrid } from './ShowMoreGrid';
 import type { RecurringWeaknessResponse } from '@/services/api';
 
 const GRID = 'grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3';
 
 type RenderCard = (cluster: RecurringWeaknessResponse) => React.ReactNode;
+
+function ClusterGrid({ clusters, renderCard }: { clusters: RecurringWeaknessResponse[]; renderCard: RenderCard }) {
+  const [limit, setLimit] = useState(BOARD_BATCH);
+  return (
+    <ShowMoreGrid className={GRID} total={clusters.length} shown={Math.min(limit, clusters.length)} onMore={() => setLimit(limit + BOARD_BATCH)}>
+      {clusters.slice(0, limit).map(renderCard)}
+    </ShowMoreGrid>
+  );
+}
 
 /** Groups not confirmed as weaknesses, collapsed unless nothing else is on the page when they first show. */
 function OtherPatterns({ clusters, initiallyOpen, renderCard }: {
@@ -22,7 +32,7 @@ function OtherPatterns({ clusters, initiallyOpen, renderCard }: {
       <button type="button" className={CARD_BUTTON} aria-expanded={open} onClick={() => setOpen(!open)}>
         {`${open ? 'Hide' : 'Show'} ${clusters.length} ${clusters.length === 1 ? 'pattern' : 'patterns'}`}
       </button>
-      {open && <div className={GRID}>{clusters.map(renderCard)}</div>}
+      {open && <ClusterGrid clusters={clusters} renderCard={renderCard} />}
     </section>
   );
 }
@@ -34,7 +44,9 @@ export function ClusterList({ clusters, renderCard }: { clusters: RecurringWeakn
   return (
     <div data-testid="weakness-cluster-container" className="space-y-6">
       {confirmed.length > 0 ? (
-        <div className={GRID}>{confirmed.map(renderCard)}</div>
+        <div className="space-y-3">
+          <ClusterGrid clusters={confirmed} renderCard={renderCard} />
+        </div>
       ) : (
         <p className="text-body text-on-surface-variant">No confirmed weakness yet.</p>
       )}

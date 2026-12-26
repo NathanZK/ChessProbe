@@ -24,6 +24,7 @@ export function ClusterStaleness({
   newGames,
   hideButton,
   disabled,
+  describedBy,
   onRebuild,
 }: {
   types: ClusterFreshnessResponse['types'];
@@ -33,6 +34,8 @@ export function ClusterStaleness({
   /** Another rebuild button is showing. */
   hideButton: boolean;
   disabled: boolean;
+  /** The id of the text saying why the button is disabled. */
+  describedBy?: string;
   onRebuild: () => void;
 }) {
   const preparing = isUnsettled(preparation);
@@ -47,7 +50,7 @@ export function ClusterStaleness({
         <span>{`${changed} Your positions are ${preparing ? 'being' : 'now'} prepared at depth ${preparation.depth}.`}</span>
       )}
       {offer && !hideButton && (
-        <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={disabled} onClick={onRebuild}>
+        <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={disabled} aria-describedby={describedBy} onClick={onRebuild}>
           Rebuild clusters
         </button>
       )}

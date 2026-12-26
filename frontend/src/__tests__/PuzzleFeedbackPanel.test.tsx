@@ -225,7 +225,7 @@ describe('PuzzleFeedbackPanel Unit Tests', () => {
           }}
         />
       );
-      expect(screen.getByText('Acceptable move (+0.15 pawns)')).toBeInTheDocument();
+      expect(screen.getByText('Acceptable move (loses 0.15 pawns)')).toBeInTheDocument();
       expect(screen.queryByText('Quiet')).not.toBeInTheDocument();
 
       rerender(
@@ -543,7 +543,7 @@ describe('PuzzleFeedbackPanel Unit Tests', () => {
         puzzle: { ...basePuzzle, source: 'weakness', mistakeRate: 25.5, timesReached: 4 },
       });
 
-      expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+      expect(screen.getByText('Weakness')).toBeInTheDocument();
       expect(screen.getByText("King's Pawn Opening")).toBeInTheDocument();
       expect(screen.getByText('Mistake Rate')).toBeInTheDocument();
       expect(screen.getByText('25.5%')).toBeInTheDocument();

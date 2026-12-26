@@ -368,10 +368,11 @@ test.describe('Journey J01: the queue opened on one weakness (#919)', () => {
 });
 
 test.describe('Journey J01: a weakness with nothing to practise', () => {
-  test('step 6: a weakness with no playable position says "Nothing to practise yet" instead of Practice', async ({ page }) => {
+  test('step 6: a guest\'s weakness with no playable position says "Nothing to practise yet" instead of Practice', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('chessecho_username', 'guestplayer'));
     // PROVISIONAL (#886): how many member positions have an engine best move.
     const unplayable = { ...STRUCTURAL_CLUSTER, playablePositionCount: 0 };
-    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknessResolver: () => [DYNAMIC_CLUSTER, unplayable] }));
+    await setupJourneyApiMocks(page, libraryMocks({ authenticated: false, recurringWeaknessResolver: () => [DYNAMIC_CLUSTER, unplayable] }));
     await openLibrary(page);
     const card = structuralCard(page);
     await expect(card.getByText('Nothing to practise yet')).toBeVisible();

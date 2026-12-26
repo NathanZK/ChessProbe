@@ -695,7 +695,7 @@ describe('PracticePuzzlesView', () => {
       screen.getByTestId('play-c5-drop').click();
     });
 
-    expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
+    expect(await screen.findByText('You found it')).toBeInTheDocument();
 
     // A miss stays a miss: the solved retry is shown, but no solve time is claimed for it.
     expect(screen.queryByText(/Solved in [0-9.]+s/)).not.toBeInTheDocument();
@@ -1192,7 +1192,7 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('play-c5-drop'));
     });
-    expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
+    expect(await screen.findByText('You found it')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to Decision Timing' })).toBeInTheDocument();
   });
 });

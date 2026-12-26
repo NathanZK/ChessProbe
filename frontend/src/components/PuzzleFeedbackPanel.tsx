@@ -50,11 +50,26 @@ export {
 export interface FeedbackState {
   status: 'IDLE' | 'CORRECT' | 'HISTORICAL_MISTAKE' | 'INCORRECT' | 'EXPLORING' | 'EVALUATING' | 'EVALUATION_ERROR' | 'UNSCORED';
   lastMove?: string;
+  /** The move played for the other side after a right move, while the line still goes on. */
+  reply?: string;
+  /** The best move forced a mate and this one does not: a loss in pawns would say nothing true. */
+  missedMate?: boolean;
   historicalInfo?: { timesPlayed: number; averageLoss: number };
   evalLoss?: number;
   errorMessage?: string;
   onRetry?: () => void;
   attemptElapsedMs?: number;
+  /** Set when the right move was played but the attempt is a miss. */
+  missReason?: 'hint' | 'miss' | 'time';
+}
+
+const MISS_REASONS = { hint: 'you used a hint', miss: 'you missed it first', time: 'time was up' };
+
+/** Why a found move is still a miss; a guest has no counts, so nothing is said about counting. */
+function missExplanation(reason: keyof typeof MISS_REASONS, counted: boolean, comesBack: boolean): string {
+  const why = MISS_REASONS[reason];
+  const said = counted ? `It counts as a miss because ${why}.` : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+  return comesBack ? `${said} It will come back.` : said;
 }
 
 interface PuzzleFeedbackPanelProps {
@@ -65,6 +80,10 @@ interface PuzzleFeedbackPanelProps {
   onReloadAttemptCount?: () => void;
   puzzle: Puzzle;
   feedback: FeedbackState;
+  /** A miss is put back into the queue being practised. */
+  comesBack?: boolean;
+  /** The user's answers are counted; a guest's are not. */
+  countsAttempts?: boolean;
   onPreviousPuzzle?: () => void;
   /** Absent unless there is a queue to step through. */
   onNextPuzzle?: () => void;
@@ -143,6 +162,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   onReloadAttemptCount,
   puzzle,
   feedback,
+  comesBack = false,
+  countsAttempts = true,
   onPreviousPuzzle,
   onNextPuzzle,
   nextLabel,
@@ -302,7 +323,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <span className="text-caption font-bold text-emerald-400 uppercase tracking-wider">
-            {puzzle.eyebrow ?? 'Target Opening Weakness'}
+            {puzzle.eyebrow ?? (weaknessBacked || puzzle.weakness ? 'Weakness' : 'Practice position')}
           </span>
           <h2 className="text-emphasis font-bold text-white mt-0.5">{puzzle.openingTitle}</h2>
         </div>
@@ -479,11 +500,14 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
         <div className="p-3.5 bg-gradient-to-br from-emerald-950/80 to-slate-900 border-2 border-emerald-500/50 rounded-2xl space-y-2.5 shadow-lg shadow-emerald-950/40 animate-in fade-in duration-200">
           <div className="flex items-center space-x-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-              <Trophy className="w-4 h-4 text-emerald-400 animate-bounce" />
+              {feedback.missReason
+                ? <AlertTriangle className="w-4 h-4 text-amber-400" />
+                : <Trophy className="w-4 h-4 text-emerald-400 animate-bounce" />}
             </div>
             <div>
               <h4 className="font-bold text-body text-emerald-200">
-                {feedback.lastMove === puzzle.targetMove ? 'Puzzle Solved! 🎉' : 'Good Move! 👍'}
+                {feedback.missReason && 'You found it'}
+                {!feedback.missReason && (feedback.lastMove === puzzle.targetMove ? 'Puzzle Solved! 🎉' : 'Good Move! 👍')}
               </h4>
               <p className="text-caption text-emerald-300/90">
                 {feedback.lastMove === puzzle.targetMove ? (
@@ -498,6 +522,12 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               </p>
             </div>
           </div>
+
+          {feedback.missReason && (
+            <p className="text-caption font-semibold text-amber-300">
+              {missExplanation(feedback.missReason, countsAttempts, comesBack)}
+            </p>
+          )}
 
           {solveMs !== null && (
             <p className="text-body font-bold text-white">{`Solved in ${formatSolveTime(solveMs)}`}</p>
@@ -626,10 +656,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
                   {feedback.historicalInfo?.timesPlayed === 1 ? 'game' : 'games'}
                 </span>{' '}
                 —{' '}
-                <span className="font-bold text-white">
-                  {formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse
-                </span>{' '}
-                than the best move. You have played it before; look for a better one.
+                {feedback.missedMate ? 'it misses a forced mate' : (
+                  <><span className="font-bold text-white">{formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse</span> than the best move</>
+                )}. You have played it before; look for a better one.
               </p>
             </div>
           </div>
@@ -661,7 +690,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               <h4 className="font-bold text-body text-rose-200">Not the Recommended Move</h4>
               <p className="text-caption mt-0.5 text-rose-300/90">
                 <span className="font-bold text-white">{feedback.lastMove}</span> is not the recommended move.
-                {typeof feedback.evalLoss === 'number' &&
+                {feedback.missedMate && ' It misses a forced mate.'}
+                {!feedback.missedMate && typeof feedback.evalLoss === 'number' &&
                   ` It loses ${formatPawnLoss(feedback.evalLoss)} pawns compared with the best move.`}
               </p>
               <p className="text-caption mt-1 text-rose-200/80">{RETRY_GUIDANCE}</p>
@@ -700,7 +730,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           <HelpCircle className="w-4 h-4 text-slate-400 shrink-0" />
           <div>
             <p className="text-caption">
-              {`Find ${promptColor} ${puzzle.prompt ?? 'best move or an acceptable alternative to fix this habit.'}`}
+              {feedback.reply && `${feedback.lastMove} is right, and ${feedback.reply} was the reply. `}
+              {`Find ${promptColor} ${puzzle.prompt ?? `best move or an acceptable alternative${weaknessBacked ? ' to fix this habit' : ''}.`}`}
             </p>
           </div>
         </div>

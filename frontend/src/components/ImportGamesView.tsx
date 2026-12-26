@@ -12,20 +12,24 @@ import {
   ImportStartError,
   JobStatusResponse,
 } from '../services/api';
-import { PREPARATION_PARTLY_FAILED, useSimilarityPreparation } from '../hooks/useSimilarityPreparation';
+import { useRestartableSimilarityPreparation } from '../hooks/useSimilarityPreparation';
 import { activeJobStore, ImportRecord } from '../utils/browserStores';
 import {
+  ALL_SPEEDS,
   chessComSentence,
   CONNECT_REFUSED,
   START_REFUSED,
   DEFAULT_PERIOD_MONTHS,
   failureSentence,
   lastMonths,
+  nothingFound,
   PERIOD_SHORTCUTS,
   periodWords,
 } from '../utils/importWording';
 import { isImportRunning, visibleImportJob } from '../utils/jobBadge';
+import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import { MonthPicker } from './MonthPicker';
+import { PreparationStatus } from './PreparationStatus';
 import { SectionHeader } from './SectionHeader';
 import { StatusBanner } from './StatusBanner';
 
@@ -109,7 +113,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
   const foundNothing = activeJob?.status === 'COMPLETED' && activeJob.gamesFound === 0;
   const jobName = connectedAccount?.username || activeJob?.username || username.trim();
   const isImported = activeJob?.status === 'COMPLETED' && !foundNothing;
-  const preparation = useSimilarityPreparation(
+  const { preparation, timeLeft } = useRestartableSimilarityPreparation(
     !isImported
       ? {}
       : connectedAccountId
@@ -119,6 +123,9 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
           ? { username: jobName }
           : {}
   );
+  const emptyResult = foundNothing
+    ? nothingFound(jobName, activeJob.timeControls, periodWords(activeJob.fromDate, activeJob.toDate))
+    : null;
   const canStartImport =
     sessionStatus === 'unauthenticated' ||
     (isAuthenticated &&
@@ -313,8 +320,9 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
     }
   };
 
-  const handleStartImport = async () => {
-    const trimmedUser = (isAuthenticated ? connectedAccount?.username ?? '' : username).trim();
+  const handleStartImport = async (search = { username, timeControls, playerColor, fromDate, toDate }) => {
+    const { timeControls, playerColor, fromDate, toDate } = search;
+    const trimmedUser = (isAuthenticated ? connectedAccount?.username ?? '' : search.username).trim();
     if (sessionStatus === 'loading') {
       setErrorMessage('Checking your session. Please wait before importing.');
       return;
@@ -399,6 +407,22 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
       isStartingRef.current = false;
       setIsStarting(false);
     }
+  };
+
+  /** The same search as the job's, with the speeds it left out added. */
+  const importAllSpeeds = (job: ImportRecord) => {
+    const search = {
+      username: jobName,
+      timeControls: ALL_SPEEDS,
+      playerColor: (job.playerColor ?? playerColor) as typeof playerColor,
+      fromDate: job.fromDate ?? '',
+      toDate: job.toDate ?? '',
+    };
+    setTimeControls(search.timeControls);
+    setPlayerColor(search.playerColor);
+    setFromDate(search.fromDate);
+    setToDate(search.toDate);
+    void handleStartImport(search);
   };
 
   const periodShortcuts = [
@@ -632,7 +656,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
           <div className="space-y-2 pt-2">
             <button
               type="button"
-              onClick={handleStartImport}
+              onClick={() => void handleStartImport()}
               disabled={!canStartImport || isRunning || isStarting}
               className="w-full py-3.5 bg-primary-container hover:bg-primary disabled:opacity-50 text-on-primary-container font-bold text-body rounded-xl transition shadow-sm flex items-center justify-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
             >
@@ -737,28 +761,20 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
                   </div>
                 </div>
 
-                {foundNothing && (
-                  <p role="status" className="text-body text-on-surface">
-                    No games found for {jobName}
-                    {periodWords(activeJob.fromDate, activeJob.toDate) &&
-                      ` ${periodWords(activeJob.fromDate, activeJob.toDate)}`}
-                    . Choose a longer period to widen the search.
-                  </p>
+                {emptyResult && (
+                  <div className="space-y-3">
+                    <p role="status" className="text-body text-on-surface">{emptyResult.message}</p>
+                    {emptyResult.include && (
+                      <button type="button" className={CARD_PRIMARY_BUTTON} disabled={!canStartImport || isStarting} onClick={() => importAllSpeeds(activeJob)}>
+                        {emptyResult.include}
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {isImported && (
                   <div className="p-4 bg-surface-container border border-primary/40 rounded-xl space-y-3">
-                    {preparation?.state === 'RUNNING' && (
-                      <p role="status" className="text-caption text-on-surface-variant">
-                        Getting your games ready for similar-position search: {preparation.preparedPositions} of{' '}
-                        {preparation.totalPositions} positions.
-                      </p>
-                    )}
-                    {preparation?.state === 'PARTLY_FAILED' && (
-                      <p role="status" className="text-caption text-on-surface-variant">
-                        {PREPARATION_PARTLY_FAILED}
-                      </p>
-                    )}
+                    <PreparationStatus preparation={preparation} timeLeft={timeLeft} />
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
@@ -778,7 +794,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
                   <StatusBanner
                     variant="error"
                     message={failureSentence(activeJob.failureReason, jobName)}
-                    action={{ label: 'Retry', onClick: handleStartImport }}
+                    action={{ label: 'Retry', onClick: () => void handleStartImport() }}
                   />
                 )}
 

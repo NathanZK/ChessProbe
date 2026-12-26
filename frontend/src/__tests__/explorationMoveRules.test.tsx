@@ -76,6 +76,23 @@ describe('which moves an exploration board takes', () => {
   });
 });
 
+describe('the queen given away in the game of #1071', () => {
+  it('is called a blunder, stays on the board and does not name the better move', async () => {
+    const fen = 'r1b1kbnr/pppp1ppp/8/4q3/2BnP3/8/PPPP1PPP/RNBQ1RK1 w kq - 0 6';
+    vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue({
+      fen, move: 'Qh5', bestMove: 'c3', bestEvalCp: -20, evalCp: -997, evalLoss: 9.77,
+      maxEvalLoss: 0.8, threshold: 0.8, acceptable: false,
+    });
+    const onUserExplorationMove = vi.fn();
+    render(exploring({ initialFen: fen, onUserExplorationMove }));
+    await drop('d1', 'h5');
+    expect(board.position).toContain('4q2Q');
+    expect(onUserExplorationMove).toHaveBeenCalledWith('Qh5', expect.any(String), expect.objectContaining({
+      verdict: 'blunder', message: 'Blunder. Qh5 loses 9.77 pawns compared with the best move.',
+    }));
+  });
+});
+
 describe('the reply to an exploration move', () => {
   afterEach(() => vi.useRealTimers());
 

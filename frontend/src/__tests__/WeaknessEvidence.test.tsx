@@ -24,6 +24,7 @@ vi.mock('../services/api', async (importOriginal) => ({
   cancelRecurringDiscoveryJob: vi.fn(),
   getClusterPositions: vi.fn(),
   analyzePosition: vi.fn(),
+  fetchPuzzles: vi.fn(),
 }));
 
 const FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -74,7 +75,7 @@ describe('cards', () => {
     open();
     const confirmed = within(await card('c1'));
     expect(confirmed.getByText('12 mistake positions')).toBeInTheDocument();
-    expect(confirmed.getByText('75% of 16 checked positions, in 5 games')).toBeInTheDocument();
+    expect(confirmed.getByText('75% of 16 checked positions, with mistakes in 5 games')).toBeInTheDocument();
     expect(confirmed.getByText('3 not checked')).toBeInTheDocument();
     expect(confirmed.getByRole('button', { name: 'Practice' })).toBeEnabled();
   });
@@ -239,13 +240,82 @@ const variations = async () => {
   return within(await screen.findByRole('dialog'));
 };
 
+describe('practising a weakness that has no engine answer yet', () => {
+  const press = async (onSelectPractice = vi.fn()) => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster({ playablePositionCount: 0 })]);
+    vi.mocked(api.getClusterPositions).mockResolvedValue(page([row(), row({ positionId: 'p2' })]));
+    render(<WeaknessesList mode="library" accountId="a1" sessionStatus="authenticated" onSelectPractice={onSelectPractice} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Practice' }));
+    return onSelectPractice;
+  };
+  const puzzle = { puzzleId: 'p1', fen: FEN } as Awaited<ReturnType<typeof api.fetchPuzzles>>[number];
+
+  it('analyses its costliest mistakes, then opens the confirmed ones', async () => {
+    vi.mocked(api.fetchPuzzles).mockResolvedValueOnce([puzzle]);
+    let finish = () => {};
+    vi.mocked(api.analyzePosition).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue(undefined);
+    const opened = await press();
+    expect(await screen.findByRole('button', { name: 'Analysing your mistakes...' })).toBeDisabled();
+    await act(async () => finish());
+    await waitFor(() => expect(opened).toHaveBeenCalledWith(puzzle, [puzzle], expect.anything()));
+    expect(vi.mocked(api.analyzePosition).mock.calls).toEqual([['p1', 'a1'], ['p2', 'a1']]);
+    expect(api.getClusterPositions).toHaveBeenCalledWith('c1', { accountId: 'a1', size: 5 });
+  });
+
+  it('opens what it has when a later analysis fails', async () => {
+    vi.mocked(api.fetchPuzzles).mockResolvedValueOnce([puzzle]);
+    vi.mocked(api.analyzePosition).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('busy'));
+    const opened = await press();
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+  });
+
+  it('fills up a weakness that has too few puzzles, leaving its answered ones alone', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster({ playablePositionCount: 1 })]);
+    vi.mocked(api.getClusterPositions).mockResolvedValue(page([row({ practisable: true }), row({ positionId: 'p2' })]));
+    vi.mocked(api.fetchPuzzles).mockResolvedValueOnce([puzzle]);
+    vi.mocked(api.analyzePosition).mockRejectedValue(new Error('busy'));
+    const opened = vi.fn();
+    render(<WeaknessesList mode="library" accountId="a1" sessionStatus="authenticated" onSelectPractice={opened} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Practice' }));
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    expect(vi.mocked(api.analyzePosition).mock.calls).toEqual([['p2', 'a1']]);
+  });
+
+  it('lets another weakness replace it, and stops analysing for the first', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster({ playablePositionCount: 0 }), cluster({ clusterId: 'c9', playablePositionCount: 5 })]);
+    vi.mocked(api.getClusterPositions).mockResolvedValue(page([row(), row({ positionId: 'p2' })]));
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([puzzle]);
+    let finish = () => {};
+    vi.mocked(api.analyzePosition).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const opened = vi.fn();
+    render(<WeaknessesList mode="library" accountId="a1" sessionStatus="authenticated" onSelectPractice={opened} />);
+    const [first, second] = await screen.findAllByRole('button', { name: 'Practice' });
+    await act(async () => fireEvent.click(first));
+    await act(async () => fireEvent.click(second));
+    expect(opened).toHaveBeenCalledWith(puzzle, [puzzle], expect.objectContaining({ practisedClusterId: 'c9' }));
+    await act(async () => finish());
+    expect(api.analyzePosition).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why when the engine is busy, and when no mistake is confirmed', async () => {
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([]);
+    vi.mocked(api.analyzePosition).mockRejectedValueOnce(new Error('The engine is busy. Try again in a few seconds.')).mockResolvedValue(undefined);
+    const opened = await press();
+    expect(await screen.findByText('The engine is busy. Try again in a few seconds.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Practice' }));
+    expect(await screen.findByText(/Deeper analysis did not confirm its costliest mistakes/)).toBeInTheDocument();
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
+
 describe('variations', () => {
   it('counts mistakes, what is hidden and the near-copies, and analyses before practice', async () => {
     vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row()])).mockResolvedValue(page([row({ practisable: true })]));
     let finish = () => {};
     vi.mocked(api.analyzePosition).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const dialog = await variations();
-    expect(dialog.getByText('Structural weakness: 12 mistake positions')).toBeInTheDocument();
+    expect(dialog.getByText('Structural weakness 1: 12 mistake positions')).toBeInTheDocument();
     expect(dialog.getByText('Hidden: 4 played well, 3 not checked.')).toBeInTheDocument();
     expect(await dialog.findByText('1 mistake in 1 checked game')).toBeInTheDocument();
     expect(dialog.getByText('Also stands for 2 near-identical positions from the same games.')).toBeInTheDocument();
