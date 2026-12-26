@@ -1469,6 +1469,16 @@ export interface RecurringWeaknessResponse {
   playablePositionCount: number;
   results: { wins: number; draws: number; losses: number; scoreRate: number | null };
   formatBreakdown: Record<string, number>;
+  /** What the mistake positions have in common, as counts of positions; null unless a recurring weakness. */
+  traits?: {
+    phases: Record<string, number>;
+    /** The positions whose better move is known; the counts below are out of these. */
+    betterMoveCount: number;
+    betterMovePieces: Record<string, number>;
+    betterMoveCaptures: number;
+    betterMoveChecks: number;
+    missedForcedMates: number;
+  } | null;
 }
 
 export interface ClusterTypeFreshness {

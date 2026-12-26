@@ -508,7 +508,7 @@ test.describe('Journey J02: moving through the queue', () => {
     // The current puzzle stays until you move on.
     await expect(board(page)).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
     await page.getByRole('button', { name: /^Next Puzzle/i }).click();
-    await expect(page.getByText('Your weaknesses were rebuilt.')).toBeVisible();
+    await expect(page.getByText('Your weaknesses were rebuilt and renumbered.')).toBeVisible();
     await expect(board(page)).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
     freshness.completedAt = '2026-11-30T12:00:00Z';
   });
@@ -524,6 +524,7 @@ test.describe('Journey J02: opened from the Weakness Library', () => {
     await page.getByRole('button', { name: /^Next Puzzle/i }).click();
     await page.getByRole('button', { name: /^Done$/ }).click();
     await expect(page).toHaveURL(/#weaknesses/);
+    await expect(page.getByText(/^Structural weakness 1: 0 of 2 solved at the first try\./)).toBeVisible();
   });
 });
 
