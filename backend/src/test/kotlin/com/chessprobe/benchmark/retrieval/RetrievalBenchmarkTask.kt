@@ -194,7 +194,8 @@ class RetrievalBenchmarkTask {
             "quiescenceOptions" to DynamicContinuationCoordinator.defaultQuiescenceOptions(),
             "timeoutRetries" to engine.timeoutRetries,
             "workers" to threads,
-            "systemUnderTest" to "depth-10 MultiPV 1 continuation (DynamicContinuationCoordinator defaults) -> DynamicInvertedIndex",
+            "systemUnderTest" to
+                "depth-10 MultiPV 1 continuation (DynamicContinuationCoordinator defaults) -> DynamicInvertedIndex -> MaterialPreference",
             "reference" to "exhaustive BM25 over Depth-16 MultiPV 1 tokens, same side to move, query excluded",
             "motifFen" to "canonical rootFen + ' 0 1', whole pool ranked (no side filter, as #607)",
             "seconds" to Duration.between(started, Instant.now()).seconds,

@@ -27,6 +27,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.check
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
@@ -111,6 +112,26 @@ class PositionSimilarityServiceDynamicTest {
                 .map { it.playedMove },
         )
         assertEquals(5, result.results.single().timesReached, "every time the position was reached, not only the mistakes")
+    }
+
+    @Test
+    fun `a position with the query's material gets a place in the budget ahead of equal scores without it`() {
+        queryResolves(queryFen, "e2e4")
+        val tokens = dynamicScorer.extractDynamicTokens(queryFen, listOf("e2e4"))
+        val queenless = "4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - -"
+        // Equal scores are ordered by FEN, so the position with full material comes last of 121, beyond the budget of 100.
+        val documents =
+            (List(120) { queenless } + PositionDocument.canonicalizeFen(candidateFen1)).map { fen ->
+                PositionDocument(UUID.randomUUID(), "$fen 0 1", fen, tokens)
+            }
+        whenever(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)).thenReturn(documents)
+        val looked = argumentCaptor<Set<UUID>>()
+
+        service.findSimilarPositions(queryFen = queryFen, account = account, mode = SimilarityRetrievalMode.DYNAMIC)
+
+        verify(engineAnalysisRepository).findByPositionIdInWithMoveEvaluations(looked.capture())
+        assertEquals(100, looked.firstValue.size)
+        assertTrue(documents.last().positionId in looked.firstValue)
     }
 
     @Test

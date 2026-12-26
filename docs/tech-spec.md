@@ -22,7 +22,7 @@
   - Backend, from `backend/`: `./gradlew ktlintCheck detektMain detektTest test` (integration tests need Docker for Testcontainers).
   - Frontend, from `frontend/`: `npm run lint`, `npx tsc --noEmit`, `npm run test`, `npm run build`, then `CI=1 npx playwright test` (journeys against the built app with mocked APIs).
   - Real-backend walks: `.github/workflows/fullstack-e2e.yml` (Docker backend and PostgreSQL, the Chess.com test double in `scripts/test-double/`, `npm run test:e2e:docker`).
-  - Dynamic retrieval benchmark (#823): `./gradlew retrievalBenchmark` (JUnit tag `retrieval-benchmark`, excluded from `test`), started by hand through `.github/workflows/retrieval-benchmark.yml`; committed Lichess datasets and the recorded baseline, with how to re-run and compare, in [`experiments/dynamic-retrieval-baseline.md`](experiments/dynamic-retrieval-baseline.md).
+  - Dynamic retrieval benchmark (#823): `./gradlew retrievalBenchmark` (JUnit tag `retrieval-benchmark`, excluded from `test`), started by hand through `.github/workflows/retrieval-benchmark.yml`; committed Lichess datasets and the recorded baseline, with how to re-run and compare, in [`experiments/dynamic-retrieval-baseline.md`](experiments/dynamic-retrieval-baseline.md); current retrieval is compared with it in [`experiments/dynamic-retrieval-material-preference.md`](experiments/dynamic-retrieval-material-preference.md).
 
 purpose:      Identify recurring chess weaknesses and individual decisions that consume significant time, then support relevant practice and exploration.
 

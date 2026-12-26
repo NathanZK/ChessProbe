@@ -18,6 +18,7 @@ import com.chessprobe.service.weaknessEvaluationLoss
 import com.chessprobe.similarity.CandidateContinuation
 import com.chessprobe.similarity.DynamicInvertedIndex
 import com.chessprobe.similarity.DynamicTacticalScorer
+import com.chessprobe.similarity.MaterialPreference
 import com.chessprobe.similarity.PositionDocument
 import com.chessprobe.similarity.PositionInvertedIndex
 import com.chessprobe.similarity.PositionSimilarityScorer
@@ -429,7 +430,7 @@ class PositionSimilarityService(
     ): SimilarPositionsResult {
         val targetDepth = maxOf(depth, DYNAMIC_TARGET_DEPTH)
         val queryPvs = listOf(PrincipalVariation(1, query.moves, query.depth))
-        val scoredCandidates = retrieveScoredCandidates(account, query.tokens.keys, activeTurn, cacheIndex)
+        val scoredCandidates = retrieveScoredCandidates(account, query.tokens.keys, validFen, activeTurn, cacheIndex)
 
         // Read once for qualification and the candidate cache. A failed read is an error: it must not look like "no matches".
         val analyses =
@@ -480,16 +481,14 @@ class PositionSimilarityService(
     private fun retrieveScoredCandidates(
         account: ChessAccount,
         queryTokens: Set<String>,
+        queryFen: String,
         activeTurn: String,
         cacheIndex: Boolean,
     ): List<ScoredCandidate> {
         val build = { DynamicInvertedIndex(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)) }
         val dynamicIndex = if (cacheIndex) dynamicCache.getOrBuild(account.id, build) else build()
-        return dynamicIndex.retrieveCandidates(
-            queryTerms = queryTokens,
-            activeTurn = activeTurn,
-            maxCandidates = candidateBudget,
-        )
+        val matches = dynamicIndex.retrieveCandidates(queryTokens, activeTurn, maxCandidates = Int.MAX_VALUE)
+        return MaterialPreference.select(matches, queryFen, candidateBudget)
     }
 
     private fun buildDynamicFallbackResult(

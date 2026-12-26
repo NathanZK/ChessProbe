@@ -19,6 +19,7 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
 
 1. **Stage 1: Inverted Index Retrieval & Pre-Qualification**
    - Retrieves candidates from the user's personal game corpus using `DynamicInvertedIndex` (built by `PersonalDynamicCorpusProvider`) and BM25 over the query's dynamic tokens, for the side to move, at most `chess.similarity.dynamic.candidate-budget` (default 100).
+   - `MaterialPreference` fills that budget: the first 40 places are plain BM25, the rest go to positions whose BM25 score is good and whose material is like the query's. See [the experiment](../experiments/dynamic-retrieval-material-preference.md).
    - Keeps a candidate only with an occurrence of that colour whose played move lost at least an inaccuracy (0.30 pawns), leaving out `excludeGameId`.
 
 2. **Stage 2: Stockfish Batch Session & Dynamic BM25 Scoring**
