@@ -385,7 +385,7 @@ function LibraryForAccount(props: WeaknessLibraryViewProps) {
 export function WeaknessLibraryView(props: WeaknessLibraryViewProps) {
   return (
     <div className="space-y-4">
-      <SectionHeader title="Recurring Weakness Library" description="Recurring mistake patterns across your games, the most costly first." />
+      <SectionHeader title="Recurring Weakness Library" description="Recurring mistake patterns across your games, the most costly first. A rebuild can change their numbers." />
       <LibraryForAccount {...props} />
     </div>
   );

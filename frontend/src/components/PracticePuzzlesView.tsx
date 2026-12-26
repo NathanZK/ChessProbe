@@ -947,7 +947,7 @@ export function PracticePuzzlesView({
   /** The account whose saved place has been restored: only its first queue starts anywhere but the top. */
   const restoredQueueRef = React.useRef<string | null>(null);
   /** When the clusters behind this queue were built; undefined when it could not be read. */
-  const builtAtRef = React.useRef<Promise<string | null | undefined>>(Promise.resolve(undefined));
+  const builtAtRef = React.useRef<Promise<string | undefined>>(Promise.resolve(undefined));
 
   const [isBoardFlipped, setIsBoardFlipped] = useState<boolean>(false);
   const [timerMode, setTimerMode] = useState<TimerMode>('STOPWATCH');
@@ -1253,7 +1253,8 @@ export function PracticePuzzlesView({
   const readBuiltAt = React.useCallback(
     () =>
       fetchClusterFreshness(activeAccountId, activeAccountId ? undefined : activeUsername).then(
-        (freshness) => freshness?.completedAt,
+        // Every type's time: a rebuild cancelled halfway has replaced one type, which the shared time does not show.
+        (freshness) => freshness && [freshness.completedAt, ...Object.values(freshness.types).map((type) => type.completedAt)].join(' '),
         () => undefined
       ),
     [activeAccountId, activeUsername]
@@ -1320,15 +1321,23 @@ export function PracticePuzzlesView({
   }, [activeUsername, activeAccountId, puzzleReloadToken, puzzleContextKey, sessionGatePromise, readBuiltAt, openQueued]);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
-  /** After a move in the queue: clusters rebuilt since it was read restart it. */
-  const checkRebuilt = async () => {
+  /** After a move in the queue, or on coming back to it: clusters rebuilt since it was read restart it. */
+  const checkRebuilt = React.useCallback(async () => {
     const seq = puzzleLoadSeqRef.current;
     const before = await builtAtRef.current;
     const after = await readBuiltAt();
     if (seq !== puzzleLoadSeqRef.current || before === undefined || after === undefined || before === after) return;
     setRebuilt(true);
     startPass();
-  };
+  }, [readBuiltAt, startPass]);
+
+  const wasAwayRef = React.useRef(hidden);
+  React.useEffect(() => {
+    const cameBack = wasAwayRef.current && !hidden;
+    wasAwayRef.current = hidden;
+    // An empty queue is already read again on coming back.
+    if (cameBack && !emptyReason) void checkRebuilt();
+  }, [hidden, emptyReason, checkRebuilt]);
 
   /** A missed puzzle comes back at the end of its weakness, in whichever queue it was answered. */
   const requeueMissed = (puzzle: Puzzle) => {
@@ -1395,7 +1404,7 @@ export function PracticePuzzlesView({
   // One list, keyed, so a position keeps its state while it moves between being open and set aside.
   const sessions: Opened[] = [queued, oneOff, parked].filter((item): item is Opened => item !== null);
 
-  const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt.</p>;
+  const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt and renumbered.</p>;
   const toLibrary: [string, () => void] = ['Go to Weakness Library', () => onNavigateTab('weaknesses')];
   const toImport: [string, () => void] = ['Import Your Games Now', () => onNavigateTab('import')];
 

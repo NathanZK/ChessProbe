@@ -31,6 +31,8 @@ const board = () => screen.getByTestId('practice-board-area');
 const games = (totalElements: number) => ({ content: [], totalElements, totalPages: 1, number: 0, size: 1 });
 const built = (completedAt: string) => ({ built: true, completedAt, newGames: 0, types: {}, interrupted: false });
 
+// One promise, as the app holds: a new one is a new session, which reads the queue again.
+const sessionGate = Promise.resolve(true);
 const view = (hidden = false) => (
   <PracticePuzzlesView
     hidden={hidden}
@@ -38,7 +40,7 @@ const view = (hidden = false) => (
     sessionUserId="user-1"
     activeAccountId="acc-1"
     activeUsername="player"
-    sessionGatePromise={Promise.resolve(true)}
+    sessionGatePromise={sessionGate}
     sessionGateOpen
     onNavigateTab={vi.fn()}
   />
@@ -99,10 +101,47 @@ describe('the practice queue', () => {
     await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(built('2026-12-01T18:00:00Z'));
     await next();
-    expect(await screen.findByText('Your weaknesses were rebuilt.')).toBeInTheDocument();
+    expect(await screen.findByText('Your weaknesses were rebuilt and renumbered.')).toBeInTheDocument();
     await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'first'));
     await next();
-    expect(screen.queryByText('Your weaknesses were rebuilt.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your weaknesses were rebuilt and renumbered.')).not.toBeInTheDocument();
+  });
+
+  it('shows the rebuilt weaknesses on coming back to the tab, without a move first', async () => {
+    const { rerender } = render(view());
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await next();
+    expect(board()).toHaveAttribute('data-puzzle-id', 'second');
+    rerender(view(true));
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(built('2026-12-01T18:00:00Z'));
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([puzzle('after-rebuild', 1)]);
+    rerender(view());
+    await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'after-rebuild'));
+    expect(screen.getByText('Your weaknesses were rebuilt and renumbered.')).toBeInTheDocument();
+  });
+
+  it('keeps the open puzzle on coming back to the tab when nothing was rebuilt', async () => {
+    const { rerender } = render(view());
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await next();
+    rerender(view(true));
+    rerender(view());
+    await act(async () => {});
+    expect(board()).toHaveAttribute('data-puzzle-id', 'second');
+    expect(api.fetchPuzzles).toHaveBeenCalledTimes(1);
+  });
+
+  it('notices a rebuild that replaced only one type before it was cancelled', async () => {
+    const dynamic = { built: true, completedAt: '2026-11-30T12:00:00Z', preparationDepth: 10, current: true };
+    const oneRebuilt = (completedAt: string) => ({
+      ...built('2026-11-30T12:00:00Z'), types: { STRUCTURAL: { ...dynamic, completedAt }, DYNAMIC: dynamic },
+    });
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(oneRebuilt('2026-11-30T12:00:00Z'));
+    render(view());
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(oneRebuilt('2026-12-01T18:00:00Z'));
+    await next();
+    expect(await screen.findByText('Your weaknesses were rebuilt and renumbered.')).toBeInTheDocument();
   });
 
   it('resumes the saved place on the first queue only', async () => {
@@ -112,7 +151,7 @@ describe('the practice queue', () => {
     // The rebuild restarts the queue, from the top this time.
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(built('2026-12-01T18:00:00Z'));
     await next();
-    await screen.findByText('Your weaknesses were rebuilt.');
+    await screen.findByText('Your weaknesses were rebuilt and renumbered.');
     await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'first'));
     expect(api.fetchPuzzles).toHaveBeenLastCalledWith('acc-1');
   });
