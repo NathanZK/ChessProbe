@@ -134,7 +134,7 @@ describe('My Games list', () => {
     games.mockResolvedValue(page([game({ openingName: 'King Pawn', moveCount: 2, analysisStatus: 'ANALYZED', mistakeCount: 2, blunderCount: 1 })]));
     show();
     const card = await screen.findByTestId('game-card');
-    for (const words of ['Rival vs Hero', 'Loss', 'King Pawn', '2 moves', '2 mistakes · 1 blunder', 'View analysis']) {
+    for (const words of ['Rival vs Hero', 'Loss', 'King Pawn', '1 move', '2 mistakes · 1 blunder', 'View analysis']) {
       expect(card).toHaveTextContent(words);
     }
     expect(within(card).getByRole('link', { name: 'View game' })).toHaveAttribute('href', expect.stringContaining('chess.com'));
@@ -284,6 +284,27 @@ describe('the analysis page', () => {
     expect(onPracticeMistake).toHaveBeenCalledWith(expect.objectContaining({ plyNumber: 2 }), expect.objectContaining({ gameId: 'g1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Find similar positions' }));
     expect(onFindSimilar).toHaveBeenCalledWith(FEN, 'g1');
+  });
+
+  it('keeps the best move back until asked, for the open move only', async () => {
+    await open({ onPracticeMistake: vi.fn() });
+    const arrow = () => screen.getByRole('switch', { name: 'Show best move' });
+    expect(screen.queryByText(/^Best move:/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show best move' }));
+    expect(screen.getByText(/^Best move: e5/)).toBeInTheDocument();
+    expect(arrow()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getAllByTestId('analysis-ply')[1]);
+    expect(screen.queryByText(/^Best move:/)).not.toBeInTheDocument();
+    expect(arrow()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it.each([
+    ['the move played is the best one', { onPracticeMistake: vi.fn() }, 'e5'],
+    ['there is nothing to practise', {}, 'f6'],
+  ])('shows the best move at once when %s', async (_why, props, played) => {
+    read.mockResolvedValue(analysis({ plies: [ply(2, played, 1.2)] }));
+    await open(props);
+    expect(screen.getByText(/^Best move: e5/)).toBeInTheDocument();
   });
 
   it('takes the open move to its similar positions in one press, and says what was found', async () => {

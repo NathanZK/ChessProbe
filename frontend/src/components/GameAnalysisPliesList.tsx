@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { AnalyzedPly } from '../services/api';
+import { missesForcedMate } from '../utils/moveJudgement';
 import { classifyEvaluationLoss, decisionSeverityName, evaluationLossName } from '../utils/severityNames';
 
 export interface GameAnalysisPliesListProps {
@@ -16,11 +17,12 @@ export interface GameAnalysisPliesListProps {
   similarCounts?: (ply: AnalyzedPly) => string | null;
 }
 
-/** The loss with its band ("-1.25 · Mistake"), or "Not evaluated". */
-export function lossText(evalLoss: number | null | undefined): string {
+/** The loss with its band ("-1.25 · Mistake"), a missed forced mate instead of its pawns, or "Not evaluated". */
+export function lossText(ply: Pick<AnalyzedPly, 'evalLoss' | 'evalCp' | 'bestEvalCp'>): string {
+  const { evalLoss } = ply;
   if (evalLoss === null || evalLoss === undefined) return 'Not evaluated';
   const name = evaluationLossName(classifyEvaluationLoss(evalLoss));
-  return `-${evalLoss.toFixed(2)}${name ? ` · ${name}` : ''}`;
+  return `${missesForcedMate(ply) ? 'Missed a forced mate' : `-${evalLoss.toFixed(2)}`}${name ? ` · ${name}` : ''}`;
 }
 
 /** "Move 11." before White's move and "Move 11..." before Black's, numbered as practice numbers them. */
@@ -84,7 +86,7 @@ export const GameAnalysisPliesList: React.FC<GameAnalysisPliesListProps> = ({
                     <span className="font-bold text-primary">{moveNumberText(ply)}</span>{' '}
                     <span className="font-bold text-on-surface">{ply.movePlayed}</span>
                   </span>
-                  <span className="font-semibold">{lossText(ply.evalLoss)}</span>
+                  <span className="font-semibold">{lossText(ply)}</span>
                   <span>{[time, mark].filter(Boolean).join(' · ')}</span>
                 </span>
                 {counts && <span className="block text-primary">{counts}</span>}

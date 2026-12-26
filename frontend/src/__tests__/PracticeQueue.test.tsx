@@ -98,7 +98,7 @@ describe('the practice queue', () => {
 
   it('restarts from the top after the move that finds the clusters rebuilt, and drops the note on the next', async () => {
     render(view());
-    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake on average');
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(built('2026-12-01T18:00:00Z'));
     await next();
     expect(await screen.findByText('Your weaknesses were rebuilt and renumbered.')).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('the practice queue', () => {
 
   it('shows the rebuilt weaknesses on coming back to the tab, without a move first', async () => {
     const { rerender } = render(view());
-    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake on average');
     await next();
     expect(board()).toHaveAttribute('data-puzzle-id', 'second');
     rerender(view(true));
@@ -122,7 +122,7 @@ describe('the practice queue', () => {
 
   it('keeps the open puzzle on coming back to the tab when nothing was rebuilt', async () => {
     const { rerender } = render(view());
-    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake on average');
     await next();
     rerender(view(true));
     rerender(view());
@@ -138,7 +138,7 @@ describe('the practice queue', () => {
     });
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(oneRebuilt('2026-11-30T12:00:00Z'));
     render(view());
-    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake');
+    await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake on average');
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(oneRebuilt('2026-12-01T18:00:00Z'));
     await next();
     expect(await screen.findByText('Your weaknesses were rebuilt and renumbered.')).toBeInTheDocument();
@@ -199,6 +199,74 @@ describe('the practice queue', () => {
     await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
     // The miss counts, and the solved or skipped second showing does not hide it.
     expect(onReturnToTab).toHaveBeenCalledWith('weaknesses', { solved: 0, missed: 1, total: 1 });
+  });
+
+  it('sums up a set opened from Progress, and starts it again fresh', async () => {
+    const actionsRef = React.createRef<PracticePuzzlesViewHandle | null>();
+    const onReturnToTab = vi.fn();
+    render(
+      <PracticePuzzlesView
+        actionsRef={actionsRef}
+        sessionStatus="authenticated"
+        sessionUserId="user-1"
+        activeAccountId="acc-1"
+        activeUsername="player"
+        sessionGatePromise={Promise.resolve(true)}
+        sessionGateOpen
+        onNavigateTab={vi.fn()}
+        onReturnToTab={onReturnToTab}
+      />
+    );
+    await screen.findByTestId('practice-board-area');
+    const only = puzzle('only', 1);
+    act(() => actionsRef.current!.selectPracticeFromLibrary(only, [only], 'progress', true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+    await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT'));
+    await next();
+    await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
+    // Only the first answer counts: the retry is the same miss.
+    expect(screen.getByRole('heading', { name: 'Structural weakness 1' })).toBeInTheDocument();
+    expect(screen.getByText('You practised 1 of 1 puzzle.')).toBeInTheDocument();
+    expect(screen.getByText('Solved first time: 0. Missed: 1.')).toBeInTheDocument();
+    expect(screen.getByText('Missed puzzles come back sooner than ones you solve first time.')).toBeInTheDocument();
+    expect(screen.queryByTestId('practice-board-area')).not.toBeInTheDocument();
+    expect(onReturnToTab).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Practise again' }));
+    expect(board()).toHaveAttribute('data-puzzle-id', 'only');
+    // Nothing answered in the new pass: Done leaves at once.
+    await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
+    expect(onReturnToTab).toHaveBeenCalledWith('progress');
+  });
+
+  it('advertises Enter once the puzzle is solved', async () => {
+    vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue(null);
+    vi.mocked(api.evaluateMove).mockImplementation(async (fen, move) => ({
+      fen, move, bestMove: move, bestEvalCp: 30, evalCp: 30, evalLoss: 0, maxEvalLoss: 0.8, threshold: 0.8, acceptable: true,
+    }));
+    render(view());
+    await screen.findByTestId('practice-board-area');
+    fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+    await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'CORRECT'));
+    expect(screen.getByText(/Prev Move/)).toHaveTextContent('↵ Next Puzzle');
+  });
+
+  it('sums up the whole queue on its finish screen, and advertises Enter only once it works', async () => {
+    vi.mocked(api.fetchPuzzleContinuation).mockResolvedValue(null);
+    render(view());
+    await screen.findByTestId('practice-board-area');
+    const footer = () => screen.getByText(/Prev Move/);
+    expect(footer()).not.toHaveTextContent('Next Puzzle');
+    fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+    await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT'));
+    for (let guard = 0; guard < 5 && screen.queryByTitle('Next Puzzle'); guard++) await next();
+    expect(await screen.findByText('You practised 1 of 2 puzzles.')).toBeInTheDocument();
+    expect(screen.getByText('Solved first time: 0. Missed: 1.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start again' })); });
+    await screen.findByTestId('practice-board-area');
+    for (let guard = 0; guard < 5 && screen.queryByTitle('Next Puzzle'); guard++) await next();
+    await screen.findByText("You've practised every weakness.");
+    expect(screen.queryByText(/You practised/)).not.toBeInTheDocument();
   });
 
   it('keeps the Library puzzle as the saved place', async () => {

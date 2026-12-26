@@ -126,6 +126,7 @@ class ClusterPuzzleService(
                         mistakePositionPercentage = cluster.weakness.mistakePositionPercentage,
                         checkedPositionCount =
                             cluster.weakness.mistakePositionCount + cluster.weakness.playedWellPositionCount,
+                        description = cluster.weakness.description,
                     ),
                 )
             }

@@ -5,6 +5,7 @@ import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.TrainingAttempt
 import com.chessprobe.domain.TrainingAttemptMode
 import com.chessprobe.domain.TrainingAttemptOutcome
+import com.chessprobe.dto.PracticeSinceResponse
 import com.chessprobe.dto.TrainingAttemptRequest
 import com.chessprobe.repository.TrainingAttemptRepository
 import com.chessprobe.service.auth.AuthenticatedPrincipal
@@ -274,5 +275,35 @@ class TrainingAttemptServiceTest {
             }
         assertEquals("Invalid outcome: GAVE_UP", invalidOutcomeEx.message)
         assertNotNull(invalidOutcomeEx.cause)
+    }
+
+    @Test
+    fun `practice since an instant judges each position by its first try`() {
+        val account = ChessAccount(id = UUID.randomUUID(), platform = "CHESS_COM", username = "player")
+        val principal = mock<AuthenticatedPrincipal> { on { appUserId }.thenReturn(UUID.randomUUID()) }
+        val since = java.time.Instant.parse("2026-12-26T00:00:00Z")
+
+        fun attempt(
+            position: String,
+            solved: Boolean,
+        ) = TrainingAttempt(
+            puzzleId = position,
+            positionHash = position,
+            playerColor = "WHITE",
+            solved = solved,
+            mode = TrainingAttemptMode.OFF,
+            outcome = TrainingAttemptOutcome.SUBMITTED,
+        )
+        whenever(accountOwnershipService.requireConnectedAccountForProgress(account.id, principal)).thenReturn(account)
+        whenever(
+            repository.findByAppUserIdAndChessAccountIdAndCreatedAtGreaterThanEqualAndOutcomeNotOrderByCreatedAtAsc(
+                principal.appUserId,
+                account.id,
+                since,
+                TrainingAttemptOutcome.CANCELLED,
+            ),
+        ).thenReturn(listOf(attempt("a", false), attempt("a", true), attempt("b", true)))
+
+        assertEquals(PracticeSinceResponse(2, 1, 1), service.practiceSince(account.id, principal, since))
     }
 }

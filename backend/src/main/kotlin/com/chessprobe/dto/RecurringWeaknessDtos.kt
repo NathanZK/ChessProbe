@@ -71,7 +71,8 @@ data class RecurringDiscoveryJobResponse(
  * unrounded) of the evaluated positions. [meanMistakeLoss] is the mean of the mistake positions' worst losses, in
  * pawns, and [criticality] its band. [mistakePositionPercentage], [rates], [evalLossPercentages], [meanMistakeLoss]
  * and [criticality] are null unless the cluster is a `RECURRING_WEAKNESS`.
- * [playablePositionCount] counts practisable positions. [traits] is null unless a `RECURRING_WEAKNESS`.
+ * [playablePositionCount] counts practisable positions. [traits] and [description] are null unless a
+ * `RECURRING_WEAKNESS`.
  */
 data class RecurringWeaknessResponse(
     val clusterId: UUID,
@@ -100,6 +101,7 @@ data class RecurringWeaknessResponse(
     val results: ClusterResults,
     val formatBreakdown: Map<String, Int>,
     val traits: WeaknessTraits? = null,
+    val description: WeaknessDescription? = null,
 )
 
 /**
@@ -115,6 +117,17 @@ data class WeaknessTraits(
     val betterMoveCaptures: Int,
     val betterMoveChecks: Int,
     val missedForcedMates: Int,
+)
+
+/**
+ * What a weakness's mistake positions have in common, one occurrence (the newest) per position. [phase] and
+ * [playerColor] (`WHITE` or `BLACK`) are null unless at least two thirds of them share one; [typicalMove] is the median
+ * full-move number. It states facts about where the mistakes happen, not why.
+ */
+data class WeaknessDescription(
+    val phase: GamePhase?,
+    val playerColor: String?,
+    val typicalMove: Int?,
 )
 
 /**

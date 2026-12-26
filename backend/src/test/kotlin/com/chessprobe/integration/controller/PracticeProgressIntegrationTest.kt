@@ -8,10 +8,14 @@ import com.chessprobe.domain.PositionOccurrence
 import com.chessprobe.domain.PuzzleSchedulingEvent
 import com.chessprobe.domain.SchedulingEventType
 import com.chessprobe.domain.TimeControl
+import com.chessprobe.domain.TrainingAttempt
+import com.chessprobe.domain.TrainingAttemptMode
+import com.chessprobe.domain.TrainingAttemptOutcome
 import com.chessprobe.domain.clustering.ClusterType
 import com.chessprobe.domain.clustering.PositionClusterSnapshotStatus
 import com.chessprobe.dto.ImportGamesRequest
 import com.chessprobe.repository.PuzzleSchedulingEventRepository
+import com.chessprobe.repository.TrainingAttemptRepository
 import com.chessprobe.service.MonthImportCoordinator
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Test
@@ -30,6 +34,9 @@ private val LOSSES = mapOf("good" to 0.0, "inac" to 0.5, "mist" to 1.0, "blun" t
 
 /** `GET /api/progress/positions` (#904) and `GET /api/progress/weaknesses` (#903) against PostgreSQL. */
 class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
+    @Autowired
+    private lateinit var attempts: TrainingAttemptRepository
+
     @Autowired
     private lateinit var events: PuzzleSchedulingEventRepository
 
@@ -554,6 +561,45 @@ class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
             assertEquals(HttpStatus.BAD_REQUEST, status(""), path)
             assertEquals(HttpStatus.NOT_FOUND, status("?accountId=${other.id}"), path)
             assertEquals(HttpStatus.NOT_FOUND, status("?accountId=${UUID.randomUUID()}"), path)
+        }
+    }
+
+    @Test
+    fun `practice since an instant counts the caller's first tries on the account and rejects a bad since`() {
+        val owner = owner()
+        val solved = analysed()
+        val missed = analysed()
+
+        fun attempt(
+            position: Position,
+            isSolved: Boolean,
+            seconds: Long,
+            outcome: TrainingAttemptOutcome = TrainingAttemptOutcome.SUBMITTED,
+        ) = attempts.save(
+            TrainingAttempt(
+                puzzleId = position.id.toString(),
+                positionHash = position.hash,
+                playerColor = "WHITE",
+                solved = isSolved,
+                mode = TrainingAttemptMode.OFF,
+                outcome = outcome,
+                chessAccount = owner.account,
+                appUser = appUserRepository.findById(owner.session.principal.appUserId).orElseThrow(),
+                createdAt = SOLVED_AT.plusSeconds(seconds),
+            ),
+        )
+        attempt(missed, isSolved = true, seconds = -1)
+        attempt(missed, isSolved = false, seconds = 0, outcome = TrainingAttemptOutcome.CANCELLED)
+        attempt(missed, isSolved = false, seconds = 1)
+        attempt(missed, isSolved = true, seconds = 2)
+        attempt(solved, isSolved = true, seconds = 3)
+
+        val read = read(owner, "practice", "&since=$SOLVED_AT")
+
+        assertEquals(listOf(2, 1, 1), listOf("practised", "solvedFirstTime", "missed").map { read.path(it).asInt() })
+        listOf("", "&since=today").forEach { query ->
+            val refused = exchange("/api/progress/practice?accountId=${owner.account.id}$query", owner = owner.session)
+            assertEquals(HttpStatus.BAD_REQUEST, refused.statusCode, refused.body)
         }
     }
 }

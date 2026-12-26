@@ -126,10 +126,10 @@ describe('clusters behind the preparation', () => {
         built newGames={0} hideButton={false} disabled={false} onRebuild={vi.fn()} {...props} />
     );
 
-  it('says so while preparing, with no rebuild yet', () => {
+  it('says so while preparing, and offers the rebuild that will wait for it', () => {
     show({ preparation: preparation({ depth: 14 }) });
     expect(screen.getByText('These clusters were built at depth 10. Your positions are being prepared at depth 14.')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rebuild clusters' })).toBeEnabled();
   });
 
   it.each(['READY', 'PARTLY_FAILED'] as const)('offers one rebuild once %s, without new games', (state) => {

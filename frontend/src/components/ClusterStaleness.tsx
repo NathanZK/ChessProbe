@@ -44,7 +44,8 @@ export function ClusterStaleness({
   if (!games && !changed) return null;
   // Clusters built before the depth was recorded also recorded only the analysed games, so the rest are not all new.
   const uncounted = Object.values(types).some((type) => type.built && type.preparationDepth === null);
-  const offer = games || (built && !preparing);
+  // Offered during preparation too: the build then waits for it.
+  const offer = games || built;
   return (
     <div className="flex flex-wrap items-center gap-3 text-caption text-on-surface">
       {games && <span>{uncounted ? 'These clusters do not include all your games.' : `${plural(newGames, 'new game')} since these clusters were built.`}</span>}

@@ -66,11 +66,14 @@ class ClusterProgressService(
         val practised = clusters.filterValues { cluster -> cluster.positionIds.any { it in solvedPositions } }
         if (practised.isEmpty()) return emptyList()
         val occurrences = occurrences(account, practised)
-        val ranks = ranks(account, clusters)
+        val listed = queryService.getRecurringWeaknesses(account)
+        val ranks = ranks(listed.map { it.clusterId }, clusters)
+        val descriptions = listed.associate { it.clusterId to it.description }
 
         return practised
             .map { (clusterId, cluster) ->
                 row(clusterId, cluster.type, ranks.getValue(clusterId), timeline(occurrences.getValue(clusterId), solved))
+                    .copy(description = descriptions[clusterId])
             }.sortedWith(ORDER)
     }
 
@@ -166,10 +169,9 @@ class ClusterProgressService(
     }
 
     private fun ranks(
-        account: ChessAccount,
+        listed: List<UUID>,
         clusters: Map<UUID, Cluster>,
     ): Map<UUID, Int> {
-        val listed = queryService.getRecurringWeaknesses(account).map { it.clusterId }
         val unlisted = (clusters.keys - listed.toSet()).sortedBy { it.toString() }
         return (listed + unlisted)
             .groupBy { clusters.getValue(it).type }

@@ -208,6 +208,9 @@ function lookedUpPositions(page: Page): Set<string> {
 const ANALYZE_REQUEST = /\/api\/games\/[^/]+\/analyze$/;
 const carlsenNakamura = (page: Page) => page.locator('[data-testid="game-card"]').filter({ hasText: 'nakamura' });
 
+/** The heading of the open move: its best move stays hidden until asked for. */
+const openMove = (page: Page, san: string) => page.getByTestId('move-detail').getByRole('heading', { name: san });
+
 /** Sets a range input the way a user drag would, so React sees the change. */
 async function setSlider(page: Page, label: string, value: string) {
   await page.getByLabel(label).evaluate((el, v) => {
@@ -409,7 +412,7 @@ test.describe('Journey J04: agreed game list', () => {
     await openMyGames(page, { ...MOCKS, games });
     const card = carlsenNakamura(page);
     await expect(card.getByText('Ruy Lopez')).toBeVisible();
-    await expect(card.getByText('3 moves')).toBeVisible();
+    await expect(card.getByText('2 moves')).toBeVisible();
     await expect(card.getByText('Not analysed yet')).toBeVisible();
     await expect(card.getByRole('button', { name: /^Analyze$/ })).toBeVisible();
   });
@@ -442,7 +445,7 @@ test.describe('Journey J04: agreed game list', () => {
     });
 
     await page.getByRole('button', { name: /Analyze/i }).first().click();
-    await expect(page.getByText(/Analysing your game… 12 of 40 moves/)).toBeVisible();
+    await expect(page.getByText(/Analysing your game… 6 of 20 moves/)).toBeVisible();
     // J04: a progress bar with the text (#956).
     const bar = page.getByRole('progressbar', { name: 'Game analysis progress' });
     await expect(bar).toHaveAttribute('aria-valuenow', '12');
@@ -500,18 +503,18 @@ test.describe('Journey J04: agreed analysis lifecycle', () => {
   test('leaving or reloading during analysis keeps its progress and the mistakes found so far', async ({ page }) => {
     await openMyGames(page, { ...MOCKS, games: withStatus({ analysisStatus: 'IN_PROGRESS', movesAnalysed: 12, movesTotal: 40 }) });
     await page.route(/\/api\/games\/game-101\/analysis$/, (route) => route.fulfill({ json: inProgress }));
-    await expect(carlsenNakamura(page).getByText('Analysing… 12 of 40 moves')).toBeVisible();
+    await expect(carlsenNakamura(page).getByText('Analysing… 6 of 20 moves')).toBeVisible();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(carlsenNakamura(page).getByText('Analysing… 12 of 40 moves')).toBeVisible();
+    await expect(carlsenNakamura(page).getByText('Analysing… 6 of 20 moves')).toBeVisible();
     await carlsenNakamura(page).click();
-    await expect(page.getByText(/Analysing your game… 12 of 40 moves/)).toBeVisible();
+    await expect(page.getByText(/Analysing your game… 6 of 20 moves/)).toBeVisible();
     await expect(page.getByText('Bc4').first()).toBeVisible();
   });
 
   test('a partly analysed game offers Continue analysis', async ({ page }) => {
     await openMyGames(page, { ...MOCKS, games: withStatus({ analysisStatus: 'PARTLY_ANALYZED', movesAnalysed: 18, movesTotal: 40 }) });
     const card = carlsenNakamura(page);
-    await expect(card.getByText('Partly analysed · 18 of 40 moves')).toBeVisible();
+    await expect(card.getByText('Partly analysed · 9 of 20 moves')).toBeVisible();
     await expect(card.getByRole('button', { name: /^View analysis$/ })).toBeVisible();
     const started = page.waitForRequest((r) => ANALYZE_REQUEST.test(r.url()) && r.method() === 'POST');
     await card.getByRole('button', { name: /^Continue analysis$/ }).click();
@@ -579,6 +582,7 @@ test.describe('Journey J04: agreed analysis details', () => {
   test('the best move shows without a placeholder when its evaluation is missing', async ({ page }) => {
     const noBestEval = { ...MOCK_GAME_ANALYSIS, plies: [{ ...MOCK_GAME_ANALYSIS.plies[0], bestEvalCp: null }, MOCK_GAME_ANALYSIS.plies[1]] };
     await openAnalysis(page, { ...MOCKS, gameAnalysis: noBestEval });
+    await page.getByTestId('move-detail').getByRole('button', { name: 'Show best move' }).click();
     await expect(page.getByText('Best move: Bb5')).toBeVisible();
     await expect(page.getByText(/\(-\)/)).toHaveCount(0);
   });
@@ -703,15 +707,15 @@ test.describe('Journey J04: agreed list size and guests', () => {
   });
 
   test('Next and Previous mistake, and the arrow keys, move between the mistakes', async ({ page }) => {
-    // 1. Two mistakes; the first (Bc4, best move Bb5) is open.
+    // 1. Two mistakes; the first (Bc4) is open.
     await openAnalysis(page);
-    await expect(page.getByText(/\bBb5\b/)).toBeVisible();
+    await expect(openMove(page, 'Bc4')).toBeVisible();
 
-    // 2. Next mistake opens the second (d3, best move O-O); the left arrow key goes back.
+    // 2. Next mistake opens the second (d3); the left arrow key goes back.
     await page.getByRole('button', { name: 'Next mistake' }).click();
-    await expect(page.getByText(/\bO-O\b/)).toBeVisible();
+    await expect(openMove(page, 'd3')).toBeVisible();
     await page.keyboard.press('ArrowLeft');
-    await expect(page.getByText(/\bBb5\b/)).toBeVisible();
+    await expect(openMove(page, 'Bc4')).toBeVisible();
   });
 
   test('"Whole game" steps through every move, and a move without an evaluation says so', async ({ page }) => {
@@ -736,14 +740,14 @@ test.describe('Journey J04: agreed list size and guests', () => {
   });
 
   test('reloading returns to the same game and the same move', async ({ page }) => {
-    // 1. Open the second mistake (d3, best move O-O).
+    // 1. Open the second mistake (d3).
     await openAnalysis(page);
     await page.getByText('d3').first().click();
-    await expect(page.getByText(/\bO-O\b/)).toBeVisible();
+    await expect(openMove(page, 'd3')).toBeVisible();
 
     // 2. After a reload the same game and move are open.
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByText(/\bO-O\b/)).toBeVisible();
+    await expect(openMove(page, 'd3')).toBeVisible();
   });
 
   test('while the analysis runs, new moves arrive without changing your selection or the list', async ({ page }) => {
@@ -768,15 +772,15 @@ test.describe('Journey J04: agreed list size and guests', () => {
     );
     await page.getByRole('button', { name: /Analyze/i }).first().click();
 
-    // 2. The first mistake (Bc4, best move Bb5) is open while the analysis shows its progress.
-    await expect(page.getByText('Analysing your game… 12 of 40 moves')).toBeVisible();
-    await expect(page.getByText(/\bBb5\b/)).toBeVisible();
+    // 2. The first mistake (Bc4) is open while the analysis shows its progress.
+    await expect(page.getByText('Analysing your game… 6 of 20 moves')).toBeVisible();
+    await expect(openMove(page, 'Bc4')).toBeVisible();
 
     // 3. A second mistake arrives: a quiet note appears, the open move stays, and the list keeps its order.
     moves = 2;
     await expect(page.getByText('1 new move')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/\bBb5\b/)).toBeVisible();
-    await expect(page.getByText(/\bO-O\b/)).toHaveCount(0);
+    await expect(openMove(page, 'Bc4')).toBeVisible();
+    await expect(openMove(page, 'd3')).toHaveCount(0);
   });
 
   test('a game opens at a given move from a link', async ({ page }) => {
@@ -785,9 +789,9 @@ test.describe('Journey J04: agreed list size and guests', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#game-analysis?game=game-101&ply=9', { waitUntil: 'domcontentloaded' });
 
-    // 2. The game opens on that move: the second mistake (d3, best move O-O).
+    // 2. The game opens on that move: the second mistake (d3).
     await expect(page.getByText(/carlsen vs nakamura/i)).toBeVisible();
-    await expect(page.getByText(/\bO-O\b/)).toBeVisible();
+    await expect(openMove(page, 'd3')).toBeVisible();
   });
 
   test('the board faces your side, and flip turns it', async ({ page }) => {

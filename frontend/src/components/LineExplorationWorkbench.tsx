@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
+import { fullMoves } from '@/utils/gameAnalysisFilters';
+import { plural } from '@/utils/plural';
 import { classifyEvaluationLoss, EVALUATION_LOSS_NAMES, evaluationLossName } from '@/utils/severityNames';
 import { ContinuationCandidate, ExplorationPlayMode } from '@/services/api';
 import { isSeriousMistake, type MoveVerdict } from '@/utils/moveJudgement';
@@ -573,7 +575,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                             </span>
                           ) : (lastContinuationCandidates.selected.pliesResolved != null && lastContinuationCandidates.selected.pliesResolved > 0) || (lastContinuationCandidates.selected.continuationSanMoves && lastContinuationCandidates.selected.continuationSanMoves.length > 0) ? (
                             <span data-mono className="text-caption text-emerald-300/80 bg-emerald-950/60 border border-emerald-700/50 px-1.5 py-0.5 rounded">
-                              +{lastContinuationCandidates.selected.pliesResolved ?? lastContinuationCandidates.selected.continuationSanMoves?.length} plies
+                              +{plural(fullMoves(lastContinuationCandidates.selected.pliesResolved ?? lastContinuationCandidates.selected.continuationSanMoves?.length ?? 0), 'move')}
                             </span>
                           ) : (() => {
                             const loss = lastContinuationCandidates.selected.evalLoss ?? 0;
@@ -623,7 +625,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                                     </span>
                                   ) : (alt.pliesResolved != null && alt.pliesResolved > 0) || (alt.continuationSanMoves && alt.continuationSanMoves.length > 0) ? (
                                     <span data-mono className="text-caption text-indigo-300 bg-indigo-950/60 border border-indigo-700/50 px-1.5 py-0.5 rounded">
-                                      +{alt.pliesResolved ?? alt.continuationSanMoves?.length} plies
+                                      +{plural(fullMoves(alt.pliesResolved ?? alt.continuationSanMoves?.length ?? 0), 'move')}
                                     </span>
                                   ) : (
                                     <span className="text-caption text-slate-400 bg-slate-800/60 border border-slate-700 px-1.5 py-0.5 rounded font-sans">

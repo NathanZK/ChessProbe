@@ -33,8 +33,9 @@ import {
 } from '@/services/api';
 import { soundService } from '@/services/soundService';
 import { useLineExploration, type PuzzleFeedbackState } from '@/hooks/useLineExploration';
-import { isSeriousMistake } from '@/utils/moveJudgement';
-import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
+import { isSeriousMistake, missesForcedMate } from '@/utils/moveJudgement';
+import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
+import { summaryLines, withResult, type PassResults } from '@/utils/passSummary';
 import { PUZZLE_TAG_NAMES } from '@/utils/severityNames';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { DEMO_MESSAGE, isDemo, reportDemoUnsupported } from '@/demo/demoMode';
@@ -89,16 +90,17 @@ type OneOff = Opened & {
   opener: TabType | null;
   list: Puzzle[];
   scoped?: boolean;
-  /** Whether each answered puzzle of a scoped queue was solved at its first answer, by puzzle id. */
-  firstAnswers?: Record<string, boolean>;
+  /** The list as opened, without the misses it has put back, and this pass through it. */
+  original: Puzzle[];
+  results: PassResults;
+  /** The set has ended: its summary stands in place of the board. */
+  done?: boolean;
   /** Restored from the link: history may hold nothing to go back to, so the way back opens the page. */
   restored?: boolean;
 };
 
 const turnOf = (fen: string) => (fen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE');
 
-/** The server writes a mate in N as 10000 - 10 * N centipawns. */
-const MATE_CP = 9000;
 /** The least pawns it stores as lost when a move lets a mate go. */
 const MISSED_MATE_LOSS = 8;
 
@@ -143,7 +145,7 @@ const WEAKNESS_BUTTON =
   'px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container hover:bg-surface-container-high text-caption text-on-surface cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
 /** What the page says when there is no puzzle to show, and the ways on from it. */
-function QueueMessage({ title, detail, icon: Icon, actions }: { title: string; detail?: string; icon: LucideIcon; actions: Array<[string, () => void]> }) {
+function QueueMessage({ title, lines = [], icon: Icon, actions }: { title: string; lines?: string[]; icon: LucideIcon; actions: Array<[string, () => void]> }) {
   return (
     <div className={NOTICE_PANEL}>
       <div aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-xl border border-outline-variant bg-surface-container-lowest shadow-inner">
@@ -151,7 +153,7 @@ function QueueMessage({ title, detail, icon: Icon, actions }: { title: string; d
       </div>
       <div>
         <h3 className="text-section font-bold text-on-surface">{title}</h3>
-        {detail && <p className="text-caption text-on-surface-variant mt-1">{detail}</p>}
+        {lines.map((line) => <p key={line} className="text-caption text-on-surface-variant mt-1">{line}</p>)}
       </div>
       <div className="flex justify-center gap-3">
         {actions.map(([label, onClick]) => (
@@ -485,7 +487,7 @@ function PracticeSession({
             lastMove: move,
             evalLoss: result.evalLoss,
             evalCp: toWhitePerspective(result.evalCp, from),
-            missedMate: result.bestEvalCp !== null && result.bestEvalCp >= MATE_CP && result.evalCp < MATE_CP,
+            missedMate: missesForcedMate(result),
             historicalInfo: { timesPlayed: 1, averageLoss: result.evalLoss },
           };
           miss(missed);
@@ -737,9 +739,10 @@ function PracticeSession({
               // Two caption lines are as tall as the Back button, so tags do not move the board.
               <div className="flex flex-col items-end leading-4">
                 <span className="text-primary font-bold">{queueLabel}</span>
-                {puzzle.tags && puzzle.tags.length > 0 && (
+                {(puzzle.weakness?.description || (puzzle.tags && puzzle.tags.length > 0)) && (
                   <span className="flex gap-2 text-on-surface-variant">
-                    {puzzle.tags.map((tag) => <span key={tag}>{PUZZLE_TAG_NAMES[tag]}</span>)}
+                    {puzzle.weakness?.description && <span>{weaknessSentence(puzzle.weakness.description)}</span>}
+                    {puzzle.tags?.map((tag) => <span key={tag}>{PUZZLE_TAG_NAMES[tag]}</span>)}
                   </span>
                 )}
               </div>
@@ -909,7 +912,8 @@ function PracticeSession({
 
       {/* Keyboard Shortcuts Micro-Bar */}
       <div className="flex flex-wrap items-center justify-between text-caption text-on-surface-variant border-t border-outline-variant/60 pt-2 px-1">
-        <span>&larr; Prev Move &bull; &rarr; Next Move &bull; X Flip{onNextPuzzle && <> &bull; &crarr; {nextLabel ?? 'Next Puzzle'}</>}</span>
+        {/* Enter moves on only from a solved puzzle. */}
+        <span>&larr; Prev Move &bull; &rarr; Next Move &bull; X Flip{onNextPuzzle && feedback.status === 'CORRECT' && <> &bull; &crarr; {nextLabel ?? 'Next Puzzle'}</>}</span>
         <span className="hidden sm:inline text-primary/80">&bull; Interactive analysis mode active</span>
       </div>
     </PracticeWorkspace>
@@ -1057,6 +1061,8 @@ export function PracticePuzzlesView({
         puzzle,
         index: from.index ?? 0,
         list: from.list ?? [puzzle],
+        original: from.list ?? [puzzle],
+        results: {},
         scoped: from.scoped,
         opener: from.opener === 'puzzles' ? null : from.opener,
         sanHistory: from.sanHistory,
@@ -1150,6 +1156,8 @@ export function PracticePuzzlesView({
     [openOneOff]
   );
 
+  /** This pass through the Practice Puzzles queue; a set opened elsewhere keeps its own. */
+  const [passed, setPassed] = useState<PassResults>({});
   const queueOutdatedRef = React.useRef(false);
   /** The queue whose place and waiting misses the next one keeps. */
   const carriedRef = React.useRef<typeof queue | null>(null);
@@ -1294,7 +1302,10 @@ export function PracticePuzzlesView({
           if (!restore && carried?.open) {
             const kept = carryOver(data, carried.items, carried.open.index);
             openQueued(kept.items, kept.index);
-          } else openQueued(data, restore ? resumeIndex(data, localStorage.getItem(PUZZLE_ID_KEY)) : 0);
+          } else {
+            setPassed({});
+            openQueued(data, restore ? resumeIndex(data, localStorage.getItem(PUZZLE_ID_KEY)) : 0);
+          }
           setEmptyReason(null);
           setLoadedPuzzleContext(puzzleContextKey);
         } else {
@@ -1359,16 +1370,6 @@ export function PracticePuzzlesView({
     setParked(requeueScoped);
   };
 
-  /** Only a puzzle's first answer counts towards the result of its weakness. */
-  const noteFirstAnswer = ({ puzzleId }: Puzzle, solved: boolean) => {
-    const noted = (practice: OneOff | null) =>
-      practice?.scoped && practice.list.some((item) => item.puzzleId === puzzleId)
-        ? { ...practice, firstAnswers: { [puzzleId]: solved, ...practice.firstAnswers } }
-        : practice;
-    setOneOff(noted);
-    setParked(noted);
-  };
-
   // Each position is a new set of controls, so focus is put back on the Prev / Next Puzzle button that was used.
   const focusTitleRef = React.useRef<string | null>(null);
   React.useLayoutEffect(() => {
@@ -1398,16 +1399,13 @@ export function PracticePuzzlesView({
     }
     const { list, scoped, opener } = oneOff;
     if (scoped && oneOff.index + delta >= list.length) {
-      // Done: the same way back as the button.
-      const answers = Object.values(oneOff.firstAnswers ?? {});
-      const solvedCount = answers.filter(Boolean).length;
-      if (opener) {
-        onReturnToTab?.(opener, {
-          solved: solvedCount,
-          missed: answers.length - solvedCount,
-          total: new Set(list.map((item) => item.puzzleId)).size,
-        });
-      }
+      // Done: the Library says how its weakness went, and what is next. A set opened elsewhere is summed up here.
+      const results = Object.values(oneOff.results);
+      const solved = results.filter(Boolean).length;
+      if (opener === 'weaknesses') {
+        onReturnToTab?.(opener, { solved, missed: results.length - solved, total: oneOff.original.length });
+      } else if (results.length > 0) setOneOff({ ...oneOff, done: true });
+      else if (opener) onReturnToTab?.(opener);
       return;
     }
     const index = (oneOff.index + delta + list.length) % list.length;
@@ -1426,15 +1424,45 @@ export function PracticePuzzlesView({
   else if (finished) queueStatus = 'finished';
   else if (!queued) queueStatus = 'empty';
   // One list, keyed, so a position keeps its state while it moves between being open and set aside.
-  const sessions: Opened[] = [queued, oneOff, parked].filter((item): item is Opened => item !== null);
+  const sessions: Opened[] = [queued, oneOff?.done ? null : oneOff, parked].filter((item): item is Opened => item !== null);
 
   const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt and renumbered.</p>;
   const toLibrary: [string, () => void] = ['Go to Weakness Library', () => onNavigateTab('weaknesses')];
   const toImport: [string, () => void] = ['Import Your Games Now', () => onNavigateTab('import')];
 
+  // A guest's answers are not stored, so nothing brings their misses forward.
+  const comesSooner = sessionStatus === 'authenticated' && Boolean(activeAccountId);
+
+  /** The summary a set opened elsewhere ends on. */
+  const setSummary = () => {
+    if (!oneOff?.done) return null;
+    const { original, results, opener } = oneOff;
+    const weakness = original[0]?.weakness;
+    const again = () => setOneOff({
+      ...oneOff, key: nextKey('practice'), index: 0, puzzle: original[0], list: original,
+      results: {}, done: false, sanHistory: undefined, historyStartFen: undefined,
+    });
+    const back: Array<[string, () => void]> = opener ? [[`Back to ${TAB_NAMES[opener]}`, () => onReturnToTab?.(opener)]] : [];
+    return (
+      <QueueMessage
+        icon={Trophy}
+        title={weakness ? weaknessName(weakness.clusterType, weakness.rank) : 'Practice set'}
+        lines={summaryLines(results, original, comesSooner)}
+        actions={[...back, ['Practise again', again]]}
+      />
+    );
+  };
+
   let message: React.ReactNode = null;
   if (queueStatus === 'finished') {
-    message = <QueueMessage icon={Trophy} title="You've practised every weakness." actions={[['Start again', () => { setRebuilt(false); startPass(); }], toLibrary]} />;
+    message = (
+      <QueueMessage
+        icon={Trophy}
+        title="You've practised every weakness."
+        lines={Object.keys(passed).length > 0 ? summaryLines(passed, queue.items, comesSooner) : []}
+        actions={[['Start again', () => { setRebuilt(false); startPass(); }], toLibrary]}
+      />
+    );
   } else if (queueStatus === 'empty') {
     if (!activeUsername) {
       // Until the session is known it is not known which of the two no-account lines applies.
@@ -1490,6 +1518,7 @@ export function PracticePuzzlesView({
           </div>
         )}
         {!oneOff && message}
+        {!hidden && setSummary()}
 
         {sessions.map((opened) => {
           const isOneOff = opened === oneOff;
@@ -1535,8 +1564,14 @@ export function PracticePuzzlesView({
               comesBack={inQueue || scoped}
               attempts={attempts}
               onAnswer={(attempt, move) => {
-                noteFirstAnswer(opened.puzzle, attempt.solved);
                 if (!attempt.solved) requeueMissed(opened.puzzle);
+                const { puzzleId } = opened.puzzle;
+                if (inQueue) setPassed((results) => withResult(results, puzzleId, attempt.solved));
+                // An answer can arrive after its set was put aside for Similar Positions.
+                const record = (set: OneOff | null) =>
+                  set?.key === opened.key ? { ...set, results: withResult(set.results, puzzleId, attempt.solved) } : set;
+                setOneOff(record);
+                setParked(record);
                 const context = contextFor(opened.puzzle);
                 if (context) void attempts.submit(attempt, move, context);
               }}

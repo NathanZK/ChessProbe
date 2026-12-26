@@ -60,16 +60,14 @@ class PreparationDepthControllerIntegrationTest : RecurringWeaknessApiFixture() 
         assertEquals(listOf(false, false), current(owner.account))
 
         val request = """{"accountId":"${owner.account.id}","rebuild":true}"""
-        val refused = exchange("/api/weaknesses/recurring/discover", HttpMethod.POST, owner.session, body = request)
-        assertEquals(HttpStatus.CONFLICT, refused.statusCode, refused.body)
-        assertEquals("PREPARATION_INCOMPLETE", objectMapper.readTree(refused.body).path("error").asText())
+        val started = exchange("/api/weaknesses/recurring/discover", HttpMethod.POST, owner.session, body = request)
+        assertEquals(HttpStatus.ACCEPTED, started.statusCode, started.body)
+        assertEquals("PREPARING", objectMapper.readTree(started.body).path("stage").asText())
 
         jdbcTemplate.update(
             "UPDATE position_continuation_artifact SET status = 'COMPLETED', lease_expires_at = NULL WHERE config_hash = ?",
             coordinator.config(12).configHash,
         )
-        val started = exchange("/api/weaknesses/recurring/discover", HttpMethod.POST, owner.session, body = request)
-        assertEquals(HttpStatus.ACCEPTED, started.statusCode, started.body)
         val jobId = UUID.fromString(objectMapper.readTree(started.body).path("jobId").asText())
         check(recurringWeaknessDiscoveryService!!.awaitJobCompletion(jobId, timeoutMs = 30_000)) { "job did not finish" }
 

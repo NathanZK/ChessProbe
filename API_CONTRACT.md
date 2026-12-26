@@ -552,6 +552,9 @@ without both rates or with a zero rate before. `trend` is `INSUFFICIENT_DATA` wh
 **The two lists are not comparable:** exact positions count an unevaluated occurrence as not a mistake; clusters leave it
 out of the rates.
 
+- `GET /api/progress/practice?accountId=&since=<ISO-8601 instant>` returns `{practised, solvedFirstTime, missed}`:
+  distinct positions the caller attempted on the account from `since`, cancelled attempts aside; a position is solved
+  first time when its first such attempt is solved, and missed otherwise. `400` for a missing or malformed `since`.
 - `GET /api/progress/positions?accountId=&page=0&size=50` returns `{page, size, totalElements, totalPages, hasNext,
   positions[]}`: one row per practised position and colour with `positionId`, `playerColor`, `fen`, `headlineBand`,
   `rateBefore`, `rateNow`, `change`, `trend`, `gamesBefore`, `gamesAfter`, `undatedExcluded`. Figures equal
@@ -561,7 +564,10 @@ out of the rates.
   snapshots that has a solved member: `clusterId`, `clusterType`, `rank` (per type: a cluster listed by
   `GET /api/weaknesses/recurring` has its position in that list), `headlineBand`, `rateBefore`, `rateNow`, `change`, `trend`, `gamesBefore`, `gamesAfter`,
   `evaluatedOccurrences`, `unevaluatedOccurrences`, `undatedExcluded`. Ties order by `clusterType`, then `rank`.
-  Occurrence counts cover dated games. With nothing evaluated, `headlineBand` and the rates are null.
+  Occurrence counts cover dated games. With nothing evaluated, `headlineBand` and the rates are null. `description`
+  is the weakness's, as in `GET /api/weaknesses/recurring` and each puzzle's `weakness`: `{phase, playerColor,
+  typicalMove}` from the newest occurrence of each mistake position, `phase` and `playerColor` null unless two thirds
+  share them; null for a cluster that is not a `RECURRING_WEAKNESS`.
 - `GET /api/progress/weaknesses/{clusterId}?accountId=` returns `{clusterId, baseline, points[], currentIntervalState,
   undatedExcluded}`. The baseline and each point have `startedAt`, `inaccuracyRate`, `mistakeRate`, `blunderRate`,
   `playedWellRate` (exclusive shares of evaluated occurrences, null when none), `evaluatedOccurrences` and `games`.
@@ -1251,9 +1257,9 @@ Starts an asynchronous job. Requires the CSRF header.
 ```
 Without `rebuild`, a type that already has clusters is reused (an empty build made before any games were imported is
 replaced). With `rebuild: true` the targeted types are generated again. Each type's new clusters replace its old ones as
-soon as that type is generated; until then, and after a failed or cancelled generation, the old ones stay. A job that
-would generate anything is refused with `409` and `error: "PREPARATION_INCOMPLETE"` while positions are still being
-prepared. Unknown properties are
+soon as that type is generated; until then, and after a failed or cancelled generation, the old ones stay. While
+positions are still being prepared, a job that would generate anything is accepted and waits in stage `PREPARING` until
+they are ready, then builds; it can be cancelled meanwhile. Unknown properties are
 ignored. Imports and analyses never start a job.
 
 #### `202 Accepted`
@@ -1301,7 +1307,7 @@ Responses:
 
 #### `200 OK`
 The job response above, without `guestAccessToken`. `status` is `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED` or
-`CANCELLED`; `stage` is `INITIALIZING`, `CLUSTERING`, `COMPLETE`, `FAILED` or `CANCELLED`. `failedClusterTypes` lists
+`CANCELLED`; `stage` is `PREPARING`, `INITIALIZING`, `CLUSTERING`, `COMPLETE`, `FAILED` or `CANCELLED`. `failedClusterTypes` lists
 the types whose clusters were not replaced: the job is `COMPLETED` with a `warningMessage` if another type succeeded or
 was reused, otherwise `FAILED` with an `errorMessage`. `finishedClusterTypes` lists the types whose new or reused
 clusters are served, and `currentClusterType` the one being built (`null` otherwise). Jobs are held in memory, so a restart forgets them.

@@ -12,7 +12,7 @@ import {
 } from '@/utils/blindfoldGameState';
 import { moveEvaluationService } from '@/services/continuationService';
 import { formatPawnLoss } from '@/utils/formatters';
-import { isSeriousMistake, judgeMove, refusedMoveMessage, type MoveVerdict } from '@/utils/moveJudgement';
+import { isSeriousMistake, judgeMove, missesForcedMate, refusedMoveMessage, type MoveVerdict } from '@/utils/moveJudgement';
 import { evaluationLossName, classifyEvaluationLoss } from '@/utils/severityNames';
 import type { MoveEvaluationResponse } from '@/services/api';
 
@@ -134,7 +134,7 @@ export function useBlindfoldSession(requestChessProbeMove: RequestChessProbeMove
       ? judgeMove({ evalLoss: res.evalLoss, evalCp: res.evalCp, isBest: san === res.bestMove })
       : 'unscored';
     if (isSeriousMistake(verdict)) {
-      commit({ ...current, isEvaluating: false, refusal: refusedMoveMessage(loss) });
+      commit({ ...current, isEvaluating: false, refusal: refusedMoveMessage(loss, res !== null && missesForcedMate(res)) });
       return;
     }
     const unscored = verdict === 'unscored';
