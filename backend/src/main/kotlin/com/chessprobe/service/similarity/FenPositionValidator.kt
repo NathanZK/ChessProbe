@@ -1,7 +1,6 @@
 package com.chessprobe.service.similarity
 
 import com.chessprobe.service.GameParserService
-import com.chessprobe.similarity.PositionDocument
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Piece
 import com.github.bhlangonijr.chesslib.PieceType
@@ -19,7 +18,7 @@ class FenPositionValidator {
      * The hash of a user-supplied [fen] after [validateOrthodoxFen]: the key of `position.hash`, so move counters do
      * not matter and a typed-in position matches the stored one.
      */
-    fun positionHash(fen: String): String = GameParserService.generateHash(PositionDocument.canonicalizeFen(validateOrthodoxFen(fen)))
+    fun positionHash(fen: String): String = GameParserService.generateHash(validateOrthodoxFen(fen))
 
     /**
      * Returns [fen] trimmed when it is a loadable standard-chess FEN, otherwise throws.

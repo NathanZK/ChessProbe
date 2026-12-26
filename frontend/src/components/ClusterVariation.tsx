@@ -8,7 +8,7 @@ import { analyzePosition, type ClusterMemberPosition, type PositionOccurrence } 
 import { errorMessageOf } from '@/utils/errorMessage';
 import { plural } from '@/utils/plural';
 
-const NOT_CONFIRMED = 'Deeper analysis did not confirm a mistake here, so there is nothing to practise.';
+const NOT_CONFIRMED = 'The analysis for practice did not confirm a mistake here, so there is nothing to practise.';
 
 /** Newest first, undated last. */
 const newestFirst = (rows: PositionOccurrence[]) => {

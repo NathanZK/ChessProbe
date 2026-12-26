@@ -41,22 +41,13 @@ class RelationalPawnTokenExtractor : PositionTokenExtractor {
         includeReachability: Boolean,
     ): PositionDocument {
         val terms = extractTerms(fen, includeReachability)
-        val canonicalFen = canonicalizeFen(fen)
+        val canonicalFen = PositionDocument.canonicalizeFen(fen)
         return PositionDocument(
             positionId = positionId,
             fen = fen,
             canonicalFen = canonicalFen,
             terms = terms,
         )
-    }
-
-    private fun canonicalizeFen(fen: String): String {
-        val fields = fen.trim().split("\\s+".toRegex())
-        return if (fields.size >= 4) {
-            "${fields[0]} ${fields[1]} ${fields[2]} ${fields[3]}"
-        } else {
-            fen.trim()
-        }
     }
 
     private fun extractPiecePlacements(

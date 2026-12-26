@@ -72,20 +72,20 @@ function useVariationPages(clusterId: string, accountId: string | undefined, ena
     supersededRef.current = onSuperseded;
   });
 
-  /** Reads the pages asked for so far. False when a rebuild has replaced the cluster. */
-  const read = useCallback(async (): Promise<boolean> => {
+  /** Reads the pages asked for so far. Null when a rebuild has replaced the cluster. */
+  const read = useCallback(async (): Promise<Loaded | null> => {
     const mine = ++readRef.current;
     const pages = pagesRef.current;
     try {
-      const next = await fetchClusterPositionPages(clusterId, { accountId }, 0, pages);
-      if (mine === readRef.current) setLoaded({ ...next, pages });
+      const next = { ...await fetchClusterPositionPages(clusterId, { accountId }, 0, pages), pages };
+      if (mine === readRef.current) setLoaded(next);
+      return next;
     } catch (err: unknown) {
-      if (mine !== readRef.current) return true;
+      if (mine !== readRef.current) return null;
       if (errorMessageOf(err) !== 'CLUSTER_SUPERSEDED') throw err;
       supersededRef.current();
-      return false;
+      return null;
     }
-    return true;
   }, [clusterId, accountId]);
 
   const load = useCallback(async () => {
@@ -137,8 +137,19 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
     cluster.playedWellPositionCount > 0 && `${cluster.playedWellPositionCount} played well`,
     cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} not checked`,
   ].filter(Boolean);
-  const reread = async () => {
-    if (await rereadPages()) onAnalysed?.();
+  const [withdrawn, setWithdrawn] = useState<string | null>(null);
+  const withdrawnRef = useRef<HTMLParagraphElement>(null);
+  // The button that was pressed goes with its variation, so focus moves to what replaced it.
+  useEffect(() => {
+    if (withdrawn) withdrawnRef.current?.focus();
+  }, [withdrawn]);
+  const reread = async (positionId: string) => {
+    const next = await rereadPages();
+    if (!next) return;
+    // Costlier mistakes found meanwhile can also push it past the pages read; then the total does not fall.
+    const gone = next.positions.every((position) => position.positionId !== positionId);
+    setWithdrawn(gone && (!next.hasNext || next.total < (loaded?.total ?? 0)) ? positionId : null);
+    onAnalysed?.();
   };
 
   const failure = <StatusBanner variant="error" message={`Failed to load variations: ${error}`} action={{ label: 'Retry', onClick: retry }} />;
@@ -163,6 +174,11 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
           </button>
         </div>
         {hidden.length > 0 && <p className="text-caption text-on-surface-variant">{`Hidden: ${hidden.join(', ')}.`}</p>}
+        {withdrawn && (
+          <p ref={withdrawnRef} tabIndex={-1} role="status" className="text-caption text-on-surface">
+            Deeper analysis did not confirm that mistake, so it no longer counts.
+          </p>
+        )}
         {practiceError && <StatusBanner variant="error" message={practiceError} />}
         {signInHref ? (
           <div className="space-y-3 py-10 text-center">
@@ -195,7 +211,7 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
                   position={position}
                   accountId={confirmed ? accountId : undefined}
                   onPractice={confirmed ? () => onPractice(position.positionId) : undefined}
-                  onAnalysed={reread}
+                  onAnalysed={() => reread(position.positionId)}
                   onFindSimilar={onFindSimilar && (() => onFindSimilar(position.fen))}
                 />
               ))}

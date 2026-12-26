@@ -49,7 +49,8 @@ function useStoredClusters({ accountId, username }: Account, onLoaded?: (cluster
     []
   );
 
-  const load = useCallback(async () => {
+  /** Reads the library again; returns its clusters, unless the read failed or a newer one replaced it. */
+  const load = useCallback(async (): Promise<RecurringWeaknessResponse[] | undefined> => {
     const read = ++readRef.current;
     setLoadError(null);
     try {
@@ -60,6 +61,8 @@ function useStoredClusters({ accountId, username }: Account, onLoaded?: (cluster
       if (read !== readRef.current) return;
       setLibrary({ clusters, freshness });
       onLoadedRef.current?.(clusters);
+      setIsLoading(false);
+      return clusters;
     } catch (err: unknown) {
       if (read !== readRef.current) return;
       console.error('Failed to load recurring weaknesses:', err);
@@ -76,7 +79,7 @@ function useStoredClusters({ accountId, username }: Account, onLoaded?: (cluster
 }
 
 /** The job being followed, with the token that authorizes a guest's (status reads omit it). */
-function useFollowedJob({ accountId, username }: Account, reload: () => Promise<void>) {
+function useFollowedJob({ accountId, username }: Account, reload: () => Promise<unknown>) {
   const [job, setJob] = useState<RecurringDiscoveryJobResponse | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);

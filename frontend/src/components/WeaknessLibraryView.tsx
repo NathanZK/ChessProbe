@@ -61,7 +61,8 @@ export const MORE_GAMES_HINT = 'Import a longer period to give ChessProbe more g
 export const NOTHING_TO_PRACTISE = 'No verified engine solutions available to practice for this cluster.';
 
 /** How many of its costliest mistakes "Practice" analyses for a weakness that has no engine answer yet. */
-const NONE_CONFIRMED = 'Deeper analysis did not confirm its costliest mistakes, so there is nothing to practise yet. See variations to analyse others.';
+const NONE_CONFIRMED = 'The analysis for practice did not confirm its costliest mistakes, so there is nothing to practise yet. See variations to analyse others.';
+const NO_LONGER_WEAKNESS = 'Deeper analysis did not confirm some of its mistakes. Too few are left to call it a weakness, so it moved to "Other patterns".';
 
 /** What pressing the offered build button does during preparation; null when none is offered. */
 function buildNow(freshness: ClusterFreshnessResponse | undefined): string | null {
@@ -219,8 +220,14 @@ function Library({
       const queue = await fetchPuzzles((accountId ?? username) as string, { clusterId });
       if (isStale()) return;
       const puzzle = queue[positionId ? queue.findIndex((item) => item.puzzleId === positionId) : 0];
-      if (!puzzle) setPracticeError(stopped ?? (analyses ? NONE_CONFIRMED : NOTHING_TO_PRACTISE));
-      else onSelectPractice(puzzle, queue, { practisedClusterId: clusterId, openClusterId: from ?? undefined });
+      if (!puzzle) {
+        // The mistakes just analysed and not confirmed no longer count, which can end the weakness.
+        const now = analyses ? await state.load() : undefined;
+        if (isStale()) return;
+        const demoted = now?.some((c) => c.clusterId === clusterId && c.classification !== 'RECURRING_WEAKNESS');
+        if (demoted) setPracticeError(NO_LONGER_WEAKNESS);
+        else setPracticeError(stopped ?? (analyses ? NONE_CONFIRMED : NOTHING_TO_PRACTISE));
+      } else onSelectPractice(puzzle, queue, { practisedClusterId: clusterId, openClusterId: from ?? undefined });
     } catch (err: unknown) {
       if (isStale()) return;
       const message = errorMessageOf(err) ?? 'Failed to launch practice for this cluster.';
