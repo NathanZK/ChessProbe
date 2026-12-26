@@ -6,6 +6,7 @@ import com.chessprobe.domain.PlayerColor
 import com.chessprobe.domain.TimeControl
 import com.chessprobe.domain.clustering.ClusterType
 import com.chessprobe.dto.ContinuationResponse
+import com.chessprobe.dto.MistakeExplanationResponse
 import com.chessprobe.dto.MoveEvaluationResponse
 import com.chessprobe.dto.PuzzleResponse
 import com.chessprobe.dto.PuzzleTag
@@ -15,6 +16,7 @@ import com.chessprobe.service.MoveEvaluationService
 import com.chessprobe.service.TrainingAttemptService
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.continuation.ContinuationService
+import com.chessprobe.service.explanation.MistakeExplanationService
 import com.chessprobe.service.weakness.ClusterPuzzleService
 import com.chessprobe.service.weakness.PuzzleAccount
 import com.chessprobe.service.weakness.PuzzleFilter
@@ -40,6 +42,7 @@ class PuzzleController(
     private val continuationService: ContinuationService? = null,
     private val moveEvaluationService: MoveEvaluationService? = null,
     private val trainingAttemptService: TrainingAttemptService? = null,
+    private val mistakeExplanationService: MistakeExplanationService? = null,
 ) {
     /**
      * Returns one page of the practice queue: the member positions of the account's active Structural and Dynamic
@@ -128,6 +131,19 @@ class PuzzleController(
         val response = requireNotNull(moveEvaluationService).evaluateMove(fen = fen, move = move)
         return ResponseEntity.ok(response)
     }
+
+    /**
+     * Returns the opponent's strongest reply to the mistake [move] (SAN) in [fen], with the moves after it, or an empty
+     * reply when none is sure or worth showing. Blocks on the engine for some seconds; ask only after the player has
+     * answered. 400 for an unloadable FEN or an illegal move, 503 without an engine or when too many ask at once. No
+     * session required.
+     */
+    @GetMapping("/puzzles/explain-mistake")
+    fun explainMistake(
+        @RequestParam fen: String,
+        @RequestParam move: String,
+    ): ResponseEntity<MistakeExplanationResponse> =
+        ResponseEntity.ok(requireNotNull(mistakeExplanationService).explain(fen = fen, move = move))
 
     /**
      * Saves a training attempt under its client-supplied attempt id and returns what was stored; requires the

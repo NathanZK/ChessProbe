@@ -834,6 +834,34 @@ export async function evaluateMove(
 }
 
 
+/** The one idea behind a mistake; `move` is the opponent's reply, or the better move for an idea that reveals it. */
+export interface MistakeIdea {
+  kind: 'ALLOWS_MATE' | 'MISSED_MATE' | 'MOVED_INTO_CAPTURE' | 'LEFT_ATTACKED' | 'ALLOWS_FORK' | 'MISSED_CAPTURE' | 'MISSED_FORK';
+  move: string;
+  piece: string | null;
+  square: string | null;
+  forPawn: boolean;
+  targets: string[];
+  mateIn: number | null;
+  revealsBestMove: boolean;
+}
+
+export interface MistakeExplanation {
+  /** The opponent's strongest answer and the moves after it, in SAN; empty when none is sure. */
+  reply: string[];
+  idea: MistakeIdea | null;
+}
+
+/** What playing `move` in `fen` allowed or missed; null when it could not be asked. */
+export async function explainMistake(fen: string, move: string): Promise<MistakeExplanation | null> {
+  try {
+    const response = await apiFetch(`${API_BASE_URL}/puzzles/explain-mistake?fen=${encodeURIComponent(fen)}&move=${encodeURIComponent(move)}`);
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches [url] and returns its body as a JSON array, throwing on any load
  * failure so callers can distinguish a genuine failure from an empty success.

@@ -82,6 +82,10 @@ interface PuzzleFeedbackPanelProps {
   feedback: FeedbackState;
   /** A miss is put back into the queue being practised. */
   comesBack?: boolean;
+  /** What the miss on screen allowed. */
+  mistakeReply?: React.ReactNode;
+  /** What an earlier wrong answer missed; it names the best move, so it is only said once that is found. */
+  missed?: { what: string; next: string };
   /** The user's answers are counted; a guest's are not. */
   countsAttempts?: boolean;
   onPreviousPuzzle?: () => void;
@@ -165,6 +169,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   puzzle,
   feedback,
   comesBack = false,
+  mistakeReply,
+  missed,
   countsAttempts = true,
   onPreviousPuzzle,
   onNextPuzzle,
@@ -526,6 +532,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
             </div>
           </div>
 
+          {missed && feedback.missReason === 'miss' && (
+            <p className="text-caption text-slate-200">{`${missed.what} Next time: ${missed.next}`}</p>
+          )}
           {feedback.missReason && (
             <p className="text-caption font-semibold text-amber-300">
               {missExplanation(feedback.missReason, countsAttempts, comesBack)}
@@ -667,6 +676,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               </p>
             </div>
           </div>
+          {mistakeReply}
           {((onEnterExploration && feedback.lastMove) || onToggleBlindfold || onRetryPuzzle) && (
             <div data-testid="exploration-actions" className="flex items-center space-x-2 mt-2">
               {renderRetryButton()}
@@ -703,6 +713,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
             </div>
           </div>
 
+          {mistakeReply}
           {renderComparison(false)}
 
           {((onEnterExploration && feedback.lastMove) || onToggleBlindfold || onRetryPuzzle) && (

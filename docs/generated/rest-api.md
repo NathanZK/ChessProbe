@@ -2,7 +2,7 @@
 
 # REST API reference (generated)
 
-42 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
+43 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
 This lists what the code maps; behaviour and access rules are documented by hand in
 [`API_CONTRACT.md`](../../API_CONTRACT.md) and the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -48,6 +48,7 @@ CSRF and filter rules are not visible here.
 | GET | `/api/puzzles/continuation` | [PuzzleController](#puzzlecontroller) |
 | GET | `/api/puzzles/evaluate-move` | [PuzzleController](#puzzlecontroller) |
 | POST | `/api/puzzles/events` | [PuzzleEventController](#puzzleeventcontroller) |
+| GET | `/api/puzzles/explain-mistake` | [PuzzleController](#puzzlecontroller) |
 | GET | `/api/puzzles/{positionId}/attempt-count` | [PuzzleEventController](#puzzleeventcontroller) |
 | POST | `/api/register` | [AuthController](#authcontroller) |
 | GET | `/api/similarity/preparation` | [PreparationController](#preparationcontroller) |
@@ -189,6 +190,7 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/PuzzleController.kt`
 | GET | `/api/puzzles` | `getPuzzles` | query `platform` (Platform, optional)<br>query `username` (String, optional)<br>query `accountId` (UUID, optional)<br>query `playerColor` (PlayerColor, optional)<br>query `clusterId` (UUID, optional)<br>query `clusterType` (ClusterType, optional)<br>query `tag` (List<PuzzleTag>, optional)<br>query `timeControl` (TimeControl, optional)<br>query `minMistakeCount` (Int, optional, default `0`)<br>query `limit` (Int, optional, default `5`)<br>query `page` (Int, optional, default `0`)<br>query `queueStartedAt` (Instant, optional) |  | ResponseEntity&lt;List&lt;[PuzzleResponse](#puzzleresponse)&gt;&gt; | optional |
 | GET | `/api/puzzles/continuation` | `getContinuation` | query `fen` (String)<br>query `mode` (ContinuationMode, optional, default `ENGINE`) |  | ResponseEntity&lt;[ContinuationResponse](#continuationresponse)&gt; | not bound |
 | GET | `/api/puzzles/evaluate-move` | `evaluateMove` | query `fen` (String)<br>query `move` (String) |  | ResponseEntity&lt;[MoveEvaluationResponse](#moveevaluationresponse)&gt; | not bound |
+| GET | `/api/puzzles/explain-mistake` | `explainMistake` | query `fen` (String)<br>query `move` (String) |  | ResponseEntity&lt;[MistakeExplanationResponse](#mistakeexplanationresponse)&gt; | not bound |
 | POST | `/api/puzzles/attempt` | `submitTrainingAttempt` |  | [TrainingAttemptRequest](#trainingattemptrequest) | ResponseEntity&lt;[TrainingAttemptResponse](#trainingattemptresponse)&gt; | optional |
 
 ### PuzzleEventController
@@ -321,6 +323,12 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `id` | UUID | no |  |  |
 | `platform` | String | no |  |  |
 | `username` | String | no |  |  |
+
+### ChessIdeaKind
+
+`enum class` in [`backend/src/main/kotlin/com/chessprobe/service/explanation/MistakeExplainer.kt`](../../backend/src/main/kotlin/com/chessprobe/service/explanation/MistakeExplainer.kt)
+
+Values: `ALLOWS_MATE`, `MISSED_MATE`, `MOVED_INTO_CAPTURE`, `LEFT_ATTACKED`, `ALLOWS_FORK`, `MISSED_CAPTURE`, `MISSED_FORK`
 
 ### ClusterFreshnessResponse
 
@@ -745,6 +753,30 @@ Values: `CHESS_COM_UNREACHABLE`, `CHESS_COM_BUSY`, `PLAYER_NOT_FOUND`, `INTERRUP
 | `totalElements` | Long | no |  |  |
 | `totalPages` | Int | no |  |  |
 | `hasNext` | Boolean | no |  |  |
+
+### MistakeExplanationResponse
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/MistakeExplanationResponse.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/MistakeExplanationResponse.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `reply` | List&lt;String&gt; | no | yes |  |
+| `idea` | [MistakeIdea](#mistakeidea)? | yes | yes |  |
+
+### MistakeIdea
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/MistakeExplanationResponse.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/MistakeExplanationResponse.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `kind` | [ChessIdeaKind](#chessideakind) | no |  |  |
+| `move` | String | no |  |  |
+| `piece` | String? | yes |  |  |
+| `square` | String? | yes |  |  |
+| `forPawn` | Boolean | no |  |  |
+| `targets` | List&lt;String&gt; | no |  |  |
+| `mateIn` | Int? | yes |  |  |
+| `revealsBestMove` | Boolean | no |  |  |
 
 ### MoveBreakdown
 
