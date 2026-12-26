@@ -27,7 +27,7 @@ class DynamicContinuationCoordinatorVerdictTest {
     private val queuedLine = UUID.randomUUID()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
             on { findById(any()) } doReturn Optional.empty<Position>()
         }
 

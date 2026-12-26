@@ -10,11 +10,13 @@ import com.chessprobe.domain.clustering.PositionContinuationStatus
 import com.chessprobe.domain.clustering.PositionMoveVerdict
 import com.chessprobe.domain.clustering.TacticalResolutionStatus
 import com.chessprobe.domain.continuation.TerminationReason
+import com.chessprobe.repository.ChessAccountRepository
 import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
 import com.chessprobe.service.StockfishService
+import com.chessprobe.service.similarity.DynamicSimilarityCache
 import com.chessprobe.service.similarity.PreparationState
 import com.chessprobe.service.similarity.SimilarityPreparationService
 import com.chessprobe.testsupport.AbstractContinuationPreparationTest
@@ -38,6 +40,9 @@ private const val DEPTH = 10
 
 /** Judging played moves at preparation depth, against PostgreSQL with a scripted engine. */
 class MoveVerdictServiceTest : AbstractContinuationPreparationTest() {
+    @Autowired
+    private lateinit var accountRepository: ChessAccountRepository
+
     @Autowired
     private lateinit var verdictRepository: PositionMoveVerdictRepository
 
@@ -279,9 +284,11 @@ class MoveVerdictServiceTest : AbstractContinuationPreparationTest() {
             SimilarityPreparationService(
                 artifactRepository,
                 occurrenceRepository,
-                mock { on { defaultConfigHash }.thenReturn(configHash) },
+                mock { on { config(any()) }.thenReturn(PreparationConfig(DEPTH, configHash, 1000)) },
                 transactionTemplate,
                 verdictRepository,
+                accountRepository,
+                DynamicSimilarityCache(),
             )
 
         judge()
@@ -308,7 +315,15 @@ class MoveVerdictServiceTest : AbstractContinuationPreparationTest() {
                 moveVerdictService = service,
             ).also { coordinator = it }
         val preparation =
-            SimilarityPreparationService(artifactRepository, occurrenceRepository, worker, transactionTemplate, verdictRepository)
+            SimilarityPreparationService(
+                artifactRepository,
+                occurrenceRepository,
+                worker,
+                transactionTemplate,
+                verdictRepository,
+                accountRepository,
+                DynamicSimilarityCache(),
+            )
 
         preparation.prepare(account.id)
 

@@ -91,6 +91,19 @@ class RecurringWeaknessDiscoveryServiceTest {
     }
 
     @Test
+    fun `a depth change is refused while a job runs and allowed once it has finished`() {
+        val release = CompletableFuture<PositionClusterSnapshot>()
+        `when`(clusteringService.generateClusterSnapshot(testAccount.id, ClusterType.STRUCTURAL, false)).thenReturn(release)
+        val job = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest(clusterType = ClusterType.STRUCTURAL))
+
+        assertThrows(DiscoveryJobConflictException::class.java) { service.whileNoJobRuns(testAccount.id) {} }
+        release.complete(snapshot(ClusterType.STRUCTURAL))
+        assertTrue(service.awaitJobCompletion(job.jobId, timeoutMs = 5000))
+
+        assertEquals("changed", service.whileNoJobRuns(testAccount.id) { "changed" })
+    }
+
+    @Test
     fun `a failed promotion fails the job and reports the generated types`() {
         givenGeneration(ClusterType.STRUCTURAL)
         `when`(clusteringService.promoteSnapshots(org.mockito.kotlin.any())).thenThrow(IllegalStateException("constraint"))

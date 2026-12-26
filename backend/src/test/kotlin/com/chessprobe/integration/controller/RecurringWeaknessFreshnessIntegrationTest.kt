@@ -115,6 +115,19 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     }
 
     @Test
+    fun `a build from another preparation is not current, even with no cluster to show`() {
+        val owner = owner()
+        snapshot(owner.account, ClusterType.STRUCTURAL)
+        snapshot(owner.account, ClusterType.DYNAMIC, configHash = "earlier-engine")
+
+        val types = freshness(owner.account).path("types")
+
+        assertTrue(types.path("STRUCTURAL").path("current").asBoolean(), "an unrecorded configuration is the default one")
+        assertTrue(types.path("STRUCTURAL").path("preparationDepth").isNull)
+        assertFalse(types.path("DYNAMIC").path("current").asBoolean())
+    }
+
+    @Test
     fun `new games are counted as soon as they are imported and return to zero after a rebuild`() {
         val owner = owner()
         discover(owner.account)

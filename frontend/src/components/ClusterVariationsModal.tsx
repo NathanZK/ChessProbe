@@ -96,7 +96,13 @@ export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose
     cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} not checked`,
   ].filter(Boolean);
   const reread = async () => {
-    setPositions(await fetchAllClusterPositions(cluster.clusterId, { accountId }));
+    try {
+      setPositions(await fetchAllClusterPositions(cluster.clusterId, { accountId }));
+    } catch (err: unknown) {
+      if (errorMessageOf(err) !== 'CLUSTER_SUPERSEDED') throw err;
+      supersededRef.current();
+      return;
+    }
     onAnalysed?.();
   };
 

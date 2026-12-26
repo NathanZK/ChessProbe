@@ -103,6 +103,26 @@ class RecurringWeaknessDiscoveryService(
 ) {
     private val jobs = ConcurrentHashMap<UUID, DiscoveryJobState>()
     private val activeAccountJobs = ConcurrentHashMap<UUID, UUID>()
+    private val accountLocks = ConcurrentHashMap<UUID, Any>()
+
+    private fun lockFor(accountId: UUID) = accountLocks.computeIfAbsent(accountId) { Any() }
+
+    /**
+     * Runs [action] while no discovery job of account [accountId] is active; none can start until it returns.
+     *
+     * @throws DiscoveryJobConflictException if a job is active.
+     */
+    fun <T> whileNoJobRuns(
+        accountId: UUID,
+        action: () -> T,
+    ): T =
+        synchronized(lockFor(accountId)) {
+            val active = activeAccountJobs[accountId]?.let { jobs[it] }
+            if (active != null && !active.status.isTerminal()) {
+                throw DiscoveryJobConflictException("An active discovery job is already in progress for account $accountId")
+            }
+            action()
+        }
 
     /**
      * Registers a QUEUED job and starts its pipeline asynchronously; returns immediately.
@@ -119,7 +139,6 @@ class RecurringWeaknessDiscoveryService(
         request: RecurringDiscoveryRequest,
         initiatorUserId: UUID? = null,
     ): RecurringDiscoveryJobResponse {
-        requirePreparation(account.id, request)
         val jobId = UUID.randomUUID()
         val jobState =
             DiscoveryJobState(
@@ -128,28 +147,37 @@ class RecurringWeaknessDiscoveryService(
                 initiatorUserId = initiatorUserId,
                 guestAccessToken = if (initiatorUserId == null) newGuestAccessToken() else null,
             )
-
-        synchronized(activeAccountJobs) {
-            val existingJobId = activeAccountJobs[account.id]
-            if (existingJobId != null) {
-                val existing = jobs[existingJobId]
-                if (existing != null && !existing.status.isTerminal()) {
-                    // A signed-in caller reaching here already owns the account (resolvePrivateRead), so a
-                    // guest-started job must not lock them out (#832): it is pre-empted instead.
-                    if (initiatorUserId != null && existing.initiatorUserId == null) {
-                        markCancelled(existing)
-                    } else {
-                        throw DiscoveryJobConflictException("An active discovery job is already in progress for account ${account.id}")
-                    }
-                }
-            }
-            jobs[jobId] = jobState
-            activeAccountJobs[account.id] = jobId
+        // Checked and registered together, so the depth cannot change between the two.
+        synchronized(lockFor(account.id)) {
+            requirePreparation(account.id, request)
+            register(jobState)
         }
         val initialResponse = toResponse(jobState, includeGuestAccessToken = true)
 
         executor.submit { runPipeline(jobState, account, request) }
         return initialResponse
+    }
+
+    private fun register(jobState: DiscoveryJobState) {
+        val accountId = jobState.accountId
+        val jobId = jobState.jobId
+        synchronized(activeAccountJobs) {
+            val existingJobId = activeAccountJobs[accountId]
+            if (existingJobId != null) {
+                val existing = jobs[existingJobId]
+                if (existing != null && !existing.status.isTerminal()) {
+                    // A signed-in caller reaching here already owns the account (resolvePrivateRead), so a
+                    // guest-started job must not lock them out (#832): it is pre-empted instead.
+                    if (jobState.initiatorUserId != null && existing.initiatorUserId == null) {
+                        markCancelled(existing)
+                    } else {
+                        throw DiscoveryJobConflictException("An active discovery job is already in progress for account $accountId")
+                    }
+                }
+            }
+            jobs[jobId] = jobState
+            activeAccountJobs[accountId] = jobId
+        }
     }
 
     private fun requirePreparation(

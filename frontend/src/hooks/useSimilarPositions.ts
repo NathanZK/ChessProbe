@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchSimilarPositions, type SimilarPositionResult } from '@/services/api';
+import { fetchSimilarPositions, type SimilarPositionsResponse } from '@/services/api';
 import type { SimilarPrefs } from '@/utils/browserStores';
 import type { SimilarLevel } from '@/utils/severityNames';
 
@@ -13,7 +13,7 @@ const MODES: SimilarMode[] = ['STRUCTURAL', 'DYNAMIC'];
 export interface SimilarMemory {
   /** The level "Analyze" was pressed with, per game: its moves are searched once the analysis stops. */
   levels: Map<string, SimilarLevel>;
-  results: Map<string, SimilarPositionResult[]>;
+  results: Map<string, SimilarPositionsResponse>;
   failed: Set<string>;
 }
 
@@ -42,8 +42,12 @@ function useSearchQueue(
     latestRef.current = { fetchOne, keyOf };
   });
 
-  return useCallback(
+  /** Positions queued or being searched, for what is shown about them. */
+  const [queued, setQueued] = useState<ReadonlySet<string>>(new Set<string>());
+
+  const search = useCallback(
     (fens: string[]) => {
+      setQueued((current) => new Set([...current, ...fens]));
       queueRef.current.push(...fens.filter((fen) => !queueRef.current.includes(fen)));
       if (pumpingRef.current) return;
       pumpingRef.current = true;
@@ -58,13 +62,20 @@ function useSearchQueue(
           outcomes.forEach((outcome) => {
             if (outcome.status === 'rejected') console.error('Similar-position search failed:', outcome.reason);
           });
+          setQueued((current) => new Set([...current].filter((other) => other !== fen)));
         }
         pumpingRef.current = false;
       })();
     },
     [memory, aliveRef]
   );
+
+  return { search, queued };
 }
+
+/** Answered while the games were still being prepared, or the moves played still being checked. */
+const isPartial = ({ preparationState: state, preparedPositions, checkedPositions }: SimilarPositionsResponse) =>
+  state === 'RUNNING' || state === 'NOT_STARTED' || (checkedPositions ?? 0) < (preparedPositions ?? 0);
 
 /**
  * Similar positions of one game's moves. `search` queues moves and works through them one at a time (Structural and
@@ -72,6 +83,8 @@ function useSearchQueue(
  */
 export function useSimilarPositions({ gameId, accountId, guestUsername, memory, prefs }: Options) {
   const [, setVersion] = useState(0);
+  /** One entry per request in the air, by position. */
+  const [fetching, setFetching] = useState<string[]>([]);
   const aliveRef = useRef(true);
   useEffect(() => {
     aliveRef.current = true;
@@ -90,6 +103,7 @@ export function useSimilarPositions({ gameId, accountId, guestUsername, memory, 
   const fetchOne = useCallback(
     async (fen: string, mode: SimilarMode) => {
       const key = keyOf(fen, mode);
+      setFetching((current) => [...current, fen]);
       try {
         const response = await fetchSimilarPositions({
           fen,
@@ -99,28 +113,33 @@ export function useSimilarPositions({ gameId, accountId, guestUsername, memory, 
           accountId,
           username: guestUsername,
         });
-        memory.results.set(key, response.results);
+        memory.results.set(key, response);
         memory.failed.delete(key);
       } catch (error: unknown) {
         memory.failed.add(key);
         throw error;
       } finally {
-        if (aliveRef.current) setVersion((version) => version + 1);
+        if (aliveRef.current) {
+          setVersion((version) => version + 1);
+          setFetching((current) => current.toSpliced(current.indexOf(fen), 1));
+        }
       }
     },
     [keyOf, structural, dynamic, gameId, accountId, guestUsername, memory]
   );
 
-  const search = useSearchQueue(memory, fetchOne, keyOf, aliveRef);
+  const { search, queued } = useSearchQueue(memory, fetchOne, keyOf, aliveRef);
 
-  const resultsFor = (fen: string, mode: SimilarMode) => memory.results.get(keyOf(fen, mode)) ?? null;
+  const responseFor = (fen: string, mode: SimilarMode) => memory.results.get(keyOf(fen, mode)) ?? null;
+  const resultsFor = (fen: string, mode: SimilarMode) => responseFor(fen, mode)?.results ?? null;
+  const isSearching = (fen: string) => queued.has(fen) || fetching.includes(fen);
   /** "Structural 5 · Dynamic 3" once both searches of a position have answered. */
   const countsFor = (fen: string) => {
-    const [s, d] = MODES.map((mode) => resultsFor(fen, mode));
-    return s && d ? `Structural ${s.length} · Dynamic ${d.length}` : null;
+    const [s, d] = MODES.map((mode) => responseFor(fen, mode));
+    return s && d ? `Structural ${s.results.length} · Dynamic ${d.results.length}${isPartial(d) ? ' so far' : ''}` : null;
   };
 
-  return { search, fetchOne, keyOf, resultsFor, countsFor };
+  return { search, fetchOne, keyOf, responseFor, resultsFor, countsFor, isSearching };
 }
 
 export type SimilarPositions = ReturnType<typeof useSimilarPositions>;

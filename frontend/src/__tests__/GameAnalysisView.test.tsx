@@ -269,6 +269,23 @@ describe('the analysis page', () => {
     expect(onFindSimilar).toHaveBeenCalledWith(FEN, 'g1');
   });
 
+  it('takes the open move to its similar positions in one press, and says what was found', async () => {
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => { answer = resolve; });
+    similar.mockImplementation(({ mode }) => waiting.then(() =>
+      mode === 'DYNAMIC' ? { ...matches(), results: [], corpusSize: 3, mistakePositionsInCorpus: 0 } : matches()));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'View similar positions' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Similar' });
+    expect(panel).toHaveFocus();
+    fireEvent.click(screen.getByRole('tab', { name: 'Moves' }));
+    expect(await screen.findByRole('button', { name: 'Finding similar positions…' })).toBeInTheDocument();
+    await act(async () => answer());
+    fireEvent.click(await screen.findByRole('button', { name: 'View similar positions (Structural 1 · Dynamic 0)' }));
+    expect(await screen.findByText('None of your positions with a similar line holds a mistake.')).toBeInTheDocument();
+    expect(await screen.findByTestId('board-card')).toBeInTheDocument();
+  });
+
   it('enables "Try again" only after the wait the busy engine asked for', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     start.mockResolvedValue({ analysis: analysis({ analysisStatus: 'PARTLY_ANALYZED' }), retryAfterMs: 5000 });

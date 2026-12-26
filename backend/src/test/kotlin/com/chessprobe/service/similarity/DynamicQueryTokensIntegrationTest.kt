@@ -1,18 +1,20 @@
 package com.chessprobe.service.similarity
 
 import com.chessprobe.domain.ChessAccount
-import com.chessprobe.domain.EngineAnalysis
-import com.chessprobe.domain.MoveEvaluation
+import com.chessprobe.domain.PlayerColor
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.SimilarityRetrievalMode
+import com.chessprobe.domain.clustering.MoveVerdictStatus
 import com.chessprobe.domain.clustering.PositionContinuationArtifact
 import com.chessprobe.domain.clustering.PositionContinuationStatus
+import com.chessprobe.domain.clustering.PositionMoveVerdict
 import com.chessprobe.domain.clustering.TacticalResolutionStatus
 import com.chessprobe.domain.continuation.ContinuationResult
 import com.chessprobe.domain.continuation.PrincipalVariation
 import com.chessprobe.domain.continuation.SearchStatus
 import com.chessprobe.domain.continuation.TerminationReason
 import com.chessprobe.repository.EngineAnalysisRepository
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.BatchContinuationResult
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.GameOutcomeNormalizer
@@ -59,6 +61,8 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
 
     @Autowired private lateinit var engineAnalysisRepository: EngineAnalysisRepository
 
+    @Autowired private lateinit var verdictRepository: PositionMoveVerdictRepository
+
     private val stockfish: StockfishService = mock()
     private val permits = SimilarityConcurrencyManager(maxConcurrentSessions = 2)
     private val dynamicScorer = DynamicTacticalScorer()
@@ -101,6 +105,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
 
     @AfterEach
     fun cleanUpQueryRows() {
+        jdbcTemplate.update("DELETE FROM position_move_verdict WHERE config_hash IN (?, ?)", coordinator.defaultConfigHash, configHash)
         jdbcTemplate.update("DELETE FROM position_continuation_artifact WHERE config_hash = ?", coordinator.defaultConfigHash)
         createdHashes.forEach { hash ->
             jdbcTemplate.update(
@@ -108,6 +113,21 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
                 hash,
             )
         }
+    }
+
+    @Test
+    fun `a query reads the line stored at the asked depth, without the engine`() {
+        val account = createTestAccount()
+        val position = playedQuery(account)
+        val deeper = coordinator.config(12).configHash
+        stored(position, hash = deeper)
+
+        val tokens = resolver().resolve(queryFen, 12)
+
+        assertEquals(QueryTokensSource.STORED, tokens.source)
+        engineSearches(0)
+        jdbcTemplate.update("DELETE FROM position_continuation_artifact WHERE config_hash = ?", deeper)
+        cleanTenantData(accountId = account.id)
     }
 
     private fun engineReturns(
@@ -125,7 +145,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         verify(stockfish, times(count)).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())
 
     private fun corpus() =
-        JpaPersonalDynamicCorpusProvider(occurrenceRepository, artifactRepository, dynamicScorer, coordinator.defaultConfigHash)
+        JpaPersonalDynamicCorpusProvider(occurrenceRepository, artifactRepository, dynamicScorer) { coordinator.defaultConfigHash }
 
     private fun resolver(scorerForTokens: DynamicTacticalScorer = dynamicScorer) =
         DynamicQueryResolver(
@@ -149,13 +169,18 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
             urlBuilder = ChessComUrlBuilder(),
             validator = validator,
             cache = PositionSimilarityCache(),
-            stockfishService = stockfish,
-            concurrencyManager = permits,
-            dynamicScorer = dynamicScorer,
             gameOutcomeNormalizer = gameOutcomeNormalizer,
             dynamicCache = DynamicSimilarityCache(),
             personalDynamicCorpusProvider = provider,
-            engineAnalysisRepository = engineAnalysisRepository,
+            candidateRanking =
+                DynamicCandidateRanking(
+                    occurrenceRepository,
+                    verdictRepository,
+                    engineAnalysisRepository,
+                    stockfish,
+                    permits,
+                    dynamicScorer,
+                ),
             queryResolver = resolver,
         )
     }
@@ -188,6 +213,21 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         ),
     )
 
+    private fun judged(
+        position: Position,
+        move: String,
+        loss: Double,
+        hash: String = coordinator.defaultConfigHash,
+    ) = verdictRepository.save(
+        PositionMoveVerdict(
+            positionId = position.id,
+            configHash = hash,
+            move = move,
+            status = MoveVerdictStatus.EVALUATED,
+            evalLoss = loss,
+        ),
+    )
+
     private fun artifactOf(position: Position) =
         requireNotNull(artifactRepository.findByPositionIdAndConfigHash(position.id, coordinator.defaultConfigHash))
 
@@ -200,9 +240,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         val occurrence = WeaknessTestFixtures.createOccurrence(game = game, position = position, account = account)
         occurrenceRepository.save(occurrence)
         // Dynamic search returns only times the move was a mistake.
-        val analysis = EngineAnalysis(position = position, depth = 10, bestMove = null)
-        analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = occurrence.movePlayed, evalLossFromBest = 2.0))
-        engineAnalysisRepository.save(analysis)
+        judged(position, occurrence.movePlayed, 2.0)
         return position
     }
 
@@ -224,6 +262,39 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         assertEquals(candidateTokens, resolver().resolve(queryFen).tokens)
         engineSearches(0)
         verify(stockfish, never()).analyzeMultiPv(any(), any(), any())
+    }
+
+    @Test
+    fun `positions played once are matched from verdicts alone, and only a mistake of the corpus configuration counts`() {
+        val account = newAccount()
+        val query = playedQuery(account)
+        stored(query)
+
+        fun played(
+            loss: Double,
+            hash: String = coordinator.defaultConfigHash,
+            color: PlayerColor = PlayerColor.WHITE,
+        ): Position {
+            val position = positionRepository.save(Position(hash = "walk-${UUID.randomUUID()}", fen = queryFen))
+            val game = gameRepository.save(WeaknessTestFixtures.createGame(account = account))
+            val occurrence = WeaknessTestFixtures.createOccurrence(game = game, position = position, account = account, playerColor = color)
+            occurrenceRepository.save(occurrence)
+            stored(position)
+            judged(position, occurrence.movePlayed, loss, hash)
+            return position
+        }
+
+        val atThreshold = played(0.30)
+        played(0.29)
+        played(2.0, hash = configHash)
+        played(2.0, color = PlayerColor.BLACK)
+
+        val result = search(account)
+
+        assertEquals(setOf(query.id, atThreshold.id), result.results.map { it.positionId }.toSet())
+        assertEquals(5, result.corpusSize)
+        assertEquals(2, result.mistakePositionsInCorpus)
+        assertNull(engineAnalysisRepository.findByPositionId(atThreshold.id))
     }
 
     @Test

@@ -197,7 +197,6 @@ export const DEFAULT_MOCK_RECURRING_WEAKNESS = {
   pendingPositionCount: 0,
   mistakeGamesCount: 8,
   mistakePositionPercentage: 75,
-  preparationDepth: 10,
   mistakeCount: 10,
   rates: { inaccuracy: 0, mistake: 33.3, blunder: 22.2 },
   evaluatedOccurrences: 18,
@@ -595,6 +594,12 @@ export async function setupJourneyApiMocks(
       body: JSON.stringify({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 }),
     })
   );
+
+  await page.route('**/api/accounts/*/preparation-depth', async (route) => {
+    if (!(await checkCsrf(route))) return;
+    const { depth } = route.request().postDataJSON() as { depth: number };
+    await route.fulfill({ json: { state: 'RUNNING', preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth } });
+  });
 
   await page.route('**/api/games/import/latest*', (route) => route.fulfill({ status: 204, body: '' }));
 

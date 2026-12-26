@@ -230,6 +230,14 @@ function moveActions(props: GameAnalysisPageProps, analysis: GameAnalysisRespons
   };
 }
 
+/** What the way to the open move's "Similar" tab says; only your own moves are searched. */
+function similarLabel(similar: SimilarPositions, ply: AnalyzedPly | null, side: 'WHITE' | 'BLACK') {
+  if (!ply || ply.playerColor !== side) return null;
+  const counts = similar.countsFor(ply.preMoveFen);
+  if (counts) return `View similar positions (${counts})`;
+  return similar.isSearching(ply.preMoveFen) ? 'Finding similar positions…' : 'View similar positions';
+}
+
 /** One game on the practice workspace: the large board with the played move, and the "Moves" and "Similar" panel. */
 export function GameAnalysisPage(props: GameAnalysisPageProps) {
   const { gameId, restore, accountId, guestUsername, memory, active } = props;
@@ -248,6 +256,7 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
   const moves = useMoveSelection(analysis, side, restore);
   const [tab, setTab] = useState<Tab>(restore?.sidebarTab ?? 'moves');
   const [expanded, setExpanded] = useState<ExpandedSections>(restore?.expandedSections ?? {});
+  const focusSimilar = useRef(false);
   const searching = useBackgroundSearch(memory.levels.get(gameId), analysis, moves.yours, similar, `${prefs.structural} ${prefs.dynamic}`);
   useRemembered(props, moves, tab, expanded);
 
@@ -266,11 +275,23 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
     if (target) choose(target.plyNumber);
   };
   useArrowKeys(active, step);
+  const openSimilar = () => {
+    focusSimilar.current = true;
+    setExpanded({ structural: true, dynamic: true });
+    setTab('similar');
+  };
+  /** Focus follows the "View similar positions" press, not a plain tab change. */
+  const takeFocus = (panel: HTMLDivElement | null) => {
+    if (!panel || !focusSimilar.current) return;
+    focusSimilar.current = false;
+    panel.focus();
+  };
 
   // Off screen (practice was started here) the state is kept and nothing is drawn: the practice view owns the board.
   if (!active) return null;
 
   const ply = moves.active;
+  const label = similarLabel(similar, ply, side);
   return (
     <PracticeWorkspace
       scrollSidebar
@@ -289,9 +310,10 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
               steps={{ previous, next, step }}
               onSelect={choose}
               {...moveActions(props, analysis, ply)}
+              viewSimilar={label ? { label, onClick: openSimilar } : undefined}
             />
           ) : (
-            <div role="tabpanel" aria-label="Similar">
+            <div role="tabpanel" aria-label="Similar" tabIndex={-1} ref={takeFocus}>
               <GameAnalysisSimilar
                 ply={ply}
                 similar={similar}

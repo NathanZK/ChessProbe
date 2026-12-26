@@ -272,11 +272,11 @@ class PositionContinuationArtifact(
     var resolutionStatus: TacticalResolutionStatus? = null,
     @Column(name = "achieved_depth")
     var achievedDepth: Int? = null,
-    @Column(name = "nominal_moves", length = 255)
+    @Column(name = "nominal_moves")
     var nominalMoves: String? = null,
-    @Column(name = "continuation_moves", length = 255)
+    @Column(name = "continuation_moves")
     var continuationMoves: String? = null,
-    @Column(name = "resolved_moves", length = 512)
+    @Column(name = "resolved_moves")
     var resolvedMoves: String? = null,
     @Column(name = "terminal_fen")
     var terminalFen: String? = null,

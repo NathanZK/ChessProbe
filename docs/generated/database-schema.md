@@ -118,9 +118,11 @@ Indexes:
 | `platform` | `VARCHAR(20)` | no |  |  |
 | `username` | `VARCHAR(255)` | no |  |  |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | no | `CURRENT_TIMESTAMP` |  |
+| `preparation_depth` | `INT` | no | `10` |  |
 
 Constraints:
 
+- `ck_chess_account_preparation_depth`: `CHECK (preparation_depth IN (10, 12, 14, 16, 18, 20))`
 - `ck_chess_account_platform`: `CHECK (platform = btrim(platform) AND platform IN ('CHESS_COM'))`
 - `ck_chess_account_username`: `CHECK (username = btrim(username) AND btrim(username) <> '')`
 
@@ -593,9 +595,9 @@ Indexes:
 | `status` | `VARCHAR(20)` | no |  |  |
 | `resolution_status` | `VARCHAR(30)` | yes |  |  |
 | `achieved_depth` | `INT` | yes |  |  |
-| `nominal_moves` | `VARCHAR(255)` | yes |  |  |
-| `continuation_moves` | `VARCHAR(255)` | yes |  |  |
-| `resolved_moves` | `VARCHAR(512)` | yes |  |  |
+| `nominal_moves` | `TEXT` | yes |  |  |
+| `continuation_moves` | `TEXT` | yes |  |  |
+| `resolved_moves` | `TEXT` | yes |  |  |
 | `terminal_fen` | `TEXT` | yes |  |  |
 | `termination_reason` | `VARCHAR(30)` | yes |  |  |
 | `lease_token` | `VARCHAR(64)` | yes |  |  |

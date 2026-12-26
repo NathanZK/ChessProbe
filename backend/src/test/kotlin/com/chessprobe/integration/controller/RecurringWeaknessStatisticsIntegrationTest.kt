@@ -63,7 +63,6 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
                 "pendingPositionCount",
                 "mistakeGamesCount",
                 "mistakePositionPercentage",
-                "preparationDepth",
                 "mistakeCount",
                 "rates",
                 "evaluatedOccurrences",
@@ -98,7 +97,7 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         val card = weaknesses(owner.account).single()
 
         assertEquals("INSUFFICIENT_EVIDENCE", card.path("classification").asText())
-        listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage", "preparationDepth")
+        listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage")
             .forEach { assertTrue(card.path(it).isNull, it) }
     }
 

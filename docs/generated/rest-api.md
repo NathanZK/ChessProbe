@@ -2,7 +2,7 @@
 
 # REST API reference (generated)
 
-40 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
+41 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
 This lists what the code maps; behaviour and access rules are documented by hand in
 [`API_CONTRACT.md`](../../API_CONTRACT.md) and the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -19,6 +19,7 @@ CSRF and filter rules are not visible here.
 | GET | `/api/accounts` | [AccountController](#accountcontroller) |
 | POST | `/api/accounts` | [AccountController](#accountcontroller) |
 | DELETE | `/api/accounts/{accountId}/connection` | [AccountController](#accountcontroller) |
+| PUT | `/api/accounts/{accountId}/preparation-depth` | [AccountController](#accountcontroller) |
 | POST | `/api/analysis/start` | [AnalysisController](#analysiscontroller) |
 | GET | `/api/analysis/status` | [AnalysisController](#analysiscontroller) |
 | POST | `/api/dev/session` | [DevSessionController](#devsessioncontroller) |
@@ -68,6 +69,7 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/AccountController.kt
 | GET | `/api/accounts` | `listAccounts` |  |  | List&lt;[ChessAccountResponse](#chessaccountresponse)&gt; | optional |
 | POST | `/api/accounts` | `associate` |  | [AccountAssociationRequest](#accountassociationrequest) | ResponseEntity&lt;[ChessAccountResponse](#chessaccountresponse)&gt; | optional |
 | DELETE | `/api/accounts/{accountId}/connection` | `disconnect` | path `accountId` (UUID) |  | ResponseEntity&lt;Unit&gt; | optional |
+| PUT | `/api/accounts/{accountId}/preparation-depth` | `setPreparationDepth` | path `accountId` (UUID) | [PreparationDepthRequest](#preparationdepthrequest) | [PreparationProgressResponse](#preparationprogressresponse) | optional |
 
 ### AnalysisController
 
@@ -462,6 +464,8 @@ Values: `STRUCTURAL`, `DYNAMIC`
 |---|---|---|---|---|
 | `built` | Boolean | no |  |  |
 | `completedAt` | Instant? | yes |  |  |
+| `preparationDepth` | Int? | yes |  |  |
+| `current` | Boolean | no |  |  |
 
 ### CommunityPatternClassification
 
@@ -926,6 +930,14 @@ Values: `POSITION`, `DECISION`
 | `hasNext` | Boolean | no |  |  |
 | `positions` | List&lt;[PracticedPositionProgress](#practicedpositionprogress)&gt; | no |  |  |
 
+### PreparationDepthRequest
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/PreparationDepthRequest.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/PreparationDepthRequest.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `depth` | Int | no |  |  |
+
 ### PreparationProgressResponse
 
 `data class` in [`backend/src/main/kotlin/com/chessprobe/dto/PreparationProgressResponse.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/PreparationProgressResponse.kt)
@@ -1114,7 +1126,6 @@ Values: `LOSS`, `DECISION_TIME`
 | `pendingPositionCount` | Int | no |  |  |
 | `mistakeGamesCount` | Int | no |  |  |
 | `mistakePositionPercentage` | Double? | yes |  |  |
-| `preparationDepth` | Int? | yes |  |  |
 | `mistakeCount` | Int | no |  |  |
 | `rates` | [ErrorRates](#errorrates)? | yes |  |  |
 | `evaluatedOccurrences` | Int | no |  |  |
@@ -1200,6 +1211,9 @@ Values: `SOLVED`, `FAILED`, `GAME_REENCOUNTERED`, `GAME_MISTAKE`, `GAME_HANDLED_
 | `preparedPositions` | Int? | yes | yes |  |
 | `totalPositions` | Int? | yes | yes |  |
 | `queryTokensSource` | String? | yes | yes |  |
+| `checkedPositions` | Int? | yes | yes |  |
+| `corpusSize` | Int? | yes | yes |  |
+| `mistakePositionsInCorpus` | Int? | yes | yes |  |
 
 ### TerminationReason
 

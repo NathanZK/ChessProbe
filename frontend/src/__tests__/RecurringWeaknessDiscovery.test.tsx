@@ -39,7 +39,7 @@ const cluster: api.RecurringWeaknessResponse = {
   memberPositionCount: 1,
   totalOccurrences: 5,
   distinctGamesCount: 4,
-  classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
+  classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100,
   mistakeCount: 3,
   rates: null,
   evaluatedOccurrences: 0,

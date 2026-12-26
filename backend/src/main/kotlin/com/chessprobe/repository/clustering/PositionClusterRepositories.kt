@@ -445,11 +445,13 @@ interface PositionContinuationArtifactRepository : JpaRepository<PositionContinu
 
     /** Ids of accounts with a position that has no artifact row at all under [configHash], in no defined order. */
     @Query(
-        "SELECT DISTINCT po.chessAccount.id FROM PositionOccurrence po WHERE NOT EXISTS " +
+        "SELECT DISTINCT po.chessAccount.id FROM PositionOccurrence po WHERE po.chessAccount.preparationDepth = :depth " +
+            "AND NOT EXISTS " +
             "(SELECT 1 FROM PositionContinuationArtifact a WHERE a.positionId = po.position.id AND a.configHash = :configHash)",
     )
     fun findAccountIdsWithUnpreparedPositions(
         @Param("configHash") configHash: String,
+        @Param("depth") depth: Int,
     ): List<UUID>
 
     /**

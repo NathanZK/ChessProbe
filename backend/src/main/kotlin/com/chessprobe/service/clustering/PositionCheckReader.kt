@@ -65,8 +65,8 @@ class PositionCheckReader(
     private val verdictRepository: PositionMoveVerdictRepository,
     private val preparedCorpus: PreparedCorpus,
 ) {
-    /** [configHash] of a snapshot, or the current one for a snapshot from before it was recorded. */
-    fun effectiveHash(configHash: String?): String = configHash ?: preparedCorpus.configHash
+    /** [configHash] of a snapshot, or the default depth's for a snapshot from before it was recorded. */
+    fun effectiveHash(configHash: String?): String = configHash ?: preparedCorpus.defaultConfigHash
 
     /** A [PositionCheck] for every position of [playedMoves], from the verdicts under [configHash] only. */
     fun read(

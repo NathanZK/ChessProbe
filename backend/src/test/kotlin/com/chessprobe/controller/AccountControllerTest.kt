@@ -10,6 +10,8 @@ import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.AssociationResult
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.auth.IdentitySessionService
+import com.chessprobe.service.similarity.SimilarityPreparationService
+import com.chessprobe.service.weakness.RecurringWeaknessDiscoveryService
 import com.chessprobe.web.AuthenticatedPrincipalArgumentResolver
 import com.chessprobe.web.CsrfEnforcementInterceptor
 import com.chessprobe.web.SessionAuthenticationFilter
@@ -52,6 +54,12 @@ class AccountControllerTest {
 
     @MockBean
     private lateinit var accountOwnershipService: AccountOwnershipService
+
+    @MockBean
+    private lateinit var preparationService: SimilarityPreparationService
+
+    @MockBean
+    private lateinit var discoveryService: RecurringWeaknessDiscoveryService
 
     @MockBean
     private lateinit var identitySessionService: IdentitySessionService

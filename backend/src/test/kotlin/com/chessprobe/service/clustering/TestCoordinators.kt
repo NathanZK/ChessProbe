@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate
 internal fun testCoordinator(
     stockfishService: StockfishService,
     positionRepository: PositionRepository =
-        mock { on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList() },
+        mock { on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList() },
     precomputeTimeoutMs: Long = DynamicContinuationCoordinator.DEFAULT_PRECOMPUTE_TIMEOUT_MS,
     queueCapacity: Int = 10000,
     concurrencyManager: SimilarityConcurrencyManager? = null,

@@ -4,6 +4,7 @@ import com.chessprobe.domain.ChessAccount
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.util.UUID
@@ -67,4 +68,18 @@ interface ChessAccountRepository : JpaRepository<ChessAccount, UUID> {
     fun findAllByUserIdOrderByCreatedAtAsc(
         @Param("userId") userId: UUID,
     ): List<ChessAccount>
+
+    /** The preparation depth of account [accountId] as the database has it now; null when there is no such account. */
+    @Query("SELECT a.preparationDepth FROM ChessAccount a WHERE a.id = :accountId")
+    fun findPreparationDepth(
+        @Param("accountId") accountId: UUID,
+    ): Int?
+
+    /** Sets the preparation depth of account [accountId]. */
+    @Modifying
+    @Query("UPDATE ChessAccount a SET a.preparationDepth = :depth WHERE a.id = :accountId")
+    fun updatePreparationDepth(
+        @Param("accountId") accountId: UUID,
+        @Param("depth") depth: Int,
+    ): Int
 }

@@ -10,6 +10,7 @@ import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.clustering.PositionClusteringService
+import com.chessprobe.service.clustering.PreparationConfig
 import com.chessprobe.service.clustering.PreparedCorpus
 import com.chessprobe.service.similarity.PersonalDynamicCorpusProvider
 import com.chessprobe.service.similarity.PersonalPositionCorpusProvider
@@ -54,6 +55,8 @@ class PositionClusteringServiceIntegrationTest {
     }
 
     class StubPersonalDynamicCorpusProvider : PersonalDynamicCorpusProvider {
+        override fun configHash(depth: Int) = "stub"
+
         val accountDynamicPositions = ConcurrentHashMap<UUID, List<PositionDocument>>()
 
         override fun loadPersonalDynamicPositions(account: ChessAccount): List<PositionDocument> =
@@ -69,7 +72,7 @@ class PositionClusteringServiceIntegrationTest {
 
     @BeforeEach
     fun prepareEverything() {
-        whenever(preparedCorpus.configHash).thenReturn("test-hash")
+        whenever(preparedCorpus.config(any())).thenReturn(PreparationConfig(10, "test-hash", 1000))
         whenever(preparedCorpus.preparedOf(any(), any())).thenAnswer { it.getArgument<Collection<UUID>>(0).toSet() }
     }
 

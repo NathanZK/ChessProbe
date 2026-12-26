@@ -52,6 +52,8 @@ CREATE TABLE chess_account
     platform   VARCHAR(20)  NOT NULL,
     username   VARCHAR(255) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    preparation_depth INT NOT NULL DEFAULT 10,
+    CONSTRAINT ck_chess_account_preparation_depth CHECK (preparation_depth IN (10, 12, 14, 16, 18, 20)),
     CONSTRAINT ck_chess_account_platform CHECK (platform = btrim(platform) AND platform IN ('CHESS_COM')),
     CONSTRAINT ck_chess_account_username CHECK (username = btrim(username) AND btrim(username) <> '')
 );
@@ -509,9 +511,9 @@ CREATE TABLE position_continuation_artifact (
         resolution_status IN ('RESOLVED_QUIET', 'RESOLVED_TERMINAL', 'INCOMPLETE_LIMIT', 'OPERATIONAL_FAILURE')
     ),
     achieved_depth      INT,
-    nominal_moves       VARCHAR(255),
-    continuation_moves  VARCHAR(255),
-    resolved_moves      VARCHAR(512),
+    nominal_moves       TEXT,
+    continuation_moves  TEXT,
+    resolved_moves      TEXT,
     terminal_fen        TEXT,
     termination_reason  VARCHAR(30) CHECK (
         termination_reason IS NULL OR
