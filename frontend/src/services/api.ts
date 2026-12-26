@@ -1112,6 +1112,9 @@ export interface SimilarityPreparation {
   state: 'NOT_STARTED' | 'RUNNING' | 'READY' | 'PARTLY_FAILED';
   preparedPositions: number;
   totalPositions: number;
+  /** Positions whose every played move has been judged. */
+  checkedPositions: number;
+  depth: number;
 }
 
 export async function fetchSimilarityPreparation(
@@ -1340,6 +1343,11 @@ export interface RecurringDiscoveryJobResponse {
   updatedAt: string;
   /** Returned only when a guest starts discovery; send it back to poll or cancel that job. */
   guestAccessToken?: string | null;
+  /** Types whose clusters this job could not replace; they keep their previous ones. */
+  failedClusterTypes: ClusterType[];
+  /** Types already served, even if the job is later cancelled or fails. */
+  finishedClusterTypes: ClusterType[];
+  currentClusterType?: ClusterType | null;
 }
 
 /** Header carrying a guest discovery job's access token (issue #832). */
@@ -1372,7 +1380,7 @@ async function discoveryError(response: Response, fallback: string, conflictMess
     (typeof body.message === 'string' ? body.message : undefined) ??
     code;
   const message =
-    response.status === 409
+    response.status === 409 && code !== 'PREPARATION_INCOMPLETE'
       ? conflictMessage
       : DISCOVERY_ERROR_MESSAGES[response.status] ?? backendMessage ?? fallback;
   return new DiscoveryApiError(message, response.status, code);
@@ -1389,12 +1397,21 @@ export interface RecurringWeaknessResponse {
   memberPositionCount: number;
   totalOccurrences: number;
   distinctGamesCount: number;
+  classification: 'RECURRING_WEAKNESS' | 'EVALUATION_INCOMPLETE' | 'INSUFFICIENT_EVIDENCE';
+  mistakePositionCount: number;
+  playedWellPositionCount: number;
+  unevaluatedPositionCount: number;
+  pendingPositionCount: number;
+  mistakeGamesCount: number;
+  /** Mistake positions among those checked, 0-100; null unless a recurring weakness. */
+  mistakePositionPercentage: number | null;
+  preparationDepth: number | null;
   mistakeCount: number;
   rates: { inaccuracy: number; mistake: number; blunder: number } | null;
   evaluatedOccurrences: number;
   unevaluatedOccurrences: number;
   evalLossDistribution: Record<string, number>;
-  /** The four evaluated bands as percentages of evaluated occurrences; null when none is evaluated. */
+  /** The four evaluated bands as percentages of evaluated positions; null unless a recurring weakness. */
   evalLossPercentages: Record<string, number> | null;
   meanMistakeLoss: number | null;
   criticality: EvaluationLossSeverity | null;
@@ -1410,9 +1427,12 @@ export interface RecurringWeaknessResponse {
 }
 
 export interface ClusterFreshnessResponse {
+  types: Partial<Record<ClusterType, { built: boolean; completedAt: string | null }>>;
   built: boolean;
   completedAt: string | null;
-  newAnalyzedGames: number | null;
+  newGames: number | null;
+  /** The newest build of some type was cut off by a restart. */
+  interrupted: boolean;
 }
 
 const clusterSelector = (accountId?: string, username?: string) =>
@@ -1676,6 +1696,11 @@ export interface ClusterMemberPosition {
   /** Most severe band among the evaluated occurrences; null when none is evaluated. */
   headlineBand?: EvaluationLossSeverity | null;
   occurrences?: PositionOccurrence[];
+  evaluatedOccurrenceCount: number;
+  mistakeOccurrenceCount: number;
+  /** This row plus the near-copies from the same games folded into it. */
+  representedPositionCount: number;
+  practisable: boolean;
 }
 
 export interface ClusterMemberPositionsResponse {
@@ -1685,6 +1710,9 @@ export interface ClusterMemberPositionsResponse {
   totalPages: number;
   hasNext: boolean;
   positions: ClusterMemberPosition[];
+  mistakePositionCount: number;
+  playedWellPositionCount: number;
+  unevaluatedPositionCount: number;
 }
 
 export async function getClusterPositions(
@@ -1721,4 +1749,15 @@ export async function getClusterPositions(
   }
 
   return await response.json();
+}
+
+/** Runs the deeper analysis of one of the account's positions, so it can be practised. */
+export async function analyzePosition(positionId: string, accountId: string): Promise<void> {
+  await ensureCsrfToken();
+  const response = await apiFetch(
+    `${API_BASE_URL}/positions/${encodeURIComponent(positionId)}/analysis?${new URLSearchParams({ accountId })}`,
+    { method: 'POST', credentials: 'include', headers: jsonHeaders() }
+  );
+  if (response.status === 429) throw new Error('The engine is busy. Try again in a few seconds.');
+  if (!response.ok) throw new Error(`Failed to analyse the position: ${response.status}`);
 }

@@ -51,6 +51,7 @@ class RecurringWeaknessDiscoveryServiceTest {
                 occurrenceRepository = occurrenceRepository,
                 snapshotRepository = snapshotRepository,
                 clusteringService = clusteringService,
+                preparationService = settledPreparation(),
             )
     }
 
@@ -73,7 +74,7 @@ class RecurringWeaknessDiscoveryServiceTest {
     }
 
     @Test
-    fun `both types are generated unpromoted and promoted together on completion`() {
+    fun `both types are generated unpromoted and promoted one after the other`() {
         val structural = givenGeneration(ClusterType.STRUCTURAL)
         val dynamic = givenGeneration(ClusterType.DYNAMIC)
 
@@ -83,7 +84,10 @@ class RecurringWeaknessDiscoveryServiceTest {
         assertEquals(DiscoveryStage.COMPLETE.name, job.stage)
         assertEquals(100, job.progressPercent)
         assertTrue(job.failedClusterTypes.isEmpty())
-        verify(clusteringService).promoteSnapshots(listOf(structural.id, dynamic.id))
+        verify(clusteringService).promoteSnapshots(listOf(structural.id))
+        verify(clusteringService).promoteSnapshots(listOf(dynamic.id))
+        assertEquals(ClusterType.entries.toList(), job.finishedClusterTypes)
+        assertNull(job.currentClusterType)
     }
 
     @Test
@@ -94,7 +98,7 @@ class RecurringWeaknessDiscoveryServiceTest {
         val job = run(RecurringDiscoveryRequest(clusterType = ClusterType.STRUCTURAL))
 
         assertEquals(DiscoveryJobStatus.FAILED.name, job.status)
-        assertEquals("Promoting clusters failed: constraint", job.errorMessage)
+        assertEquals("Clustering generation failed: STRUCTURAL: constraint", job.errorMessage)
         assertEquals(listOf(ClusterType.STRUCTURAL), job.failedClusterTypes)
     }
 
@@ -114,6 +118,54 @@ class RecurringWeaknessDiscoveryServiceTest {
 
         assertEquals(DiscoveryJobStatus.CANCELLED.name, service.getJob(job.jobId)!!.status)
         verify(clusteringService, after(500).never()).promoteSnapshots(org.mockito.kotlin.any())
+    }
+
+    /** DYNAMIC generation that stays open until the returned future is completed. */
+    private fun heldDynamicGeneration(): Pair<CountDownLatch, CompletableFuture<PositionClusterSnapshot>> {
+        val reached = CountDownLatch(1)
+        val generation = CompletableFuture<PositionClusterSnapshot>()
+        `when`(clusteringService.generateClusterSnapshot(testAccount.id, ClusterType.DYNAMIC, false)).thenAnswer {
+            reached.countDown()
+            generation
+        }
+        return reached to generation
+    }
+
+    @Test
+    fun `a cancel after the first type keeps its promotion and reports it`() {
+        val structural = givenGeneration(ClusterType.STRUCTURAL)
+        val (reached, generation) = heldDynamicGeneration()
+        val job = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest())
+        assertTrue(reached.await(5, TimeUnit.SECONDS))
+
+        val running = service.getJob(job.jobId)!!
+        verify(clusteringService).promoteSnapshots(listOf(structural.id))
+        assertEquals(listOf(ClusterType.STRUCTURAL), running.finishedClusterTypes)
+        assertEquals(ClusterType.DYNAMIC, running.currentClusterType)
+
+        val cancelled = service.cancelJob(job.jobId, testAccount)
+        val late = snapshot(ClusterType.DYNAMIC)
+        generation.complete(late)
+
+        assertEquals(listOf(ClusterType.STRUCTURAL), cancelled.finishedClusterTypes)
+        assertNull(cancelled.currentClusterType)
+        verify(clusteringService, after(500).never()).promoteSnapshots(listOf(late.id))
+    }
+
+    @Test
+    fun `a failure after the first type keeps its promotion`() {
+        val structural = givenGeneration(ClusterType.STRUCTURAL)
+        val (reached, generation) = heldDynamicGeneration()
+        val job = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest())
+        assertTrue(reached.await(5, TimeUnit.SECONDS))
+
+        generation.completeExceptionally(IllegalStateException("corpus"))
+        assertTrue(service.awaitJobCompletion(job.jobId, timeoutMs = 5000))
+
+        val finished = service.getJob(job.jobId)!!
+        assertEquals(listOf(ClusterType.STRUCTURAL), finished.finishedClusterTypes)
+        assertEquals(listOf(ClusterType.DYNAMIC), finished.failedClusterTypes)
+        verify(clusteringService).promoteSnapshots(listOf(structural.id))
     }
 
     @Test

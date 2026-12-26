@@ -79,10 +79,12 @@ test('starts signed in to the sample account, with the sample-data notice', asyn
 
 test('J01: a weakness and one of its variations open in practice, and Back returns to the library', async ({ page }) => {
   await page.goto('./#weaknesses');
-  await page.getByRole('button', { name: /^Practice$/ }).first().click();
+  // A weakness can be listed before any of its positions has an answer to practise.
+  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: /^Practice$/ }) }).first();
+  await card.getByRole('button', { name: /^Practice$/ }).click();
   await practise(page, 'right');
   await back(page, /#weaknesses/);
-  await page.getByRole('button', { name: /See variations/i }).first().click();
+  await card.getByRole('button', { name: /See variations/i }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Practice position/i }).first().click();
   await practise(page, 'wrong');
   await back(page, /#weaknesses/);

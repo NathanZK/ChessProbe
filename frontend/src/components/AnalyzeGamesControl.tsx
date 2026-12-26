@@ -2,28 +2,21 @@ import React from 'react';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
 
-export type AnalysisPage = 'library' | 'analysis';
-
-const NOT_ANALYSED: Record<AnalysisPage, string> = {
-  library: 'Your games need analysing before weaknesses can be found.',
-  analysis: "Your games haven't been analysed yet.",
-};
-
 /** Whether there is nothing for the page to list yet, so the control stands in for its content. */
-export function replacesContent(analysis: AccountAnalysisControl | undefined, page: AnalysisPage): boolean {
+export function replacesContent(analysis: AccountAnalysisControl | undefined): boolean {
   const state = analysis?.status?.state;
-  return state === 'NOT_ANALYSED' || (state === 'NO_GAMES' && page === 'analysis');
+  return state === 'NOT_ANALYSED' || state === 'NO_GAMES';
 }
 
 /** What the control says and offers: nothing for an account that is fully analysed. */
-function contentOf(analysis: AccountAnalysisControl, page: AnalysisPage): { message?: string; button?: string } | null {
+function contentOf(analysis: AccountAnalysisControl): { message?: string; button?: string } | null {
   const { status, needsToken } = analysis;
   if (needsToken) return { button: 'Analyze my games' };
   switch (status?.state) {
     case 'NO_GAMES':
-      return page === 'analysis' ? { message: 'Import your games to start.' } : null;
+      return { message: 'Import your games to start.' };
     case 'NOT_ANALYSED':
-      return { message: NOT_ANALYSED[page], button: 'Analyze my games' };
+      return { message: "Your games haven't been analysed yet.", button: 'Analyze my games' };
     case 'RUNNING':
       return { message: `Analysing your games… ${status.positionsAnalysed ?? 0} of ${status.positionsTotal ?? 0} positions` };
     case 'STOPPED':
@@ -39,13 +32,12 @@ function contentOf(analysis: AccountAnalysisControl, page: AnalysisPage): { mess
   }
 }
 
-/** The one "Analyze my games" control of Exact-Position Analysis and the Weakness Library (flowchart 2.5). */
-export function AnalyzeGamesControl({ analysis, page, onNavigateImport }: {
+/** The "Analyze my games" control of Exact-Position Analysis. */
+export function AnalyzeGamesControl({ analysis, onNavigateImport }: {
   analysis?: AccountAnalysisControl;
-  page: AnalysisPage;
   onNavigateImport?: () => void;
 }) {
-  const content = analysis && contentOf(analysis, page);
+  const content = analysis && contentOf(analysis);
   if (!analysis || !content) return null;
   const { message, button } = content;
   return (

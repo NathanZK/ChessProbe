@@ -219,6 +219,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
       memberPositionCount: 1,
       totalOccurrences: 5,
       distinctGamesCount: 4,
+      classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
       mistakeCount: 3,
       rates: { inaccuracy: 10, mistake: 20, blunder: 25 },
       meanMistakeLoss: 1.1,
@@ -249,6 +250,10 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
       platformGameId: 'chesscom_c1',
       plyNumber: 4,
       moveNumber: 2,
+      evaluatedOccurrenceCount: 1,
+      mistakeOccurrenceCount: 1,
+      representedPositionCount: 1,
+      practisable: true,
     };
 
     vi.spyOn(api, 'fetchCurrentSession').mockResolvedValue({
@@ -261,7 +266,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
       username: 'testuser',
     }]);
     vi.spyOn(api, 'fetchRecurringWeaknesses').mockResolvedValue([mockCluster]);
-    vi.spyOn(api, 'fetchClusterFreshness').mockResolvedValue({ built: true, completedAt: null, newAnalyzedGames: 0 });
+    vi.spyOn(api, 'fetchClusterFreshness').mockResolvedValue({ built: true, completedAt: null, newGames: 0, types: {}, interrupted: false });
     vi.spyOn(api, 'fetchActiveDiscoveryJob').mockResolvedValue(null);
     vi.spyOn(api, 'getClusterPositions').mockResolvedValue({
       page: 0,
@@ -269,6 +274,9 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
       totalElements: 1,
       totalPages: 1,
       hasNext: false,
+      mistakePositionCount: 1,
+      playedWellPositionCount: 0,
+      unevaluatedPositionCount: 0,
       positions: [mockMemberPos],
     });
     vi.spyOn(api, 'fetchPuzzles').mockResolvedValue([{

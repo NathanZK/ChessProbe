@@ -32,6 +32,7 @@ class RecurringWeaknessDiscoverySnapshotFreshnessTest {
             occurrenceRepository = occurrenceRepository,
             snapshotRepository = snapshotRepository,
             clusteringService = clusteringService,
+            preparationService = settledPreparation(),
         )
 
     private fun snapshot(

@@ -41,7 +41,7 @@ class PreparationControllerTest {
     @Test
     fun `a signed-in owner reads the progress of their account`() {
         whenever(accountOwnershipService.resolvePrivateRead(eq(account.id), eq(principal))).thenReturn(account)
-        whenever(preparationService.progress(account.id)).thenReturn(PreparationProgress(PreparationState.RUNNING, 120, 300))
+        whenever(preparationService.progress(account.id)).thenReturn(PreparationProgress(PreparationState.RUNNING, 120, 300, 40))
 
         mockMvc
             .perform(signedIn().param("accountId", account.id.toString()))
@@ -49,6 +49,8 @@ class PreparationControllerTest {
             .andExpect(jsonPath("$.state").value("RUNNING"))
             .andExpect(jsonPath("$.preparedPositions").value(120))
             .andExpect(jsonPath("$.totalPositions").value(300))
+            .andExpect(jsonPath("$.checkedPositions").value(40))
+            .andExpect(jsonPath("$.depth").value(10))
     }
 
     @Test

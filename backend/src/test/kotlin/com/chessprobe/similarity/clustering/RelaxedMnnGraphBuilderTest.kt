@@ -275,4 +275,14 @@ class RelaxedMnnGraphBuilderTest {
             }
         assertTrue(v1v2Edge != null, "Asymmetric edge at exactly top-1 threshold must be included")
     }
+
+    @Test
+    fun `a position with no candidate entry is compared with nothing when a candidate map is given`() {
+        val v1 = createVector("fen_a", mapOf("P(e4)" to 1.0))
+        val v2 = createVector("fen_b", mapOf("P(e4)" to 1.0))
+
+        val graph = builder.buildGraph(vectors = listOf(v1, v2), candidateMap = emptyMap())
+
+        assertEquals(0, graph.edges.size)
+    }
 }

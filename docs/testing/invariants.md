@@ -138,7 +138,7 @@ This document formalizes the runtime invariants governing ChessProbe across all 
 ---
 
 ### INV-13: Immutable Cluster Snapshot per Build
-- **Statement**: Each Weakness Library build writes a new snapshot per cluster type; once active, a snapshot's clusters and assignments are not changed. Later builds reuse the active snapshot, a rebuild replaces it with a new one, and importing or analysing games neither changes it nor starts a build. Progress is computed over the current snapshot's members.
+- **Statement**: Each Weakness Library build writes a new snapshot per cluster type; once active, a snapshot's clusters and assignments are not changed. Later builds reuse the active snapshot, a rebuild replaces it with a new one, and importing or analysing games neither changes it nor starts a build. Each cluster type is promoted on its own, and is judged by the preparation verdicts of its snapshot's configuration. Progress is computed over the current snapshot's members.
 - **Scope & Applicability**: J01, J02, J13, `RecurringWeaknessDiscoveryService`, `PositionClusteringService`.
 - **Failure Mode & Violation Impact**: Weaknesses changing under the user between rebuilds, or practice and Progress pointing at clusters that silently changed.
 - **Current Verification Method**:

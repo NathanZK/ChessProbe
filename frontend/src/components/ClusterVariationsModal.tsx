@@ -2,55 +2,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
-import { formatLastPlayed } from './ExactPositionCard';
-import { OccurrenceList } from './OccurrenceList';
+import { BoardCard, CARD_BUTTON } from './BoardCard';
+import { ClusterVariation } from './ClusterVariation';
 import { StatusBanner } from './StatusBanner';
-import type { ClusterMemberPosition, PositionOccurrence, RecurringWeaknessResponse } from '@/services/api';
+import type { ClusterMemberPosition, RecurringWeaknessResponse } from '@/services/api';
 import { errorMessageOf } from '@/utils/errorMessage';
+import { plural } from '@/utils/plural';
 import { clusterTypeName } from '@/utils/puzzleQueue';
 import { fetchAllClusterPositions } from '@/utils/weaknessPuzzle';
-
-/** Newest first, undated last. */
-const newestFirst = (rows: PositionOccurrence[]) => {
-  const time = (row: PositionOccurrence) => (row.playedAt ? Date.parse(row.playedAt) : -Infinity);
-  return [...rows].sort((a, b) => (time(a) === time(b) ? 0 : time(b) > time(a) ? 1 : -1));
-};
-
-function Variation({ position, onPractice, onFindSimilar }: {
-  position: ClusterMemberPosition;
-  onPractice: () => void;
-  onFindSimilar?: () => void;
-}) {
-  const rows = newestFirst(position.occurrences ?? []);
-  const count = position.occurrenceCount ?? rows.length;
-  const lastPlayed = formatLastPlayed(position.lastPlayedAt ?? rows[0]?.playedAt);
-  // Only a complete list can be counted (J01).
-  const playedWell = count > 0 && rows.length === count ? rows.filter((row) => row.severity === 'NO_CONCERN').length : null;
-  return (
-    <BoardCard
-      variationId={position.positionId}
-      fen={position.fen}
-      orientation={position.playerColor}
-      band={position.headlineBand}
-      badge={`${count} ${count === 1 ? 'time' : 'times'}`}
-      actions={
-        <>
-          <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={!position.targetMove} onClick={onPractice}>
-            Practice position
-          </button>
-          {onFindSimilar && (
-            <button type="button" className={CARD_BUTTON} onClick={onFindSimilar}>Find similar positions</button>
-          )}
-        </>
-      }
-    >
-      {lastPlayed && <p>{lastPlayed}</p>}
-      {playedWell !== null && <p>{`Played well ${playedWell} of ${count}`}</p>}
-      <OccurrenceList count={count} load={() => Promise.resolve(rows)} />
-    </BoardCard>
-  );
-}
 
 export interface ClusterVariationsModalProps {
   cluster: RecurringWeaknessResponse;
@@ -62,6 +21,8 @@ export interface ClusterVariationsModalProps {
   /** Why the last "Practice position" did not open practice. */
   practiceError?: string | null;
   onFindSimilar?: (fen: string) => void;
+  /** A position was analysed, which can change what the library says. */
+  onAnalysed?: () => void;
   /** A rebuild replaced this cluster. */
   onSuperseded: () => void;
 }
@@ -91,7 +52,7 @@ function useDialogFocus(dialogRef: React.RefObject<HTMLDivElement | null>, close
   }, [dialogRef, closeRef]);
 }
 
-export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose, onPractice, practiceError, onFindSimilar, onSuperseded }: ClusterVariationsModalProps) {
+export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose, onPractice, practiceError, onFindSimilar, onAnalysed, onSuperseded }: ClusterVariationsModalProps) {
   const [positions, setPositions] = useState<ClusterMemberPosition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +90,16 @@ export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose
 
   useDialogFocus(dialogRef, closeRef);
 
+  const confirmed = cluster.classification === 'RECURRING_WEAKNESS';
+  const hidden = [
+    cluster.playedWellPositionCount > 0 && `${cluster.playedWellPositionCount} played well`,
+    cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} not checked`,
+  ].filter(Boolean);
+  const reread = async () => {
+    setPositions(await fetchAllClusterPositions(cluster.clusterId, { accountId }));
+    onAnalysed?.();
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 p-5 backdrop-blur-sm"
@@ -139,12 +110,13 @@ export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="variations-title" className="my-auto w-full max-w-4xl space-y-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <h2 id="variations-title" className="text-section font-bold text-on-surface">
-            {`${clusterTypeName(cluster.clusterType)} weakness: ${cluster.memberPositionCount} variations`}
+            {`${clusterTypeName(cluster.clusterType)} ${confirmed ? 'weakness' : 'pattern'}: ${plural(cluster.mistakePositionCount, 'mistake position')}`}
           </h2>
           <button type="button" aria-label="Close dialog" onClick={onClose} className="cursor-pointer rounded-lg p-1.5 text-outline hover:text-on-surface">
             <X className="h-5 w-5" />
           </button>
         </div>
+        {hidden.length > 0 && <p className="text-caption text-on-surface-variant">{`Hidden: ${hidden.join(', ')}.`}</p>}
         {practiceError && <StatusBanner variant="error" message={practiceError} />}
         {signInHref ? (
           <div className="space-y-3 py-10 text-center">
@@ -177,13 +149,16 @@ export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose
               />
             </div>
             {positions.map((position) => (
-              <Variation
+              <ClusterVariation
                 key={position.positionId}
                 position={position}
-                onPractice={() => onPractice(position.positionId)}
+                accountId={confirmed ? accountId : undefined}
+                onPractice={confirmed ? () => onPractice(position.positionId) : undefined}
+                onAnalysed={reread}
                 onFindSimilar={onFindSimilar && (() => onFindSimilar(position.fen))}
               />
             ))}
+            {positions.length === 0 && <p className="col-span-3 text-center text-body text-on-surface-variant">No mistakes found in this group.</p>}
           </div>
         )}
       </div>

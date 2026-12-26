@@ -4,6 +4,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { ChessBoardView } from './ChessBoardView';
 import { BoardControls } from './BoardControls';
+import { useHintSteps } from '@/hooks/useHintSteps';
 import {
   BOARD_CONTAINER_CLASS,
 } from './boardPresentation';
@@ -604,27 +605,26 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
   };
 
   const hintTarget = hintMove === undefined ? targetMove : hintMove;
+  // `targetMove` belongs to the starting position; a `hintMove` belongs to the one on the board.
+  const hintBase = hintMove === undefined && !isExplorationActive ? initialFen : (fenHistory[historyIndex] ?? game.fen());
+  const hints = useHintSteps(hintBase, hintTarget);
 
-  /** Highlights the piece that makes the hint move in the position on the board. */
+  /** First press highlights the piece that makes the hint move, the next one its target square too. */
   const handleHint = () => {
-    if (!hintTarget) return;
-    try {
-      // `targetMove` belongs to the starting position; a `hintMove` belongs to the one on the board.
-      const base = hintMove === undefined && !isExplorationActive ? initialFen : (fenHistory[historyIndex] ?? game.fen());
-      const from = new Chess(base)
-        .moves({ verbose: true })
-        .find((candidate) => candidate.san === hintTarget)?.from;
-      if (!from) return;
-      setCustomSquareStyles({
-        [from]: {
-          backgroundColor: 'rgba(245, 158, 11, 0.65)',
-          boxShadow: 'inset 0 0 10px rgba(245, 158, 11, 0.8)',
-        },
-      });
-      onHint?.();
-    } catch {
-      // A position chess.js cannot read has no hint.
-    }
+    const move = hints.find();
+    if (!move) return;
+    const style = {
+      backgroundColor: 'rgba(245, 158, 11, 0.65)',
+      boxShadow: 'inset 0 0 10px rgba(245, 158, 11, 0.8)',
+    };
+    setCustomSquareStyles(hints.step === 0 ? { [move.from]: style } : { [move.from]: style, [move.to]: style });
+    hints.advance();
+    onHint?.();
+  };
+
+  const handleShowMove = () => {
+    hints.show();
+    onHint?.();
   };
 
   const orientation = boardOrientation ?? (playerColor === 'BLACK' ? 'black' : 'white');
@@ -694,6 +694,8 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
         canRedo={!isInputLocked && historyIndex < fenHistory.length - 1}
         canReset={!isInputLocked}
         canHint={Boolean(hintTarget)}
+        onShowMove={hints.step === 2 && !hints.shown ? handleShowMove : undefined}
+        shownMove={hints.shown ? (hintTarget ?? undefined) : undefined}
         onFlipBoard={onFlipBoard}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}

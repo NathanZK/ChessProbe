@@ -14,9 +14,6 @@ import com.chessprobe.service.StockfishExecutableResolver
 import com.chessprobe.service.StockfishService
 import com.chessprobe.service.similarity.SimilarityConcurrencyManager
 import com.github.bhlangonijr.chesslib.Board
-import com.github.bhlangonijr.chesslib.Piece
-import com.github.bhlangonijr.chesslib.PieceType
-import com.github.bhlangonijr.chesslib.move.Move
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.annotation.Value
@@ -52,6 +49,10 @@ data class TacticalContinuation(
     val terminationReason: TerminationReason,
     /** [terminationReason] mapped to resolved, incomplete or operational failure. */
     val resolutionStatus: TacticalResolutionStatus,
+    /** Nominal search's score in centipawns for the side to move at the root; `null` for a mate or without a search. */
+    val bestEvalCp: Int? = null,
+    /** Nominal search's signed mate distance for the side to move at the root; `null` unless it found a mate. */
+    val bestEvalMate: Int? = null,
 )
 
 /**
@@ -85,8 +86,10 @@ sealed interface QueryResolveOutcome {
  * stale-leased or failed (below [MAX_RETRIES]). Concurrent workers coordinate through a DB lease of
  * [LEASE_DURATION_SECONDS] on the artifact row, and each write commits in its own REQUIRES_NEW transaction.
  * The queue holds at most [queueCapacity] position ids; further enqueues are dropped and counted. When a
- * [concurrencyManager] is given, the worker starts its next position only while no engine permit is held, so live
- * similarity searches, game analysis and cluster evaluation go first; a position already started runs to completion.
+ * [concurrencyManager] is given, the worker starts its next position only while no interactive engine permit is held,
+ * so live similarity searches, game analysis and cluster evaluation go first; a position already started runs to completion.
+ * When no line is waiting or recoverable, the same worker has [moveVerdictService] judge the moves played from prepared
+ * positions, yielding the same way before each search and returning to lines as soon as one is queued.
  */
 @Service
 class DynamicContinuationCoordinator(
@@ -102,6 +105,7 @@ class DynamicContinuationCoordinator(
     private val precomputeTimeoutMs: Long = DEFAULT_PRECOMPUTE_TIMEOUT_MS,
     private val concurrencyManager: SimilarityConcurrencyManager? = null,
     private val engineDigestProvider: (() -> String)? = null,
+    private val moveVerdictService: MoveVerdictService? = null,
 ) : DisposableBean {
     private val logger = LoggerFactory.getLogger(DynamicContinuationCoordinator::class.java)
 
@@ -168,6 +172,10 @@ class DynamicContinuationCoordinator(
 
     @Volatile
     private var workerIdle = false
+
+    /** Epoch millis before which no verdict batch starts; 0 while the last one made progress. */
+    @Volatile
+    private var verdictsNotBefore = 0L
 
     private val precomputeExecutor: ExecutorService =
         Executors.newSingleThreadExecutor { r ->
@@ -299,7 +307,9 @@ class DynamicContinuationCoordinator(
         workerIdle = true
         val positionId =
             try {
-                precomputeQueue.poll(2, TimeUnit.SECONDS)
+                // Poll without waiting while there are moves left to judge.
+                val wait = if (moveVerdictService != null && verdictsNotBefore == 0L) 0L else IDLE_POLL_MS
+                precomputeQueue.poll(wait, TimeUnit.MILLISECONDS)
             } finally {
                 workerIdle = false
             }
@@ -312,10 +322,28 @@ class DynamicContinuationCoordinator(
                 }
             } finally {
                 queuedPositions.remove(positionId)
+                // A new line may bring moves to judge.
+                verdictsNotBefore = 0L
             }
-        } else {
-            recoverEligiblePositions(batchSize = 100)
+        } else if (recoverEligiblePositions(batchSize = 100) == 0 && precomputeQueue.isEmpty()) {
+            judgePlayedMoves()
         }
+    }
+
+    private fun judgePlayedMoves() {
+        val verdicts = moveVerdictService ?: return
+        if (System.currentTimeMillis() < verdictsNotBefore) return
+        val written =
+            verdicts.judgeBatch(
+                configHash = defaultConfigHash,
+                depth = PREPARATION_DEPTH,
+                searchBudgetMs = precomputeOptions.timeoutMs * NOMINAL_BUDGET_FACTOR,
+            ) {
+                awaitIdleEngine()
+                !isShuttingDown && precomputeQueue.isEmpty()
+            }
+        // Nothing left, or the engine would not start: look again later, not on every poll.
+        verdictsNotBefore = if (written > 0) 0L else System.currentTimeMillis() + VERDICT_RECHECK_MS
     }
 
     /**
@@ -387,37 +415,6 @@ class DynamicContinuationCoordinator(
         )
     }
 
-    /**
-     * Resolves a nominal PV move given in either UCI (`g1f3`, `e7e8q`) or SAN to a legal move in the
-     * current position. SAN is matched structurally rather than by string, so common variants are
-     * accepted: `0-0` castling, `e8Q`/`e8=q`/`e8(Q)` promotions, `e.p.` suffixes, check and
-     * evaluation annotations, and over-disambiguated moves (`Ngf3`). Ambiguous SAN is rejected.
-     */
-    private fun resolveLegalMove(
-        board: Board,
-        notation: String,
-    ): Move {
-        val legalMoves = board.legalMoves()
-        legalMoves.find { it.toString() == notation.trim().lowercase() }?.let { return it }
-        val candidates = parseSan(notation)?.let { san -> legalMoves.filter { san.matches(board, it) } }.orEmpty()
-        return candidates.singleOrNull()
-            ?: throw IllegalArgumentException("Illegal nominal PV move '$notation' for FEN ${board.fen}")
-    }
-
-    private fun parseSan(notation: String): SanMove? {
-        val cleaned =
-            notation
-                .trim()
-                .removeSuffix("e.p.")
-                .trim()
-                .trimEnd('+', '#', '!', '?')
-        return when (cleaned.replace('0', 'O')) {
-            "O-O" -> SanMove.castle(kingside = true)
-            "O-O-O" -> SanMove.castle(kingside = false)
-            else -> SAN_PATTERN.matchEntire(cleaned)?.let(SanMove::fromMatch)
-        }
-    }
-
     private fun executeQuiescence(
         fen: String,
         options: QuiescenceOptions,
@@ -460,10 +457,10 @@ class DynamicContinuationCoordinator(
      */
     fun resolveTacticalContinuation(
         rootFen: String,
-        targetDepth: Int = 10,
+        targetDepth: Int = PREPARATION_DEPTH,
         quiescenceOptions: QuiescenceOptions = precomputeOptions,
     ): TacticalContinuation {
-        val budgetMs = quiescenceOptions.timeoutMs * 4
+        val budgetMs = quiescenceOptions.timeoutMs * NOMINAL_BUDGET_FACTOR
         val startedNanos = System.nanoTime()
         val nominal = stockfishService.analyzeFullPv(rootFen, targetDepth, budgetMs)
         if (nominal.achievedDepth < targetDepth) {
@@ -478,7 +475,7 @@ class DynamicContinuationCoordinator(
             nominalMoves = nominal.moves,
             achievedDepth = nominal.achievedDepth,
             quiescenceOptions = quiescenceOptions,
-        )
+        ).copy(bestEvalCp = nominal.evalCentipawns, bestEvalMate = nominal.mateDepth)
     }
 
     /**
@@ -549,7 +546,7 @@ class DynamicContinuationCoordinator(
         val row = requireNotNull(artifactRepository.findState(position.id, configHash)) { "Claimed artifact is missing" }
         val continuation =
             try {
-                resolveTacticalContinuation(rootFen = position.fen, targetDepth = 10, quiescenceOptions = precomputeOptions)
+                resolveTacticalContinuation(rootFen = position.fen, targetDepth = PREPARATION_DEPTH, quiescenceOptions = precomputeOptions)
             } catch (e: Exception) {
                 logger.warn("Failed to compute the query continuation for position {}", position.id, e)
                 null
@@ -593,6 +590,8 @@ class DynamicContinuationCoordinator(
             terminalFen = continuation.terminalFen,
             terminationReason = continuation.terminationReason,
             now = Instant.now(),
+            bestEvalCp = continuation.bestEvalCp,
+            bestEvalMate = continuation.bestEvalMate,
         )
 
     private fun claimOrReclaim(
@@ -634,7 +633,7 @@ class DynamicContinuationCoordinator(
             val continuation =
                 resolveTacticalContinuation(
                     rootFen = position.fen,
-                    targetDepth = 10,
+                    targetDepth = PREPARATION_DEPTH,
                     quiescenceOptions = precomputeOptions,
                 )
 
@@ -710,9 +709,15 @@ class DynamicContinuationCoordinator(
         /** Reclaims allowed per artifact; after this many, a stale or failed artifact is no longer retried. */
         const val MAX_RETRIES = 3
 
-        private const val YIELD_POLL_MS = 250L
+        /** Depth of the nominal line search, and of the searches that judge played moves. */
+        const val PREPARATION_DEPTH = 10
 
-        private val SAN_PATTERN = Regex("^([KQRBN])?([a-h])?([1-8])?x?([a-h][1-8])(?:=?\\(?([QRBNqrbn])\\)?)?$")
+        private const val YIELD_POLL_MS = 250L
+        private const val IDLE_POLL_MS = 2000L
+        private const val VERDICT_RECHECK_MS = 30_000L
+
+        /** The nominal search's time budget, in quiescence allowances. */
+        private const val NOMINAL_BUDGET_FACTOR = 4
 
         /**
          * Default wall-clock allowance, in milliseconds, for one precompute quiescence search (the nominal search gets
@@ -759,49 +764,6 @@ class DynamicContinuationCoordinator(
                     "canon:$canonicalizationVersion|feat:$featureVersion"
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
             return digest.joinToString("") { "%02x".format(it) }
-        }
-    }
-}
-
-/** A parsed SAN move: the constraints a legal move must satisfy to match it. */
-private data class SanMove(
-    val pieceType: PieceType,
-    val fromFile: Char? = null,
-    val fromRank: Char? = null,
-    val toSquare: String? = null,
-    val toFiles: Set<Char> = emptySet(),
-    val promotion: PieceType? = null,
-) {
-    fun matches(
-        board: Board,
-        move: Move,
-    ): Boolean {
-        val from = move.from.name.lowercase()
-        val to = move.to.name.lowercase()
-        val movePromotion = if (move.promotion == Piece.NONE) null else move.promotion.pieceType
-        return board.getPiece(move.from).pieceType == pieceType &&
-            (fromFile == null || from[0] == fromFile) &&
-            (fromRank == null || from[1] == fromRank) &&
-            (toSquare == null || to == toSquare) &&
-            (toFiles.isEmpty() || (from[0] == 'e' && to[0] in toFiles)) &&
-            movePromotion == promotion
-    }
-
-    companion object {
-        private val PIECES =
-            mapOf('K' to PieceType.KING, 'Q' to PieceType.QUEEN, 'R' to PieceType.ROOK, 'B' to PieceType.BISHOP, 'N' to PieceType.KNIGHT)
-
-        fun castle(kingside: Boolean) = SanMove(pieceType = PieceType.KING, toFiles = setOf(if (kingside) 'g' else 'c'))
-
-        fun fromMatch(match: MatchResult): SanMove {
-            val (piece, file, rank, square, promotion) = match.destructured
-            return SanMove(
-                pieceType = piece.firstOrNull()?.let { PIECES.getValue(it) } ?: PieceType.PAWN,
-                fromFile = file.firstOrNull(),
-                fromRank = rank.firstOrNull(),
-                toSquare = square,
-                promotion = promotion.firstOrNull()?.let { PIECES.getValue(it.uppercaseChar()) },
-            )
         }
     }
 }

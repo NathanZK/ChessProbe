@@ -27,6 +27,8 @@ const job = (patch: Partial<api.RecurringDiscoveryJobResponse> = {}): api.Recurr
   stage: 'EVALUATION',
   createdAt: '2026-11-09T00:00:00Z',
   updatedAt: '2026-11-09T00:01:00Z',
+  failedClusterTypes: [],
+  finishedClusterTypes: [],
   ...patch,
 });
 
@@ -37,6 +39,7 @@ const cluster: api.RecurringWeaknessResponse = {
   memberPositionCount: 1,
   totalOccurrences: 5,
   distinctGamesCount: 4,
+  classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
   mistakeCount: 3,
   rates: null,
   evaluatedOccurrences: 0,
@@ -67,9 +70,9 @@ describe('Weakness Library build lifecycle (#917)', () => {
     window.sessionStorage.clear();
     window.history.replaceState(null, '');
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
-    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: false, completedAt: null, newAnalyzedGames: null });
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: false, completedAt: null, newGames: null, types: {}, interrupted: false });
     vi.mocked(api.fetchActiveDiscoveryJob).mockResolvedValue(null);
-    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0 });
+    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 });
   });
 
   afterEach(() => {
@@ -176,7 +179,7 @@ describe('Weakness Library build lifecycle (#917)', () => {
   });
 
   it('retries a failed rebuild as a rebuild', async () => {
-    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: true, completedAt: null, newAnalyzedGames: 1 });
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: true, completedAt: null, newGames: 1, types: {}, interrupted: false });
     vi.mocked(api.triggerRecurringDiscovery).mockResolvedValue(job({ status: 'FAILED', errorMessage: 'out of memory' }));
     render(<WeaknessesList {...account} />);
 
@@ -203,13 +206,12 @@ describe('Weakness Library build lifecycle (#917)', () => {
     render(<WeaknessesList {...account} />);
     expect(await screen.findByTestId('weakness-cluster-card')).toBeInTheDocument();
     expect(await buildButton()).toBeEnabled();
-    expect(screen.getByText('5 of 5 not analysed yet')).toBeInTheDocument();
     expect(screen.queryByTestId('loss-share-bar')).not.toBeInTheDocument();
   });
 
   it('tells a built, empty library how to get more games and leads to Import', async () => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
-    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: true, newAnalyzedGames: 0, completedAt: null });
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: true, newGames: 0, types: {}, interrupted: false, completedAt: null });
     const onNavigateImport = vi.fn();
     render(<WeaknessesList {...account} onNavigateImport={onNavigateImport} />);
 

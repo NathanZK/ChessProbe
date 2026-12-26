@@ -20,8 +20,7 @@ async function importAsGuest(page: Page) {
 }
 
 /*
- * Where analysis starts (flowchart 2.5): "Analyze my games" on Exact-Position Analysis and on the Weakness
- * Library, over the account's status and a start that returns at once (backend #897).
+ * Where analysis starts (flowchart 2.5): "Analyze my games" on Exact-Position Analysis, over the account's status and a start that returns at once (backend #897).
  */
 type AnalysisState = {
   state: 'NO_GAMES' | 'NOT_ANALYSED' | 'RUNNING' | 'STOPPED' | 'PARTLY_ANALYSED' | 'ANALYSED';
@@ -460,17 +459,6 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
   });
 
-  test('J05 analysis: the Weakness Library with games that are not analysed offers "Analyze my games"', async ({ page }) => {
-    // 1. Games are imported but not analysed, and no clusters exist.
-    await setupJourneyApiMocks(page, { authenticated: true, recurringWeaknesses: [] });
-    await scriptAnalysis(page, { state: 'NOT_ANALYSED' });
-    await page.goto('/#weaknesses', { waitUntil: 'domcontentloaded' });
-
-    // 2. The library says why there is nothing to build from, with the same button.
-    await expect(page.getByText('Your games need analysing before weaknesses can be found.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Analyze my games' })).toBeVisible();
-  });
-
   for (const [state, line, button] of [
     [{ state: 'ANALYSED', newGamesSinceAnalysis: 12 }, '12 new games since the last analysis.', 'Analyze new games'],
     [{ state: 'STOPPED', positionsAnalysed: 120, positionsTotal: 300 }, 'Analysis stopped.', 'Continue'],
@@ -491,23 +479,6 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
       await expect(page.getByText('Analysing your games… 40 of 300 positions')).toBeVisible();
     });
   }
-
-  test('J05 analysis: "Analyze my games" on the Weakness Library starts the same analysis, with no Build clusters', async ({ page }) => {
-    await setupJourneyApiMocks(page, { authenticated: true, recurringWeaknesses: [] });
-    await page.route('**/api/weaknesses/recurring/freshness*', (route) =>
-      route.fulfill({ json: { built: false, completedAt: null, newAnalyzedGames: null } })
-    );
-    const analysis = await scriptAnalysis(page, { state: 'NOT_ANALYSED' });
-    await page.goto('/#weaknesses', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('button', { name: 'Analyze my games' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Build clusters' })).toHaveCount(0);
-
-    const started = page.waitForRequest((r) => /\/api\/analysis\/start$/.test(r.url()));
-    await page.getByRole('button', { name: 'Analyze my games' }).click();
-    expect((await started).postDataJSON()).toEqual({ accountId: DEFAULT_MOCK_ACCOUNT.id });
-    await expect(page.getByText('Analysing your games… 0 of 300 positions')).toBeVisible();
-    expect(analysis.starts()).toBe(1);
-  });
 
   test('J05 analysis: a guest starts by username, and the progress is still readable after a reload', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('chessecho_username', 'carlsen'));
@@ -538,7 +509,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     // The account's preparation state and counts.
     await setupJourneyApiMocks(page, { authenticated: false, jobStatusSequence: FINISHED_AFTER_ONE_POLL });
     await page.route('**/api/similarity/preparation*', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300 }) })
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300, checkedPositions: 0, depth: 10 }) })
     );
     await importAsGuest(page);
     await expect(page.getByText('Import finished')).toBeVisible({ timeout: 10_000 });

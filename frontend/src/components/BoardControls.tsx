@@ -11,6 +11,10 @@ interface BoardControlsProps {
   /** Absent where there is nothing to hint at (game analysis). */
   onHint?: () => void;
   onFindSimilar?: () => void;
+  /** Offered after both hint steps. */
+  onShowMove?: () => void;
+  /** The move the player asked to be told. */
+  shownMove?: string;
   /** Prev / Next Puzzle appear only when there is a queue to step through. */
   onPreviousPuzzle?: () => void;
   onNextPuzzle?: () => void;
@@ -40,6 +44,25 @@ function HintButton({ onHint, canHint }: { onHint: () => void; canHint: boolean 
   );
 }
 
+/** The hint button, then what its second press offers. */
+function Hints({ onHint, canHint, onShowMove, shownMove }: Pick<BoardControlsProps, 'onHint' | 'canHint' | 'onShowMove' | 'shownMove'>) {
+  return (
+    <>
+      {onHint && <HintButton onHint={onHint} canHint={canHint ?? true} />}
+      {onShowMove && (
+        <button
+          type="button"
+          onClick={onShowMove}
+          className="h-9 px-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg text-caption font-semibold border border-amber-500/30 cursor-pointer"
+        >
+          Show move
+        </button>
+      )}
+      {shownMove && <span role="status" className="text-caption font-bold text-amber-300">{`Move: ${shownMove}`}</span>}
+    </>
+  );
+}
+
 /** The accessible name and the visible text of the forward button. */
 const nextNames = (label?: string) => (label ? { name: label, text: label } : { name: 'Next Puzzle', text: 'Next' });
 
@@ -49,6 +72,8 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
   onReset,
   onHint,
   onFindSimilar,
+  onShowMove,
+  shownMove,
   onPreviousPuzzle,
   onNextPuzzle,
   nextLabel,
@@ -125,7 +150,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
           </button>
         )}
 
-        {onHint && <HintButton onHint={onHint} canHint={canHint} />}
+        <Hints onHint={onHint} canHint={canHint} onShowMove={onShowMove} shownMove={shownMove} />
 
         {onFindSimilar && (
           <button

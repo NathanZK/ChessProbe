@@ -9,12 +9,16 @@ import com.chessprobe.domain.MoveEvaluation
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.PositionOccurrence
 import com.chessprobe.domain.clustering.ClusterType
+import com.chessprobe.domain.clustering.MoveVerdictStatus
 import com.chessprobe.domain.clustering.PositionCluster
 import com.chessprobe.domain.clustering.PositionClusterAssignment
 import com.chessprobe.domain.clustering.PositionClusterAssignmentId
 import com.chessprobe.domain.clustering.PositionClusterAssignmentStatus
 import com.chessprobe.domain.clustering.PositionClusterSnapshot
 import com.chessprobe.domain.clustering.PositionClusterSnapshotStatus
+import com.chessprobe.domain.clustering.PositionContinuationArtifact
+import com.chessprobe.domain.clustering.PositionContinuationStatus
+import com.chessprobe.domain.clustering.PositionMoveVerdict
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.GameRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
@@ -23,11 +27,14 @@ import com.chessprobe.repository.UserPositionStatsRepository
 import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
+import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.ChessComClient
 import com.chessprobe.service.EngineAnalysisService
 import com.chessprobe.service.auth.EstablishedSession
 import com.chessprobe.service.auth.IdentitySessionService
 import com.chessprobe.service.auth.VerifiedIdentityClaims
+import com.chessprobe.service.clustering.DynamicContinuationCoordinator
 import com.chessprobe.service.similarity.PersonalDynamicCorpusProvider
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -109,6 +116,15 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
 
     @Autowired
     protected lateinit var userPositionStatsRepository: UserPositionStatsRepository
+
+    @Autowired
+    protected lateinit var verdictRepository: PositionMoveVerdictRepository
+
+    @Autowired
+    protected lateinit var artifactRepository: PositionContinuationArtifactRepository
+
+    @Autowired
+    protected lateinit var coordinator: DynamicContinuationCoordinator
 
     private val accountsBefore = mutableSetOf<UUID>()
     private val positionsBefore = mutableSetOf<UUID>()
@@ -209,7 +225,43 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
             ),
         )
 
-    /** Engine analysis whose [losses] map each evaluated move to its loss in pawns. */
+    /**
+     * Final preparation verdicts for [position]: each move's loss in pawns, or null for one settled without a loss.
+     * A move that already has one is left alone.
+     */
+    protected fun verdicts(
+        position: Position,
+        losses: Map<String, Double?>,
+        configHash: String = coordinator.defaultConfigHash,
+    ) {
+        val existing = verdictRepository.findByPositionIdInAndConfigHash(listOf(position.id), configHash).map { it.move }
+        verdictRepository.saveAll(
+            losses.filterKeys { it !in existing }.map { (move, loss) ->
+                PositionMoveVerdict(
+                    positionId = position.id,
+                    configHash = configHash,
+                    move = move,
+                    status = if (loss == null) MoveVerdictStatus.NO_VERDICT else MoveVerdictStatus.EVALUATED,
+                    evalLoss = loss,
+                )
+            },
+        )
+    }
+
+    /** A completed preparation line for each of [positions] under the current configuration. */
+    protected fun prepared(vararg positions: Position) {
+        positions.forEach {
+            artifactRepository.save(
+                PositionContinuationArtifact(
+                    positionId = it.id,
+                    configHash = coordinator.defaultConfigHash,
+                    status = PositionContinuationStatus.COMPLETED,
+                ),
+            )
+        }
+    }
+
+    /** Depth-16 analysis whose [losses] map each evaluated move to its loss in pawns, with matching [verdicts]. */
     protected fun analysis(
         position: Position,
         losses: Map<String, Double> = emptyMap(),
@@ -220,12 +272,14 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
             analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = move, evalLossFromBest = loss))
         }
         engineAnalysisRepository.save(analysis)
+        verdicts(position, losses)
     }
 
     protected fun snapshot(
         account: ChessAccount,
         type: ClusterType = ClusterType.STRUCTURAL,
         completedAt: Instant = Instant.now(),
+        configHash: String? = null,
     ): PositionClusterSnapshot =
         snapshotRepository.save(
             PositionClusterSnapshot(
@@ -235,6 +289,7 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
                 status = PositionClusterSnapshotStatus.ACTIVE,
                 totalPositions = 10,
                 completedAt = completedAt,
+                configHash = configHash,
             ),
         )
 
@@ -259,6 +314,24 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
             },
         )
         return cluster
+    }
+
+    /**
+     * [count] positions, each a mistake of [loss] pawns by the verdicts and without depth-16 analysis, spread over
+     * two new games far enough apart not to be near-copies.
+     */
+    protected fun mistakePositions(
+        account: ChessAccount,
+        count: Int = 10,
+        loss: Double = 0.3,
+    ): List<Position> {
+        val games = listOf(game(account), game(account))
+        return List(count) { index ->
+            position().also {
+                occurrence(games[index % games.size], it, ply = 1 + index * PLIES_APART)
+                verdicts(it, mapOf("e4" to loss))
+            }
+        }
     }
 
     protected fun exchange(
@@ -321,6 +394,7 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
 
     private companion object {
         const val CSRF = "weakness-csrf"
+        const val PLIES_APART = 10
     }
 }
 

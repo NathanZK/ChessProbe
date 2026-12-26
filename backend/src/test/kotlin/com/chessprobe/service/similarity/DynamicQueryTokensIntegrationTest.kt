@@ -114,14 +114,15 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         moves: List<String>,
         reason: TerminationReason = TerminationReason.QUIET_STOP,
     ) {
-        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any())).thenReturn(FullPvAnalysisResult(10, moves))
+        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())).thenReturn(FullPvAnalysisResult(10, moves))
         whenever(stockfish.resolveForcingPvContinuation(any(), any<QuiescenceOptions>())).thenAnswer { invocation ->
             val fen = invocation.getArgument<String>(0)
             PvContinuationResult(fen, fen, emptyList(), emptyList(), null, 0, false, reason)
         }
     }
 
-    private fun engineSearches(count: Int) = verify(stockfish, times(count)).analyzeFullPv(any(), any(), any(), anyOrNull(), any())
+    private fun engineSearches(count: Int) =
+        verify(stockfish, times(count)).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())
 
     private fun corpus() =
         JpaPersonalDynamicCorpusProvider(occurrenceRepository, artifactRepository, dynamicScorer, coordinator.defaultConfigHash)
@@ -251,7 +252,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         assertEquals("STORED", second.queryTokensSource)
         assertEquals(first.queryPrincipalVariations, second.queryPrincipalVariations)
         assertEquals(PositionContinuationStatus.COMPLETED, artifactOf(position).status)
-        verify(stockfish).analyzeFullPv(org.mockito.kotlin.eq(queryFen), org.mockito.kotlin.eq(10), any(), anyOrNull(), any())
+        verify(stockfish).analyzeFullPv(org.mockito.kotlin.eq(queryFen), org.mockito.kotlin.eq(10), any(), anyOrNull(), any(), anyOrNull())
         engineSearches(1)
         verify(stockfish, never()).analyzeMultiPv(any(), any(), any())
     }
@@ -312,7 +313,9 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
     fun `an engine that cannot analyse the query gives an empty result that says so`() {
         val account = newAccount()
         playedQuery(account)
-        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any())).thenReturn(FullPvAnalysisResult(0, emptyList()))
+        whenever(
+            stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()),
+        ).thenReturn(FullPvAnalysisResult(0, emptyList()))
 
         val result = search(account)
 
@@ -327,7 +330,9 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         val account = newAccount()
         val position = playedQuery(account)
         stored(position, resolution = TacticalResolutionStatus.INCOMPLETE_LIMIT)
-        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any())).thenReturn(FullPvAnalysisResult(0, emptyList()))
+        whenever(
+            stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()),
+        ).thenReturn(FullPvAnalysisResult(0, emptyList()))
 
         val result = search(account)
 
@@ -436,7 +441,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
         val position = playedQuery(account)
         val engineStarted = CountDownLatch(1)
         val release = CountDownLatch(1)
-        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any())).thenAnswer {
+        whenever(stockfish.analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())).thenAnswer {
             engineStarted.countDown()
             release.await(10, TimeUnit.SECONDS)
             FullPvAnalysisResult(10, line)

@@ -24,6 +24,8 @@ flowchart LR
     GameImportController[GameImportController] --> ImportJobStatusService[ImportJobStatusService]
     GameImportController[GameImportController] --> AccountOwnershipService[AccountOwnershipService]
     LongDecisionController[LongDecisionController] --> LongDecisionService[LongDecisionService]
+    PositionAnalysisController[PositionAnalysisController] --> OnDemandAnalysisService[OnDemandAnalysisService]
+    PositionAnalysisController[PositionAnalysisController] --> AccountOwnershipService[AccountOwnershipService]
     PositionSimilarityController[PositionSimilarityController] --> PositionSimilarityService[PositionSimilarityService]
     PositionSimilarityController[PositionSimilarityController] --> AccountOwnershipService[AccountOwnershipService]
     PositionSimilarityController[PositionSimilarityController] --> FenPositionValidator[FenPositionValidator]

@@ -192,7 +192,7 @@ test.describe('Journey J13: Progress', () => {
 
   test('with nothing practised yet it points to the Weakness Library', async ({ page }) => {
     await openProgress(page, []);
-    await expect(page.getByText("You haven't practised a weakness yet. Practise one in the Weakness Library to see your progress here.")).toBeVisible();
+    await expect(page.getByText("No solved puzzles yet. Solve one from a weakness in the Weakness Library to see your progress here.")).toBeVisible();
     await page.getByRole('button', { name: 'Go to Weakness Library' }).click();
     await expect(page).toHaveURL(/#weaknesses/);
   });
