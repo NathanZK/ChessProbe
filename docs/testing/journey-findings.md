@@ -262,12 +262,12 @@ Found by playing the packaged desktop app (`c1782ec7`) on an isolated copy of re
 
 | ID | Steps | Observed | Expected | Disposition |
 |---|---|---|---|---|
-| F199 | J02, J03: judge two winning moves where a mate was on | One "is right", the other is a blunder that "misses a forced mate" | One standard for both | Confirmed, S2. Fixed with F201 and F204, after 02f05739 |
+| F199 | J02, J03: judge two winning moves where a mate was on | One "is right", the other is a blunder that "misses a forced mate" | One standard for both | Confirmed, S2. Fixed in 71564542 (#1084) |
 | F200 | J01, J02: leave a weakness's practice, then press "Practice Puzzles" | Another weakness opens | The drill that was left | Confirmed, S2. Fixed in 02f05739 (#1083) |
-| F201 | J01: "Analyse to practise" on a mistake the deeper analysis rejects | Still counted and labelled a Blunder | No longer counted anywhere | Confirmed, S2. Fixed with F199 |
+| F201 | J01: "Analyse to practise" on a mistake the deeper analysis rejects | Still counted and labelled a Blunder | No longer counted anywhere | Confirmed, S2. Fixed in 71564542 (#1084) |
 | F202 | J01, J02: miss a puzzle, solve its retry, practise again | "What you missed moves up", but it moved down | The sentence is true | Partly verified, S3. Fixed in 02f05739 (#1083) |
 | F203 | J03: solve a checkmate, "Continue Exploration" | "ChessProbe couldn't respond. Retry" | Nothing is offered after the game has ended | Confirmed, S3. Fixed in 02f05739 (#1083) |
-| F204 | J02: practise a weakness reached after a pawn's double step | One board is served as two puzzles | One puzzle with one history | Confirmed, S3. Fixed with F199 |
+| F204 | J02: practise a weakness reached after a pawn's double step | One board is served as two puzzles | One puzzle with one history | Confirmed, S3. Fixed in 71564542 (#1084) |
 | F205 | J03: read ChessProbe's reply | "ChessProbe played Kxg7 — 0.00 pawns" beside a bar at −9.20 | The number says what it is | Confirmed, S3. Fixed in 02f05739 (#1083) |
 
 ### F199: missed mates judged by two standards
@@ -276,7 +276,6 @@ Found by playing the packaged desktop app (`c1782ec7`) on an isolated copy of re
 - **Cause**: `EvaluationLossPolicy` caps a longer mate at 0.50 pawns but starts at 8.00 for any score without a mate, so whether the search happens to see a far mate decides between "right" and "blunder".
 - **Severity**: S2, not S1: neither move loses the game, but the verdict, the attempt and the weakness's cost are wrong. In the copy, 93 of 5,107 stored blunders were such moves.
 - **Not included**: a mate delayed by three moves or more still costs 0.30 to 0.50, an inaccuracy that counts in a weakness and passes as an answer. That is the open threshold question of [#1071](https://github.com/NathanZK/ChessProbe/issues/1071).
-
 - **Fix**: a move that keeps +10 or better costs at most 0.50, the same as the longest mate, whether the search saw the best move's mate or only a very large score. Below +10 nothing changes.
 
 ### F200: the drill in progress was dropped
@@ -290,12 +289,11 @@ Found by playing the packaged desktop app (`c1782ec7`) on an isolated copy of re
 - **Evidence**: 2 of 4 and 4 of 12 positions in one weakness. Across the copy, the deeper analysis rejected 19 of 105 mistakes it had looked at.
 - **Cause**: the card, the variations and Progress read only the preparation's check; only the practice queue asked the deeper analysis.
 - **Severity**: S2: the app says a mistake is not one, and goes on charging for it.
-
 - **Fix**: `PositionCheck`, which every weakness view reads, takes the deeper loss for a mistake that an analysis deeper than the preparation has looked at and does not confirm. A confirmed one keeps the preparation's loss. A weakness that falls below ten mistake positions moves to "Other patterns".
 
 ### F202: a missed puzzle moved down
-- **Reproduce**: miss a puzzle, solve it with "Try again", finish the weakness, practise it again.
-- **Evidence**: weaker than the others. The full path was seen twice by one tester and not repeated independently; the independent repeat covered only a miss left unsolved, which did move up. A test of the scheduling policy reproduces the fall.
+- **Reproduce**: miss a puzzle, go on until it comes back at the end of its weakness, solve it there, practise the weakness again. ("Try again" on the spot stores no solve, so it does not count here.)
+- **Evidence**: weaker than the others. The full path was seen twice by one tester and not repeated independently; the independent repeat covered only a miss left unsolved, which did move up. A test of the scheduling policy reproduces the fall. With the fix, the packaged app keeps the puzzle first.
 - **Cause**: `AdaptivePuzzleSchedulingPolicy` added 0.5 for the miss and took off 2.0 for its retry, although a miss is agreed to stay a miss when the retry is solved.
 - **Severity**: S3: practice still works, in the wrong order.
 
@@ -310,11 +308,23 @@ Found by playing the packaged desktop app (`c1782ec7`) on an isolated copy of re
 - **Evidence**: one such board had its games split 73 and 22. 60 pairs of rows among 42,567 positions (the first count, 62, included positions with a legal capture).
 - **Cause**: a FEN names the square behind any pawn that has just moved two squares, and `GameParserService.generateHash` used it even where no pawn can capture there.
 - **Severity**: S3: counts and practice history are split; no answer is wrong.
-
-- **Fix**: `PositionDocument.canonicalizeFen` keeps the square only when a pawn may legally capture there, and `generateHash` uses it. Positions already stored in the desktop app are merged by a migration when this reaches that branch.
+- **Fix**: `PositionDocument.canonicalizeFen` keeps the square only when a pawn may legally capture there, and `generateHash` uses it. Positions already stored in the desktop app are merged by SQLite version 3 (#1085).
 
 ### F205: a loss without a name
 - **Reproduce**: miss a puzzle, "Explore this decision", read the line under the board.
 - **Evidence**: 3 of 3 for one tester, once for another, and the repeat.
 - **Cause**: `LineExplorationWorkbench` printed what the reply gives up against ChessProbe's best one as a bare number, which reads as the score of the position.
 - **Severity**: S3.
+
+### Checked after the fixes
+The fixes reached the desktop app in c8d8a4c0 (#1085). Its packaged macOS app passed all 21 desktop journeys, and an upgraded copy of the same games lost no game, answer or visit. Checked by hand on that copy, with a build from just before the last change to the upgrade:
+
+- **F199**: Rxa6 and Rbb6 both cost 0.50 and pass.
+- **F200**: puzzle 2 of a drill was open again after a visit to My Games.
+- **F201**: rejecting a mistake took a weakness from 11 to 10 mistake positions and said so.
+- **F202**: a missed puzzle solved on its return stayed first.
+- **F203**: Qxg7# ends with "Checkmate. The game is over, so there is nothing left to play." and no button to play on.
+- **F204**: the board above is one position with all 95 of its games; 60 pairs were merged and no game or answer was lost.
+- **F205**: the reply reads "ChessProbe played Qxf7 (as good as the best)".
+
+Known leftovers, all cosmetic: a miss solved on its return within a drill can come back once more in the main queue; the notice for a withdrawn mistake can be missing when a near-copy takes its place in a long list.
