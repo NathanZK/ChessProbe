@@ -13,7 +13,7 @@ const traits = {
 describe('describeWeakness', () => {
   it('names the usual phase and piece, and what the better move did when that is common', () => {
     expect(describeWeakness(traits)).toBe(
-      'Mostly endgames (9 of 12). The better move was most often with the queen (8 of 12). It gave check in 3 and forced mate in 2.'
+      'Mostly endgames (9 of 12). The better move was most often with the queen (8 of 12). Of all 12, 3 gave check and 2 forced mate.'
     );
   });
 

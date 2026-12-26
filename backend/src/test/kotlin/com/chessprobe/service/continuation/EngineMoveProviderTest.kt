@@ -169,12 +169,44 @@ class EngineMoveProviderTest {
 
         assertEquals(2, result.size)
         assertEquals("e5", result[0].move)
-        assertNull(result[0].evalCp)
-        assertNull(result[0].evalLoss)
+        assertEquals(9990, result[0].evalCp)
+        assertEquals(0.0, result[0].evalLoss)
 
         assertEquals("c5", result[1].move)
-        assertNull(result[1].evalCp)
-        assertNull(result[1].evalLoss)
+        assertEquals(9980, result[1].evalCp)
+        assertEquals(0.1, result[1].evalLoss!!, 0.001)
+    }
+
+    @Test
+    fun `a move that walks into mate, or gives one away, is no candidate`() {
+        val fen = "6k1/p4pp1/4p2p/8/4NP2/P4QP1/1b5P/2q4K w - - 0 1"
+        val intoMate =
+            listOf(
+                EngineCandidate("Kg2", EvalScore(cp = -574, mate = null)),
+                EngineCandidate("Qd1", EvalScore(cp = null, mate = -6)),
+                EngineCandidate("Qf1", EvalScore(cp = null, mate = -1)),
+            )
+        val matesOrWins =
+            listOf(
+                EngineCandidate("Qd1", EvalScore(cp = null, mate = 3)),
+                EngineCandidate("Kg2", EvalScore(cp = 400, mate = null)),
+            )
+
+        assertEquals(listOf("Kg2"), engineMoveProvider.extractMultiPvCandidates(fen, intoMate).map { it.move })
+        assertEquals(listOf("Qd1"), engineMoveProvider.extractMultiPvCandidates(fen, matesOrWins).map { it.move })
+    }
+
+    @Test
+    fun `when every move is mated, only the longest defence is a candidate, and one with no comparable score is not`() {
+        val fen = "6k1/p4pp1/4p2p/8/4NP2/P4QP1/1b5P/2q4K w - - 0 1"
+        val candidates =
+            listOf(
+                EngineCandidate("Kg2", EvalScore(cp = null, mate = -9)),
+                EngineCandidate("Qd1", EvalScore(cp = -900, mate = null)),
+                EngineCandidate("Qf1", EvalScore(cp = null, mate = -1)),
+            )
+
+        assertEquals(listOf("Kg2"), engineMoveProvider.extractMultiPvCandidates(fen, candidates).map { it.move })
     }
 
     @Test
@@ -252,7 +284,7 @@ class EngineMoveProviderTest {
                 EngineCandidate("e5", EvalScore(cp = 100, mate = null)),
                 EngineCandidate("c5", EvalScore(cp = 70, mate = null)),
             )
-        val extracted = engineMoveProvider.extractMultiPvCandidates(fen, candidates, 100)
+        val extracted = engineMoveProvider.extractMultiPvCandidates(fen, candidates)
         assertEquals(2, extracted.size)
         assertEquals("e5", extracted[0].move)
         assertEquals("c5", extracted[1].move)

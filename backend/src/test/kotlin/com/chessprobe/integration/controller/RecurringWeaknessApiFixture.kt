@@ -31,6 +31,7 @@ import com.chessprobe.repository.clustering.PositionContinuationArtifactReposito
 import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.ChessComClient
 import com.chessprobe.service.EngineAnalysisService
+import com.chessprobe.service.StockfishService
 import com.chessprobe.service.auth.EstablishedSession
 import com.chessprobe.service.auth.IdentitySessionService
 import com.chessprobe.service.auth.VerifiedIdentityClaims
@@ -80,6 +81,9 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
 
     @MockitoSpyBean
     protected lateinit var engineAnalysisService: EngineAnalysisService
+
+    @MockitoSpyBean
+    protected lateinit var stockfishService: StockfishService
 
     @MockitoSpyBean
     protected lateinit var dynamicCorpusProvider: PersonalDynamicCorpusProvider

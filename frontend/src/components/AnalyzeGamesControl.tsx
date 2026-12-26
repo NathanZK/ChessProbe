@@ -1,6 +1,7 @@
 import React from 'react';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
+import { ENGINE_UNAVAILABLE } from '@/services/api';
 import { ANALYSIS_MIN_TIMES_REACHED } from '@/utils/practiceConstants';
 
 const COVERS = `This covers positions you have reached ${ANALYSIS_MIN_TIMES_REACHED} times or more. To check a whole game, open it in My Games.`;
@@ -49,7 +50,7 @@ export function AnalyzeGamesControl({ analysis, onNavigateImport }: {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-body text-on-surface">
       {message && <p role="status">{message}</p>}
-      {button && (
+      {button && analysis.startError !== ENGINE_UNAVAILABLE && (
         <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={analysis.isStarting} onClick={analysis.start}>
           {button}
         </button>

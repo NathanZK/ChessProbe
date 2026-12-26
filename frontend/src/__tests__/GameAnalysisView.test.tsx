@@ -276,6 +276,12 @@ describe('the analysis page', () => {
     expect(screen.getByTestId('move-detail')).toHaveTextContent('f6');
   });
 
+  it('shows the result on the evaluation bar for a move that mated', async () => {
+    read.mockResolvedValue(analysis({ plies: [ply(2, 'Re1#', 1.2, { preMoveFen: '4r1k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', evalCp: null })] }));
+    await open({ onPracticeMistake: vi.fn() });
+    expect(screen.getByText('0-1')).toBeInTheDocument();
+  });
+
   it('hands the open move to practice and to Similar Positions', async () => {
     const onPracticeMistake = vi.fn();
     const onFindSimilar = vi.fn();
@@ -293,6 +299,8 @@ describe('the analysis page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show best move' }));
     expect(screen.getByText(/^Best move: e5/)).toBeInTheDocument();
     expect(arrow()).toHaveAttribute('aria-checked', 'true');
+    // The arrow starts where the move does: on the board before f6 was played.
+    expect(screen.getByTestId('analysis-board')).toHaveAttribute('data-board-fen', FEN);
     fireEvent.click(screen.getAllByTestId('analysis-ply')[1]);
     expect(screen.queryByText(/^Best move:/)).not.toBeInTheDocument();
     expect(arrow()).toHaveAttribute('aria-checked', 'false');

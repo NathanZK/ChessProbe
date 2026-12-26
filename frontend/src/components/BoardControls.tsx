@@ -175,7 +175,13 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
 
         {onNextPuzzle && (
           <button
-            onClick={onNextPuzzle}
+            onClick={(event) => {
+              // Left focused by the mouse, it would take the next Enter and skip a puzzle.
+              if (event.detail) event.currentTarget.blur();
+              // The second click of a double-click would skip the puzzle the first one opened.
+              if (event.detail > 1) return;
+              onNextPuzzle();
+            }}
             title={next.name}
             aria-label={next.name}
             className="flex items-center space-x-1 px-2.5 h-9 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-caption font-bold transition shadow-md shadow-emerald-900/40 cursor-pointer"

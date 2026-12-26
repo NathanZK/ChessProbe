@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
+import { gameEndingAt } from '@/utils/gameEnding';
 import { fullMoves } from '@/utils/gameAnalysisFilters';
 import { plural } from '@/utils/plural';
 import { classifyEvaluationLoss, EVALUATION_LOSS_NAMES, evaluationLossName } from '@/utils/severityNames';
@@ -494,6 +495,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                         <div className="flex flex-col space-y-3">
                           {(() => {
                             const currentBranchLine = (challengeBranches && activeChallengeCandidate) ? challengeBranches[activeChallengeCandidate] || [] : [];
+                            const lineEnding = gameEndingAt(currentBranchLine.at(-1)?.fenAfter);
                             return (
                               <>
                                 <div className="flex items-center justify-between">
@@ -508,9 +510,11 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                                     </div>
                                   </div>
 
+                                  {lineEnding ? `${lineEnding}. The line is over.` : <>
                                   Don&apos;t move the pieces. Visualize the {currentBranchLine.length === 1 ? 'resulting position' : 'position'}.
                                   <br /><br />
                                   <span className="font-bold text-white">What is {currentBranchLine.length > 0 ? (currentBranchLine[currentBranchLine.length - 1].isWhite ? "Black's" : "White's") : "Unknown"} best continuation?</span>
+                                  </>}
                                 </div>
 
                                 {calculationFeedback && (
@@ -522,7 +526,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                                   </div>
                                 )}
 
-                                <form onSubmit={onCalculationSubmit} className="flex gap-2">
+                                {!lineEnding && <form onSubmit={onCalculationSubmit} className="flex gap-2">
                                   <input
                                     type="text"
                                     value={calculationInput}
@@ -539,7 +543,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                                   >
                                     Submit
                                   </button>
-                                </form>
+                                </form>}
 
                                 <div className="flex flex-col gap-2 pt-2">
                                   <button

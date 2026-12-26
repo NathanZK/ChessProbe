@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { LineExplorationWorkbench, formatCalculationLine } from '../components/LineExplorationWorkbench';
+import { PuzzleFeedbackPanel } from '../components/PuzzleFeedbackPanel';
 
 describe('LineExplorationWorkbench', () => {
   it('formats alternating calculation lines with standard move numbers', () => {
@@ -103,6 +104,18 @@ describe('LineExplorationWorkbench', () => {
     );
 
     expect(screen.getByText('You found 0 / 2. Keep looking.')).toBeInTheDocument();
+    expect(screen.queryByText('No strong candidates found for this position.')).not.toBeInTheDocument();
+  });
+
+  it('does not say it either when the candidates failed to load', () => {
+    render(
+      <PuzzleFeedbackPanel
+        puzzle={{ puzzleId: 'p', playerColor: 'WHITE', fen: '8/k1P5/8/1K6/8/8/8/8 w - - 0 1', targetMove: 'c8=R', openingTitle: 'x', acceptableMoves: [], movesPlayed: [], priority: 1, timesReached: 1, mistakeCount: 1, mistakeRate: 1 }}
+        feedback={{ status: 'IDLE' }} attemptCountState={{ status: 'hidden' }} isExplorationActive
+        explorationPlayMode="CHALLENGE" challengeFeedback={{ type: 'error', message: 'Failed to load candidates.' }}
+      />
+    );
+    expect(screen.getByText('Failed to load candidates.')).toBeInTheDocument();
     expect(screen.queryByText('No strong candidates found for this position.')).not.toBeInTheDocument();
   });
 });

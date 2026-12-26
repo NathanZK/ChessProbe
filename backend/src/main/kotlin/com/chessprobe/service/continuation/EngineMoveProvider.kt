@@ -1,6 +1,8 @@
 package com.chessprobe.service.continuation
 
 import com.chessprobe.service.EngineCandidate
+import com.chessprobe.service.EvalScore
+import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.StockfishService
 import com.github.bhlangonijr.chesslib.Board
 import org.slf4j.LoggerFactory
@@ -9,7 +11,8 @@ import org.springframework.stereotype.Component
 
 /**
  * [MoveProvider] backed by Stockfish: a depth-16 MultiPV search (at least 2 lines, `engine.continuation.multi-pv`),
- * keeping moves whose loss against the best line is at most `engine.continuation.max-eval-loss` pawns.
+ * keeping the best move and those whose loss against it, by [EvaluationLossPolicy], is at most
+ * `engine.continuation.max-eval-loss` pawns. A move that cannot be compared with the best one is left out.
  *
  * Each kept move is followed by a forcing-PV continuation; a failed continuation degrades to an empty one
  * rather than dropping the move. When the MultiPV search yields nothing, falls back to the single best move
@@ -46,8 +49,7 @@ class EngineMoveProvider(
         )
 
         val candidates = stockfishService.analyzeMultiPv(fen = fen, depth = 16, multiPv = configuredMultiPv)
-        val bestCp = candidates.firstOrNull()?.score?.cp
-        val candidateResults = extractMultiPvCandidates(fen, candidates, bestCp).toMutableList()
+        val candidateResults = extractMultiPvCandidates(fen, candidates).toMutableList()
 
         if (candidateResults.isEmpty()) {
             log.info("MultiPV search yielded no valid moves for FEN: {}. Running baseline fallback analysis.", fen)
@@ -61,20 +63,18 @@ class EngineMoveProvider(
     internal fun extractMultiPvCandidates(
         fen: String,
         candidates: List<EngineCandidate>,
-        bestCp: Int?,
-    ): List<ContinuationCandidate> = candidates.mapNotNull { toContinuationCandidate(fen, it, bestCp) }
+    ): List<ContinuationCandidate> = candidates.mapNotNull { toContinuationCandidate(fen, it, candidates.first().score) }
 
     internal fun toContinuationCandidate(
         fen: String,
         candidate: EngineCandidate,
-        bestCp: Int?,
+        best: EvalScore,
     ): ContinuationCandidate? {
         val move = candidate.move
         if (!isValidEngineMove(move)) return null
 
-        val candidateCp = candidate.score.cp
-        val evalLoss = calculateEvalLoss(bestCp, candidateCp)
-        if (evalLoss != null && evalLoss > maxEvalLoss) {
+        val evalLoss = if (candidate.score == best) 0.0 else EvaluationLossPolicy.calculateEvalLoss(best, candidate.score)
+        if (evalLoss == null || evalLoss > maxEvalLoss) {
             log.debug(
                 "Engine candidate move '{}' excluded by maxEvalLoss threshold: loss={} > maxEvalLoss={}",
                 move,
@@ -90,7 +90,7 @@ class EngineMoveProvider(
             move = move,
             resultingFen = resultingFen,
             providerType = providerType,
-            evalCp = candidateCp,
+            evalCp = candidate.score.toBarCp(),
             evalLoss = evalLoss,
             continuationMoves = continuation?.moves ?: emptyList(),
             continuationSanMoves = continuation?.sanMoves ?: emptyList(),
@@ -112,7 +112,7 @@ class EngineMoveProvider(
             move = bestMove,
             resultingFen = resultingFen,
             providerType = providerType,
-            evalCp = baseline.score.cp,
+            evalCp = baseline.score.toBarCp(),
             evalLoss = 0.0,
             continuationMoves = continuation?.moves ?: emptyList(),
             continuationSanMoves = continuation?.sanMoves ?: emptyList(),
@@ -121,14 +121,6 @@ class EngineMoveProvider(
             isTerminal = continuation?.isTerminal ?: false,
             terminationReason = continuation?.terminationReason,
         )
-    }
-
-    private fun calculateEvalLoss(
-        bestCp: Int?,
-        candidateCp: Int?,
-    ): Double? {
-        if (bestCp == null || candidateCp == null) return null
-        return maxOf(0.0, (bestCp - candidateCp) / 100.0)
     }
 
     private fun applyMove(

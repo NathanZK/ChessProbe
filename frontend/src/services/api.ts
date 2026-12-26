@@ -1190,6 +1190,9 @@ export class AnalysisError extends Error {
   }
 }
 
+/** Why no analysis can run at all, so trying again cannot help. */
+export const ENGINE_UNAVAILABLE = 'The chess engine is not available, so nothing can be analysed.';
+
 /** The header a guest's account and game analysis requests carry. */
 const analysisTokenHeaders = (token?: string | null): Record<string, string> =>
   token ? { 'X-Analysis-Token': token } : {};
@@ -1773,6 +1776,8 @@ export interface ClusterMemberPositionsResponse {
   mistakePositionCount: number;
   playedWellPositionCount: number;
   unevaluatedPositionCount: number;
+  /** Positions of the whole cluster called a mistake until a deeper analysis did not confirm it. */
+  withdrawnPositionIds?: string[];
 }
 
 export async function getClusterPositions(
@@ -1819,5 +1824,6 @@ export async function analyzePosition(positionId: string, accountId: string): Pr
     { method: 'POST', credentials: 'include', headers: jsonHeaders() }
   );
   if (response.status === 429) throw new Error('The engine is busy. Try again in a few seconds.');
+  if (response.status === 503) throw new Error(ENGINE_UNAVAILABLE);
   if (!response.ok) throw new Error(`Failed to analyse the position: ${response.status}`);
 }

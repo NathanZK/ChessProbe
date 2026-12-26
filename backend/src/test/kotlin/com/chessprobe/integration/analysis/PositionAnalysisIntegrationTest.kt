@@ -87,6 +87,32 @@ class PositionAnalysisIntegrationTest : AnalysisIntegrationFixture() {
     }
 
     @Test
+    fun `without an engine every way to start an analysis says so and records nothing`() {
+        val account = account()
+        val game = game(account)
+        repeat(5) { game(account) }
+        val session = owner(account)
+        whenever(stockfishService.isEngineMissing()).thenReturn(true)
+
+        val answers =
+            listOf(
+                analyzeAs(account, position(account)),
+                post("/api/games/${game.id}/analyze", session = session),
+                post("/api/analysis/start", mapOf("accountId" to account.id), session),
+            )
+
+        assertEquals(
+            List(3) { HttpStatus.SERVICE_UNAVAILABLE to "ENGINE_UNAVAILABLE" },
+            answers.map {
+                it.statusCode to
+                    it.json()["error"].asText()
+            },
+        )
+        assertEquals(emptyList(), queue.keys(account.id))
+        assertEquals(emptyList(), engineCalls.toList())
+    }
+
+    @Test
     fun `the CSRF header is required`() {
         val account = account()
         game(account)

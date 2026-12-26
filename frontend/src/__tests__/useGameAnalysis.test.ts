@@ -111,6 +111,7 @@ describe('useGameAnalysis', () => {
   it.each([
     [409, 'An analysis is already running for this account.'],
     [500, "We couldn't start the analysis."],
+    [503, 'The chess engine is not available, so nothing can be analysed.'],
   ])('says why a start answered %i', async (code, message) => {
     start.mockRejectedValue(new AnalysisError(code));
     read.mockResolvedValue(analysis('NOT_ANALYZED'));

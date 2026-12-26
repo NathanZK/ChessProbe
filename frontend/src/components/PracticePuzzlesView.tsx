@@ -31,11 +31,12 @@ import {
 } from '@/services/api';
 import { soundService } from '@/services/soundService';
 import { useLineExploration, type PuzzleFeedbackState } from '@/hooks/useLineExploration';
-import { gameEndingAt } from '@/utils/gameEnding';
+import { endedEval, gameEndingAt } from '@/utils/gameEnding';
 import { isSeriousMistake, missesForcedMate } from '@/utils/moveJudgement';
-import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
+import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, settle, slotOf, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
 import { summaryLines, withResult, type PassResults } from '@/utils/passSummary';
 import { PUZZLE_TAG_NAMES } from '@/utils/severityNames';
+import { evalAfterMove } from '@/utils/chessMove';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { DEMO_MESSAGE, isDemo, reportDemoUnsupported } from '@/demo/demoMode';
 
@@ -51,7 +52,8 @@ export type PracticePuzzlesViewHandle = {
   /** `scoped` marks `fullList` as one weakness's queue: no wrap, Done at the end, and a miss comes back. */
   selectPracticeFromLibrary: (puzzle: Puzzle, fullList?: Puzzle[], originatingTab?: TabType, scoped?: boolean) => void;
   /** Ends a practice another page started, so the Practice Puzzles tab shows its queue. */
-  showQueue: () => void;
+  /** Goes on with the queue, on the way to `tab`. */
+  showQueue: (tab?: TabType) => void;
   clearAccountUiState: () => void;
   invalidatePuzzleRequests: () => void;
 };
@@ -476,7 +478,7 @@ function PracticeSession({
           if (isFirst) resetBoard();
           else {
             // Later in a line the wrong move stays on the board, so the bar follows it.
-            setCurrentEvalCp(toWhitePerspective(result.evalCp, from));
+            setCurrentEvalCp(evalAfterMove(result.evalCp, from));
             setIsEvalUnknown(false);
           }
           soundService.playSound('incorrect');
@@ -484,13 +486,13 @@ function PracticeSession({
             status: 'INCORRECT',
             lastMove: move,
             evalLoss: result.evalLoss,
-            evalCp: toWhitePerspective(result.evalCp, from),
+            evalCp: evalAfterMove(result.evalCp, from),
             missedMate: missesForcedMate(result),
             historicalInfo: { timesPlayed: 1, averageLoss: result.evalLoss },
           };
           miss(missed);
           // The board keeps a later move, so Previous and Next need its verdict too.
-          if (!isFirst) pushHistory(toWhitePerspective(result.evalCp, from), missed);
+          if (!isFirst) pushHistory(evalAfterMove(result.evalCp, from), missed);
           return;
         }
         const isBest = move === result.bestMove;
@@ -505,7 +507,7 @@ function PracticeSession({
           }));
         }
         soundService.playSound(isBest ? 'completion' : 'correct');
-        advance(from, move, result.evalCp === null ? startEval : toWhitePerspective(result.evalCp, from), false, result.evalLoss);
+        advance(from, move, result.evalCp === null ? startEval : evalAfterMove(result.evalCp, from), false, result.evalLoss);
       },
       (error: unknown) => {
         if (requestId !== requestIdRef.current) return;
@@ -552,7 +554,10 @@ function PracticeSession({
       return;
     }
     // A stored loss this large, on a position without a pawn score, is a mate the move let go.
-    const missedMate = puzzle.evalCp === undefined && (lossPawns ?? 0) >= MISSED_MATE_LOSS;
+    // A smaller one may still mate, only later, so beside a mate in one that mate is all that is certain.
+    const missedMate = puzzle.targetMove.endsWith('#')
+      ? 'in-one'
+      : puzzle.evalCp === undefined && (lossPawns ?? 0) >= MISSED_MATE_LOSS;
     const nextFeedback: PuzzleFeedbackState = { status: 'HISTORICAL_MISTAKE', lastMove: moveSan, historicalInfo, missedMate };
     miss(nextFeedback);
     setCurrentEvalCp(next.evalCp);
@@ -644,6 +649,7 @@ function PracticeSession({
   };
 
   const gameEnding = gameEndingAt(currentBoardFen);
+  const ended = endedEval(currentBoardFen);
   const isUserTurn = turnOf(currentBoardFen) === puzzle.playerColor;
   const mode = lineExploration.explorationPlayMode;
   // vs ChessProbe asks the engine for the opponent's positions itself, through the reply.
@@ -738,9 +744,9 @@ function PracticeSession({
               // Two caption lines are as tall as the Back button, so tags do not move the board.
               <div className="flex flex-col items-end leading-4">
                 <span className="text-primary font-bold">{queueLabel}</span>
-                {(puzzle.weakness?.description || (puzzle.tags && puzzle.tags.length > 0)) && (
+                {(weaknessSentence(puzzle.weakness?.description) || (puzzle.tags && puzzle.tags.length > 0)) && (
                   <span className="flex gap-2 text-on-surface-variant">
-                    {puzzle.weakness?.description && <span>{weaknessSentence(puzzle.weakness.description)}</span>}
+                    {weaknessSentence(puzzle.weakness?.description) && <span>{`This weakness: ${weaknessSentence(puzzle.weakness?.description)}`}</span>}
                     {puzzle.tags?.map((tag) => <span key={tag}>{PUZZLE_TAG_NAMES[tag]}</span>)}
                   </span>
                 )}
@@ -751,9 +757,9 @@ function PracticeSession({
       }
       evalBar={
         <EvalBar
-          evalCp={currentEvalCp}
+          evalCp={ended ?? currentEvalCp}
           isExploring={!isExploring && historyIndex > 1}
-          isUnknown={isEvalUnknown}
+          isUnknown={ended === null && isEvalUnknown}
         />
       }
       boardAttributes={{
@@ -920,6 +926,10 @@ function PracticeSession({
   );
 }
 
+/** `practices` with the one just left as its newest. */
+const leave = (practices: OneOff[], practice: OneOff | null): OneOff[] =>
+  practice ? [...practices.filter((one) => one.practiceKey !== practice.practiceKey), practice] : practices;
+
 const EMPTY_QUEUE: { items: Puzzle[]; open: null } = { items: [], open: null };
 
 export function PracticePuzzlesView({
@@ -939,9 +949,9 @@ export function PracticePuzzlesView({
   /** The Practice Puzzles queue and its open item; none is open on the finish screen. */
   const [queue, setQueue] = useState<{ items: Puzzle[]; open: Opened | null }>(EMPTY_QUEUE);
   const queued = queue.open;
-  /** Practice another page started, and the one set aside while Similar Positions is open from it. */
+  /** Practice another page started, and those left since, newest last: going back or forward to one opens it again. */
   const [oneOff, setOneOff] = useState<OneOff | null>(null);
-  const [parked, setParked] = useState<OneOff | null>(null);
+  const [left, setLeft] = useState<OneOff[]>([]);
   const openCountRef = React.useRef(0);
   const nextKey = React.useCallback((kind: string) => `${kind}-${++openCountRef.current}`, []);
 
@@ -970,29 +980,28 @@ export function PracticePuzzlesView({
     () => true
   );
 
-  // Leaving the practice tab ends the practice another page started; Find similar has set it aside first.
+  // Leaving the practice tab sets the practice another page started aside.
   // Coming back to "nothing to practise" looks again, so a build or an import made elsewhere shows.
   const [wasHidden, setWasHidden] = useState(hidden);
   if (wasHidden !== hidden) {
     setWasHidden(hidden);
-    if (hidden) setOneOff(null);
-    else if (emptyReason === 'no-games' || emptyReason === 'no-weaknesses') setPuzzleReloadToken((token) => token + 1);
+    if (hidden) {
+      setLeft(leave(left, oneOff));
+      setOneOff(null);
+    } else if (emptyReason === 'no-games' || emptyReason === 'no-weaknesses') setPuzzleReloadToken((token) => token + 1);
   }
 
-  // The history entry says which practice it shows: a set-aside one comes back, and any other entry ends the one open.
+  // The history entry says which practice it shows: one left earlier comes back, and any other entry sets the open one aside.
   React.useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       const practiceKey = (event.state as { practiceKey?: string } | null)?.practiceKey;
-      if (practiceKey && parked?.practiceKey === practiceKey) {
-        setOneOff(parked);
-        setParked(null);
-      } else if (oneOff && oneOff.practiceKey !== practiceKey) {
-        setOneOff(null);
-      }
+      if (oneOff?.practiceKey === practiceKey) return;
+      setLeft((practices) => leave(practices, oneOff).filter((practice) => practice.practiceKey !== practiceKey));
+      setOneOff(left.find((practice) => practice.practiceKey === practiceKey) ?? null);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [parked, oneOff]);
+  }, [left, oneOff]);
 
   const puzzleContextKey = JSON.stringify([sessionUserId, activeAccountId, activeUsername]);
   const [rebuiltContext, setRebuiltContext] = useState(puzzleContextKey);
@@ -1061,7 +1070,9 @@ export function PracticePuzzlesView({
       puzzle: Puzzle,
       from: { opener: TabType | null; list?: Puzzle[]; scoped?: boolean; index?: number; sanHistory?: string[]; historyStartFen?: string; restored?: boolean }
     ) => {
-      const practiceKey = nextKey('practice');
+      // The entry outlives a reload, which starts the count again.
+      const practiceKey = `${nextKey('practice')}-${Date.now()}`;
+      setLeft((practices) => leave(practices, oneOff));
       setOneOff({
         key: practiceKey,
         practiceKey,
@@ -1079,7 +1090,7 @@ export function PracticePuzzlesView({
       onNavigateTab('puzzles');
       window.history.replaceState({ ...window.history.state, practiceKey }, '');
     },
-    [nextKey, onNavigateTab]
+    [nextKey, onNavigateTab, oneOff]
   );
 
   const handleExplorePosition = React.useCallback(
@@ -1209,7 +1220,7 @@ export function PracticePuzzlesView({
     leftDrillRef.current = null;
     clearQueue();
     setOneOff(null);
-    setParked(null);
+    setLeft([]);
   }, [clearQueue]);
 
   React.useLayoutEffect(() => {
@@ -1219,17 +1230,21 @@ export function PracticePuzzlesView({
         exploreLongDecision: handleLongDecisionExplore,
         exploreSimilarPositions: handleSimilarPositionsExplore,
         selectPracticeFromLibrary: handleSelectPractice,
-        showQueue: () => {
+        showQueue: (tab) => {
           setOneOff(null);
-          setParked(null);
-          const left = leftDrillRef.current;
+          // On the practice page the entry becomes the queue's; on the way to another page it stays the practice's.
+          if (tab !== 'puzzles') setLeft((practices) => leave(practices, oneOff));
+          else if (!hidden && window.history.state?.practiceKey) {
+            window.history.replaceState({ ...window.history.state, practiceKey: undefined }, '');
+          }
+          const drillSlot = leftDrillRef.current;
           leftDrillRef.current = null;
           if (queueOutdatedRef.current) {
             startPass();
-            carriedRef.current = { ...queue, left };
+            carriedRef.current = { ...queue, left: drillSlot };
             return;
           }
-          const index = queue.items.findIndex((item) => slotOf(item) === left);
+          const index = queue.items.findIndex((item) => slotOf(item) === drillSlot);
           if (index !== -1 && slotOf(queue.items[index]) !== (queued && slotOf(queued.puzzle))) openQueued(queue.items, index);
         },
         clearAccountUiState,
@@ -1245,6 +1260,8 @@ export function PracticePuzzlesView({
     handleSimilarPositionsExplore,
     invalidatePuzzleRequests,
     startPass,
+    hidden,
+    oneOff,
     queue,
     queued,
     openQueued,
@@ -1371,6 +1388,12 @@ export function PracticePuzzlesView({
     if (cameBack && !emptyReason) void checkRebuilt();
   }, [hidden, emptyReason, checkRebuilt]);
 
+  /** An answer can arrive after its practice was left, so those are updated too. */
+  const updatePractices = (update: (practice: OneOff) => OneOff) => {
+    setOneOff((practice) => practice && update(practice));
+    setLeft((practices) => practices.map(update));
+  };
+
   /** A missed puzzle comes back at the end of its weakness, in whichever queue it was answered. */
   const requeueMissed = (puzzle: Puzzle) => {
     setQueue((previous) => {
@@ -1379,12 +1402,22 @@ export function PracticePuzzlesView({
       const next = own ? requeue(previous.items, own, previous.open?.index ?? -1) : null;
       return next ? { items: next.items, open: previous.open && { ...previous.open, index: next.index } } : previous;
     });
-    const requeueScoped = (practice: OneOff | null) => {
-      const next = practice?.scoped ? requeue(practice.list, puzzle, practice.index) : null;
-      return practice && next ? { ...practice, list: next.items, index: next.index } : practice;
-    };
-    setOneOff(requeueScoped);
-    setParked(requeueScoped);
+    updatePractices((practice) => {
+      const next = practice.scoped ? requeue(practice.list, puzzle, practice.index) : null;
+      return next ? { ...practice, list: next.items, index: next.index } : practice;
+    });
+  };
+
+  /** A puzzle solved in one queue no longer waits in any of them for having been missed. */
+  const settleSolved = (puzzle: Puzzle) => {
+    setQueue((previous) => {
+      const items = settle(previous.items, puzzle, previous.open?.index ?? -1);
+      return items ? { ...previous, items } : previous;
+    });
+    updatePractices((practice) => {
+      const list = practice.scoped ? settle(practice.list, puzzle, practice.index) : null;
+      return list ? { ...practice, list } : practice;
+    });
   };
 
   // Each position is a new set of controls, so focus is put back on the Prev / Next Puzzle button that was used.
@@ -1421,7 +1454,12 @@ export function PracticePuzzlesView({
       const solved = results.filter(Boolean).length;
       leftDrillRef.current = null;
       if (opener === 'weaknesses') {
-        onReturnToTab?.(opener, { solved, missed: results.length - solved, total: oneOff.original.length });
+        onReturnToTab?.(opener, {
+          clusterId: oneOff.original[0]?.weakness?.clusterId,
+          solved,
+          missed: results.length - solved,
+          total: oneOff.original.length,
+        });
       } else if (results.length > 0) setOneOff({ ...oneOff, done: true });
       else if (opener) onReturnToTab?.(opener);
       return;
@@ -1431,7 +1469,7 @@ export function PracticePuzzlesView({
   };
 
   const findSimilar = (fen: string) => {
-    setParked(oneOff);
+    setLeft(leave(left, oneOff));
     setOneOff(null);
     onFindSimilar?.(fen, shown?.puzzle.sourceGameId);
   };
@@ -1442,7 +1480,9 @@ export function PracticePuzzlesView({
   else if (finished) queueStatus = 'finished';
   else if (!queued) queueStatus = 'empty';
   // One list, keyed, so a position keeps its state while it moves between being open and set aside.
-  const sessions: Opened[] = [queued, oneOff?.done ? null : oneOff, parked].filter((item): item is Opened => item !== null);
+  // Of those left, the newest stays mounted; an older one reopens at its puzzle.
+  const sessions: Opened[] = [queued, ...[oneOff, ...left.slice(-1)].filter((practice) => !practice?.done)]
+    .filter((item): item is Opened => item !== null);
 
   const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt and renumbered.</p>;
   const toLibrary: [string, () => void] = ['Go to Weakness Library', () => onNavigateTab('weaknesses')];
@@ -1580,14 +1620,12 @@ export function PracticePuzzlesView({
               comesBack={inQueue || scoped}
               attempts={attempts}
               onAnswer={(attempt, move) => {
-                if (!attempt.solved) requeueMissed(opened.puzzle);
+                if (attempt.solved) settleSolved(opened.puzzle);
+                else requeueMissed(opened.puzzle);
                 const { puzzleId } = opened.puzzle;
                 if (inQueue) setPassed((results) => withResult(results, puzzleId, attempt.solved));
-                // An answer can arrive after its set was put aside for Similar Positions.
-                const record = (set: OneOff | null) =>
-                  set?.key === opened.key ? { ...set, results: withResult(set.results, puzzleId, attempt.solved) } : set;
-                setOneOff(record);
-                setParked(record);
+                updatePractices((set) =>
+                  set.key === opened.key ? { ...set, results: withResult(set.results, puzzleId, attempt.solved) } : set);
                 const context = contextFor(opened.puzzle);
                 if (context) void attempts.submit(attempt, move, context);
               }}

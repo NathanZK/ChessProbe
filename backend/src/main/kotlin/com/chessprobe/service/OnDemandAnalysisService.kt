@@ -14,6 +14,7 @@ class OnDemandAnalysisService(
     private val positionOccurrenceRepository: PositionOccurrenceRepository,
     private val engineAnalysisService: EngineAnalysisService,
     private val concurrencyManager: SimilarityConcurrencyManager,
+    private val stockfishService: StockfishService,
 ) {
     /**
      * Runs the depth-16 analysis of [positionId] on the calling thread; no engine work when it is already complete.
@@ -21,6 +22,7 @@ class OnDemandAnalysisService(
      *
      * @return false, having done nothing, when no engine permit is free.
      * @throws NoSuchElementException when the position is unknown or account [accountId] never reached it.
+     * @throws EngineUnavailableException when there is no engine.
      */
     fun analyze(
         positionId: UUID,
@@ -31,6 +33,7 @@ class OnDemandAnalysisService(
                 .findByIdOrNull(positionId)
                 ?.takeIf { positionOccurrenceRepository.existsByPositionIdAndChessAccountId(positionId, accountId) }
                 ?: throw NoSuchElementException("Position not found: $positionId")
+        stockfishService.requireEngine()
         return concurrencyManager.withPermitOrFallback(
             onPermitAcquired = {
                 engineAnalysisService.analyzePosition(position)

@@ -94,6 +94,19 @@ class DynamicContinuationCoordinatorYieldTest {
     }
 
     @Test
+    fun `a missing engine starts no position, and does not hold up shutdown`() {
+        val noEngine =
+            testCoordinator(mock<StockfishService> { on { isEngineMissing() } doReturn true }, positionRepository = positionRepository)
+        noEngine.enqueuePositions(listOf(positionId))
+        TimeUnit.MILLISECONDS.sleep(900)
+
+        verify(positionRepository, never()).findById(positionId)
+        val started = System.nanoTime()
+        noEngine.destroy()
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 1500)
+    }
+
+    @Test
     fun `a manager is idle only when no permit is held`() {
         assertTrue(manager.isIdle())
         holdPermit()

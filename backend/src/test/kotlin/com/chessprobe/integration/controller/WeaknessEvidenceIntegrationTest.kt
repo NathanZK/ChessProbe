@@ -179,6 +179,10 @@ class WeaknessEvidenceIntegrationTest : RecurringWeaknessApiFixture() {
 
         assertEquals(1, weaknesses(owner.account).single().path("playablePositionCount").asInt())
         assertEquals(listOf(confirmedByDeep.id), positions(owner, cluster.id, "?playableOnly=true").positionIds())
+        assertEquals(
+            listOf(refutedByDeep.id.toString()),
+            positions(owner, cluster.id).path("withdrawnPositionIds").map { it.asText() },
+        )
         val rows = positions(owner, cluster.id).rows().associateBy { it.path("positionId").asText() }
         assertEquals(true, rows.getValue(confirmedByDeep.id.toString()).path("practisable").asBoolean())
         assertEquals(setOf(confirmedByDeep.id.toString(), notAnalysed.id.toString()), rows.keys)

@@ -2,6 +2,7 @@ package com.chessprobe.service
 
 import com.chessprobe.config.StockfishProperties
 import com.chessprobe.domain.continuation.TerminationReason
+import com.chessprobe.testsupport.DelayedFakeEngine
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -667,6 +668,15 @@ class StockfishServiceTest {
         assertEquals(40, candidates[1].score.cp)
         assertEquals("Nf6", candidates[2].move)
         assertEquals(50, candidates[2].score.cp)
+    }
+
+    @Test
+    fun `an engine slow to start still gives the forced line`() {
+        val slow = StockfishService(processStarter = DelayedFakeEngine(goDelayMs = 400).processStarter)
+
+        val line = slow.resolveForcingPvContinuation("7k/8/8/8/8/8/1q6/K7 w - - 0 1")
+
+        assertEquals(listOf("Kxb2"), line.sanMoves)
     }
 
     @Test

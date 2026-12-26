@@ -23,11 +23,13 @@ enum class PositionCheckResult {
 /**
  * One position's played moves as judged by the preparation verdicts, less the mistakes a deeper analysis rejected.
  * [losses] holds the loss in pawns of each played
- * move that has one; [pending] is true while some played move has no final verdict.
+ * move that has one; [pending] is true while some played move has no final verdict; [calledMistake] says that the
+ * verdicts alone make the position a mistake.
  */
 class PositionCheck(
     val losses: Map<String, Double>,
     val pending: Boolean,
+    private val calledMistake: Boolean = false,
 ) {
     /** The largest loss among the played moves; null when none has one. */
     val worstLoss: Double? = losses.values.maxOrNull()
@@ -39,6 +41,9 @@ class PositionCheck(
             worstLoss >= EvaluationLossPolicy.THRESHOLD_INACCURACY -> PositionCheckResult.MISTAKE
             else -> PositionCheckResult.PLAYED_WELL
         }
+
+    /** Whether the verdicts called this position a mistake and the deeper analysis took that back. */
+    val withdrawn: Boolean = calledMistake && result != PositionCheckResult.MISTAKE
 
     /** Factory for [PositionCheck]. */
     companion object {
@@ -63,7 +68,11 @@ class PositionCheck(
                             ?.takeIf { EvaluationLossPolicy.classify(it) != EvaluationLossSeverity.UNEVALUATED }
                             ?.let { move to it }
                     }.toMap()
-            return PositionCheck(losses, pending = playedMoves.any { it !in final })
+            return PositionCheck(
+                losses,
+                pending = playedMoves.any { it !in final },
+                calledMistake = playedMoves.any { (final[it]?.evalLoss ?: 0.0) >= EvaluationLossPolicy.THRESHOLD_INACCURACY },
+            )
         }
 
         private fun settledLoss(

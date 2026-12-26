@@ -3,6 +3,8 @@ import { CARD_PRIMARY_BUTTON } from './BoardCard';
 
 /** How one weakness's practice went, counted by each puzzle's first answer. */
 export interface DrillResult {
+  /** The weakness practised. */
+  clusterId?: string;
   solved: number;
   missed: number;
   total: number;
