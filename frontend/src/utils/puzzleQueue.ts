@@ -64,9 +64,12 @@ export function requeue(items: Puzzle[], missed: Puzzle, openIndex: number): { i
 const isAgain = (items: Puzzle[], index: number) =>
   items.slice(runAt(items, index)[0], index).some((item) => item.puzzleId === items[index].puzzleId);
 
-/** The queue read again: the misses still waiting after `openIndex` wait in it too, and it opens at the same item. */
-export function carryOver(fresh: Puzzle[], items: Puzzle[], openIndex: number): { items: Puzzle[]; index: number } {
-  const index = resumeIndex(fresh, items[openIndex] ? slotOf(items[openIndex]) : null);
+/**
+ * The queue read again: the misses still waiting after `openIndex` wait in it too, and it opens at the slot `left`,
+ * else at the same item.
+ */
+export function carryOver(fresh: Puzzle[], items: Puzzle[], openIndex: number, left: string | null = null): { items: Puzzle[]; index: number } {
+  const index = resumeIndex(fresh, left ?? (items[openIndex] ? slotOf(items[openIndex]) : null));
   return items.reduce((queue, missed, at) => {
     const same = at > openIndex && isAgain(items, at) && queue.items.find((item) => slotOf(item) === slotOf(missed));
     return (same && requeue(queue.items, same, queue.index)) || queue;

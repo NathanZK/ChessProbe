@@ -31,6 +31,7 @@ import {
 } from '@/services/api';
 import { soundService } from '@/services/soundService';
 import { useLineExploration, type PuzzleFeedbackState } from '@/hooks/useLineExploration';
+import { gameEndingAt } from '@/utils/gameEnding';
 import { isSeriousMistake, missesForcedMate } from '@/utils/moveJudgement';
 import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
 import { summaryLines, withResult, type PassResults } from '@/utils/passSummary';
@@ -642,6 +643,7 @@ function PracticeSession({
     lineExploration.handleEnterExploration(initialMode, decisionMove, missedFen, after.evalCp, after.unknown);
   };
 
+  const gameEnding = gameEndingAt(currentBoardFen);
   const isUserTurn = turnOf(currentBoardFen) === puzzle.playerColor;
   const mode = lineExploration.explorationPlayMode;
   // vs ChessProbe asks the engine for the opponent's positions itself, through the reply.
@@ -776,11 +778,12 @@ function PracticeSession({
             nextLabel={nextLabel}
             isExplorationActive={isExploring}
             explorationDecisionMove={lineExploration.explorationDecisionMove}
-            onEnterExploration={isDemo ? reportDemoUnsupported : handleEnterExploration}
+            gameEnding={gameEnding}
+            onEnterExploration={gameEnding ? undefined : (isDemo ? reportDemoUnsupported : handleEnterExploration)}
             onExitExploration={lineExploration.handleExitExploration}
             onRetryPuzzle={handleRetryPuzzle}
             isBlindfoldActive={isBlindfoldActive}
-            onToggleBlindfold={isDemo ? reportDemoUnsupported : handleToggleBlindfold}
+            onToggleBlindfold={gameEnding && !blindfold.state ? undefined : (isDemo ? reportDemoUnsupported : handleToggleBlindfold)}
             isBlindfoldEntryDisabled={isBoardUnsettled || isMoveHeld}
             solveMs={replaying ? null : (solved?.solveMs ?? null)}
             onPlayAgain={handlePlayAgain}
@@ -1014,6 +1017,13 @@ export function PracticePuzzlesView({
     if (placed) localStorage.setItem(PUZZLE_ID_KEY, slotOf(placed));
   }, [placed]);
 
+  /** The place in a Library drill left before its Done; Practice Puzzles goes on from it, as a reload does. */
+  const leftDrillRef = React.useRef<string | null>(null);
+  const inDrill = Boolean(oneOff?.scoped && !oneOff.done);
+  React.useEffect(() => {
+    if (placed) leftDrillRef.current = inDrill ? slotOf(placed) : null;
+  }, [placed, inDrill]);
+
   /** Who and what an answer to `puzzle` is stored against; null when it cannot be stored. */
   const contextFor = (puzzle: Puzzle): PuzzleAttemptContext | null => {
     if (sessionStatus !== 'authenticated' || !sessionUserId || (!activeAccountId && !puzzle.typedIn)) return null;
@@ -1156,8 +1166,8 @@ export function PracticePuzzlesView({
   /** This pass through the Practice Puzzles queue; a set opened elsewhere keeps its own. */
   const [passed, setPassed] = useState<PassResults>({});
   const queueOutdatedRef = React.useRef(false);
-  /** The queue whose place and waiting misses the next one keeps. */
-  const carriedRef = React.useRef<typeof queue | null>(null);
+  /** The queue whose place and waiting misses the next one keeps, and the drill left since, which is then the place. */
+  const carriedRef = React.useRef<(typeof queue & { left: string | null }) | null>(null);
   /** A new pass: the queue is read again and starts from the top. */
   const startPass = React.useCallback(() => {
     queueOutdatedRef.current = false;
@@ -1211,10 +1221,15 @@ export function PracticePuzzlesView({
         showQueue: () => {
           setOneOff(null);
           setParked(null);
+          const left = leftDrillRef.current;
+          leftDrillRef.current = null;
           if (queueOutdatedRef.current) {
             startPass();
-            carriedRef.current = queue;
+            carriedRef.current = { ...queue, left };
+            return;
           }
+          const index = queue.items.findIndex((item) => slotOf(item) === left);
+          if (index !== -1 && slotOf(queue.items[index]) !== (queued && slotOf(queued.puzzle))) openQueued(queue.items, index);
         },
         clearAccountUiState,
         invalidatePuzzleRequests,
@@ -1230,6 +1245,8 @@ export function PracticePuzzlesView({
     invalidatePuzzleRequests,
     startPass,
     queue,
+    queued,
+    openQueued,
   ]);
 
   const restoredRef = React.useRef(false);
@@ -1296,8 +1313,8 @@ export function PracticePuzzlesView({
           restoredQueueRef.current = puzzleContextKey;
           const carried = carriedRef.current;
           carriedRef.current = null;
-          if (!restore && carried?.open) {
-            const kept = carryOver(data, carried.items, carried.open.index);
+          if (!restore && (carried?.open || carried?.left)) {
+            const kept = carryOver(data, carried.items, carried.open?.index ?? carried.items.length, carried.left);
             openQueued(kept.items, kept.index);
           } else {
             setPassed({});
@@ -1399,6 +1416,7 @@ export function PracticePuzzlesView({
       // Done: the Library says how its weakness went, and what is next. A set opened elsewhere is summed up here.
       const results = Object.values(oneOff.results);
       const solved = results.filter(Boolean).length;
+      leftDrillRef.current = null;
       if (opener === 'weaknesses') {
         onReturnToTab?.(opener, { solved, missed: results.length - solved, total: oneOff.original.length });
       } else if (results.length > 0) setOneOff({ ...oneOff, done: true });

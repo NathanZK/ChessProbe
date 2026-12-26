@@ -44,7 +44,8 @@ class AdaptivePuzzleSchedulingPolicy {
      *
      * Each `GAME_MISTAKE` adds 12 and each `GAME_HANDLED_SUCCESSFULLY` subtracts 4, decaying
      * exponentially with age (e-folding time 14 and 21 days, at whole-hour resolution); each `FAILED`
-     * adds 0.5, capped at 3; the most recent `SOLVED` subtracts a cooldown of 2 decaying over 3 days.
+     * adds 0.5, capped at 3; the most recent `SOLVED` subtracts a cooldown of 2 decaying over 3 days,
+     * unless it followed a `FAILED` within [RETRY_WINDOW]: a miss stays a miss when its retry is solved.
      * Events dated after [asOf] count as age zero. [positionId] does not affect the result.
      */
     fun schedule(
@@ -63,9 +64,14 @@ class AdaptivePuzzleSchedulingPolicy {
             events
                 .filter { it.type == SchedulingEventType.GAME_HANDLED_SUCCESSFULLY }
                 .sumOf { exp(-Duration.between(it.occurredAt, asOf).toHours().coerceAtLeast(0) / (24.0 * 21.0)) * 4.0 }
-        val failures = events.count { it.type == SchedulingEventType.FAILED }
-        val failureBoost = minOf(3.0, failures * 0.5)
-        val solved = events.filter { it.type == SchedulingEventType.SOLVED }.maxOfOrNull { it.occurredAt }
+        val misses = events.filter { it.type == SchedulingEventType.FAILED }.map { it.occurredAt }
+        val solved =
+            events
+                .filter { it.type == SchedulingEventType.SOLVED }
+                .map { it.occurredAt }
+                .filter { at -> misses.none { it <= at && Duration.between(it, at) < RETRY_WINDOW } }
+                .maxOrNull()
+        val failureBoost = minOf(3.0, misses.size * 0.5)
         val cooldown =
             solved?.let { exp(-Duration.between(it, asOf).toHours().coerceAtLeast(0) / (24.0 * 3.0)) * 2.0 } ?: 0.0
         return (baselinePriority + mistakeBoost - handled + failureBoost - cooldown)
@@ -87,4 +93,9 @@ class AdaptivePuzzleSchedulingPolicy {
             compareByDescending<Candidate> { schedule(it.baselinePriority, it.positionId, it.events, asOf) }
                 .thenBy { it.positionId.toString() },
         )
+
+    private companion object {
+        /** A practice session, long pauses included: a solve this soon after a miss is its retry. */
+        val RETRY_WINDOW: Duration = Duration.ofHours(12)
+    }
 }
