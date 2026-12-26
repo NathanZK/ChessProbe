@@ -131,14 +131,14 @@ describe('large lists of boards', () => {
 });
 
 describe('first build', () => {
-  it('says what comes next, and why the button waits', async () => {
+  it('says what comes next, and that the build can be asked for during preparation', async () => {
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue({ built: false, completedAt: null, newGames: 0, types: {}, interrupted: false });
     vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue({ state: 'RUNNING', preparedPositions: 3, totalPositions: 10, checkedPositions: 3, depth: 10 });
     library([]);
     expect(await screen.findByText(/^Next, press "Build clusters"/)).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Build clusters' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(/Preparing your positions: 3 of 10/);
+    expect(button).toBeEnabled();
+    expect(screen.getByText('Preparing your positions: 3 of 10. You can press "Build clusters" now; it starts when this is done.')).toBeInTheDocument();
   });
 });
 

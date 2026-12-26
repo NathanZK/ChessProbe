@@ -49,8 +49,9 @@ class RecurringWeaknessController(
      * `username` gives 400 `ACCOUNT_SELECTION_REQUIRED`); guests select by Chess.com `username` (401 with an
      * `accountId`, 404 if unknown). 400 when neither is given.
      * 409 `DISCOVERY_JOB_CONFLICT` when the account already has a running job that this caller cannot
-     * pre-empt (a signed-in user pre-empts a guest-started job). 409 `PREPARATION_INCOMPLETE` when something must be
-     * built and the account's positions are still being prepared.
+     * pre-empt (a signed-in user pre-empts a guest-started job).
+     * While the account's positions are still being prepared, a job with something to build waits in stage
+     * `PREPARING` before building.
      */
     @PostMapping("/discover")
     fun triggerDiscovery(

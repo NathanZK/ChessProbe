@@ -690,7 +690,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
                   <span className="material-symbols-outlined text-page" aria-hidden="true">cloud_download</span>
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-body font-semibold text-on-surface">No import yet.</h4>
+                  <h4 className="text-body font-semibold text-on-surface">No import to show.</h4>
                   <p className="text-caption text-on-surface-variant max-w-xs mx-auto">
                     Press &quot;Start Import&quot; to bring in your games.
                   </p>
@@ -774,7 +774,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
 
                 {isImported && (
                   <div className="p-4 bg-surface-container border border-primary/40 rounded-xl space-y-3">
-                    <PreparationStatus preparation={preparation} timeLeft={timeLeft} />
+                    <PreparationStatus preparation={preparation} timeLeft={timeLeft} next="You can go on to the Weakness Library while this runs." />
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
@@ -784,7 +784,7 @@ export const ImportGamesView: React.FC<ImportGamesViewProps> = ({
                         }}
                         className="px-3.5 py-2 bg-primary-container hover:bg-primary text-on-primary-container font-bold text-caption rounded-lg transition shadow-sm cursor-pointer"
                       >
-                        Fetch weaknesses
+                        Go to Weakness Library
                       </button>
                     </div>
                   </div>

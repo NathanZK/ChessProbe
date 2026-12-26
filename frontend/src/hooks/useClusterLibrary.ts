@@ -189,8 +189,7 @@ function useBuildActions({ accountId, username }: Account, followed: FollowedJob
       applyJob(started);
     } catch (err: unknown) {
       setJobError(errorMessageOf(err) ?? 'Failed to start discovery');
-      // A build refused because preparation is unfinished is not a running job.
-      if (err instanceof DiscoveryApiError && err.status === 409 && err.code !== 'PREPARATION_INCOMPLETE') await adoptActiveJob();
+      if (err instanceof DiscoveryApiError && err.status === 409) await adoptActiveJob();
     } finally {
       startingRef.current = false;
       setIsStarting(false);

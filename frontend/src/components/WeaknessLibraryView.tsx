@@ -16,8 +16,8 @@ import { StatusBanner } from './StatusBanner';
 import { STARTER_PUZZLES, WeaknessClusterCard } from './WeaknessClusterCard';
 import { useClusterLibrary } from '@/hooks/useClusterLibrary';
 import { useReloadOnChecks } from '@/hooks/useReloadOnChecks';
-import { isUnsettled, useRestartableSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
-import { analyzePosition, fetchPuzzles, getClusterPositions, type ClusterType, type RecurringWeaknessResponse } from '@/services/api';
+import { useRestartableSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
+import { analyzePosition, fetchPuzzles, getClusterPositions, type ClusterFreshnessResponse, type ClusterType, type RecurringWeaknessResponse } from '@/services/api';
 import type { Puzzle } from '@/types/puzzle';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { authPageHrefForTab } from '@/utils/postAuthRedirect';
@@ -62,6 +62,15 @@ export const NOTHING_TO_PRACTISE = 'No verified engine solutions available to pr
 
 /** How many of its costliest mistakes "Practice" analyses for a weakness that has no engine answer yet. */
 const NONE_CONFIRMED = 'Deeper analysis did not confirm its costliest mistakes, so there is nothing to practise yet. See variations to analyse others.';
+
+/** What pressing the offered build button does during preparation; null when none is offered. */
+function buildNow(freshness: ClusterFreshnessResponse | undefined): string | null {
+  if (!freshness) return null;
+  const { built, newGames, interrupted, types } = freshness;
+  const stale = (newGames ?? 0) > 0 || interrupted || Object.values(types).some((type) => type.built && !type.current);
+  if (built && !stale) return null;
+  return `You can press "${built ? 'Rebuild clusters' : 'Build clusters'}" now; it starts when this is done.`;
+}
 
 /** Gives a weakness its first puzzles, while they are still wanted. Returns why it stopped early, if it did. */
 async function analyseStarter(clusterId: string, accountId: string, isStale: () => boolean): Promise<string | null> {
@@ -148,13 +157,12 @@ function Library({
   const { library, job } = state;
 
   const { preparation, timeLeft, restart } = useRestartableSimilarityPreparation(accountId ? { accountId } : { username });
-  const unprepared = isUnsettled(preparation);
-  const buildDisabled = state.isBuilding || state.isStarting || unprepared;
+  const buildDisabled = state.isBuilding || state.isStarting;
   const { load } = state;
   // Why a build button is disabled, as the id of the text that says so.
   let buildReason: string | undefined;
   if (state.isBuilding) buildReason = BUILD_PROGRESS_ID;
-  else if (buildDisabled) buildReason = BUILD_WAIT_ID;
+  else if (state.isStarting) buildReason = BUILD_WAIT_ID;
   const waiting = library?.clusters.some((cluster) => cluster.pendingPositionCount > 0) ?? false;
   useReloadOnChecks(preparation, waiting, load);
 
@@ -242,7 +250,9 @@ function Library({
 
   return (
     <>
-      {state.isBuilding && job && <BuildProgress job={job} isCancelling={state.isCancelling} onCancel={() => void state.cancel()} />}
+      {state.isBuilding && job && (
+        <BuildProgress job={job} preparation={preparation} timeLeft={timeLeft} isCancelling={state.isCancelling} onCancel={() => void state.cancel()} />
+      )}
       {cancelledTypes.length > 0 && <StatusBanner variant="warning" message={cancelledMessage(cancelledTypes)} onDismiss={state.dismissJob} />}
       {interrupted && (
         <StatusBanner
@@ -257,7 +267,7 @@ function Library({
           variant="error"
           title="Discovery Failed"
           message={job.errorMessage || 'Discovery job failed.'}
-          action={unprepared ? undefined : { label: 'Retry Discovery', onClick: () => void state.start(built) }}
+          action={{ label: 'Retry Discovery', onClick: () => void state.start(built) }}
           onDismiss={state.dismissJob}
         />
       )}
@@ -292,8 +302,11 @@ function Library({
         </div>
       )}
       <div className="flex flex-wrap items-start gap-3">
-        <PreparationStatus preparation={preparation} timeLeft={timeLeft} id={unprepared ? BUILD_WAIT_ID : undefined} />
-        {state.isStarting && !unprepared && <p id={BUILD_WAIT_ID} role="status" className="text-caption text-on-surface-variant">Starting the build…</p>}
+        {/* A waiting job says these figures itself. */}
+        {job?.stage !== 'PREPARING' || !state.isBuilding ? (
+          <PreparationStatus preparation={preparation} timeLeft={timeLeft} next={!state.isBuilding && buildNow(library?.freshness)} />
+        ) : null}
+        {state.isStarting && <p id={BUILD_WAIT_ID} role="status" className="text-caption text-on-surface-variant">Starting the build…</p>}
         {accountId && preparation && (
           <PreparationDepth accountId={accountId} depth={preparation.depth} disabled={state.isBuilding || state.isStarting} onChanged={restart} />
         )}

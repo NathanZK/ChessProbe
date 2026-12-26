@@ -95,7 +95,7 @@ stateDiagram-v2
 - `RecurringWeaknessDiscoveryService` maintains jobs in memory via `ConcurrentHashMap<UUID, DiscoveryJobState>`; after a restart no job is reported running.
 - Only one active job is permitted per `ChessAccount` at a time. A concurrent duplicate request returns `409 DISCOVERY_JOB_CONFLICT`. `GET /jobs/active` returns the running job to a caller allowed to see it.
 - One job builds both cluster types unless `clusterType` is given. It reuses an `ACTIVE` snapshot unless `rebuild` is true, except an empty one (`totalPositions == 0`) once the account has occurrences.
-- A job that would generate anything is refused with `409 PREPARATION_INCOMPLETE` until the account's preparation is `READY` or `PARTLY_FAILED`; if it never started, it is started. Reusing active snapshots needs no preparation.
+- A job that would generate anything while the account's preparation is not `READY` or `PARTLY_FAILED` waits in stage `PREPARING`, holding no lock, and then builds; a preparation that never started is started. Reusing active snapshots needs no preparation.
 - Snapshots are generated unpromoted (`EXPERIMENTAL`) and each type is promoted as soon as its generation ends. A type's previous snapshot stays served until then, and after its generation fails or the job is cancelled or fails first. Later cancellation or failure keeps what was promoted. The job reports `finishedClusterTypes`, `currentClusterType` and `failedClusterTypes`.
 - At start-up, snapshots left `GENERATING` by a previous process are marked `FAILED` as interrupted.
 - Cancelling a job that has already finished is a no-op success: it returns `200` with the job's unchanged terminal state.

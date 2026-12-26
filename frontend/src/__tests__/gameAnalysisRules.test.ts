@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   costliestPlies,
   emptyListMessage,
+  formatEvaluation,
   gameCardStatus,
+  movesProgress,
   readGameLink,
   userSide,
   type AnalyzedPly,
@@ -39,12 +41,22 @@ describe('game analysis rules', () => {
   it.each([
     [{}, 'Not analysed yet'],
     [{ analysisStatus: 'WAITING' }, 'Waiting…'],
-    [{ analysisStatus: 'IN_PROGRESS', movesAnalysed: 12, movesTotal: 40 }, 'Analysing… 12 of 40 moves'],
-    [{ analysisStatus: 'PARTLY_ANALYZED', movesAnalysed: 18, movesTotal: 40 }, 'Partly analysed · 18 of 40 moves'],
+    [{ analysisStatus: 'IN_PROGRESS', movesAnalysed: 12, movesTotal: 40 }, 'Analysing… 6 of 20 moves'],
+    [{ analysisStatus: 'PARTLY_ANALYZED', movesAnalysed: 18, movesTotal: 40 }, 'Partly analysed · 9 of 20 moves'],
     [{ analysisStatus: 'ANALYZED', mistakeCount: 2, blunderCount: 1 }, '2 mistakes · 1 blunder'],
     [{ analysisStatus: 'ANALYZED', mistakeCount: 1, blunderCount: 0 }, '1 mistake · 0 blunders'],
   ] as const)('words a card from %o', (game, words) => {
     expect(gameCardStatus(game)).toBe(words);
+  });
+
+  it('counts full moves, and says all are done only when they are', () => {
+    expect(movesProgress(39, 40)).toBe('19 of 20 moves');
+    expect(movesProgress(39, 39)).toBe('20 of 20 moves');
+    expect(movesProgress(null, null)).toBe('0 of 0 moves');
+  });
+
+  it('writes a forced mate as moves to mate, not as pawns', () => {
+    expect([9980, -9990, 659, -12, null].map((cp) => formatEvaluation(cp))).toEqual(['M2', '-M1', '+6.59', '-0.12', '-']);
   });
 
   it('reads the game and move a link names', () => {

@@ -1,6 +1,7 @@
 package com.chessprobe.repository
 
 import com.chessprobe.domain.TrainingAttempt
+import com.chessprobe.domain.TrainingAttemptOutcome
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -30,6 +31,14 @@ interface TrainingAttemptRepository : JpaRepository<TrainingAttempt, UUID> {
         appUserId: UUID,
         positionHash: String,
         playerColor: String,
+    ): List<TrainingAttempt>
+
+    /** User [appUserId]'s attempts on one account from [since] (inclusive), oldest first, without those of [outcome]. */
+    fun findByAppUserIdAndChessAccountIdAndCreatedAtGreaterThanEqualAndOutcomeNotOrderByCreatedAtAsc(
+        appUserId: UUID,
+        chessAccountId: UUID,
+        since: Instant,
+        outcome: TrainingAttemptOutcome,
     ): List<TrainingAttempt>
 
     /** Insert-only (#862): an existing attempt id is never updated; the caller re-reads the winning row. */

@@ -394,7 +394,7 @@ test.describe('Journey J02: weakness queue', () => {
   test('step 1: Practice Puzzles opens on puzzle 1 of the most important weakness, labelled with its type, rank and criticality', async ({ page }) => {
     await openQueue(page);
     await expect(page.locator('[data-testid="practice-board-area"]')).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
-    await expect(page.getByText('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder')).toBeVisible();
+    await expect(page.getByText('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder on average')).toBeVisible();
     // No catalog: browsing weaknesses is the Weakness Library (J01).
     await expect(page.getByRole('button', { name: /Browse Puzzles/i })).toHaveCount(0);
   });
@@ -417,11 +417,11 @@ test.describe('Journey J02: weakness queue', () => {
     const board = page.locator('[data-testid="practice-board-area"]');
     await page.getByRole('button', { name: /^Next Puzzle/i }).click();
     await expect(board).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE_2.puzzleId);
-    await expect(page.getByText('Puzzle 2 of 2 · Dynamic weakness 1 · Blunder')).toBeVisible();
+    await expect(page.getByText('Puzzle 2 of 2 · Dynamic weakness 1 · Blunder on average')).toBeVisible();
 
     await page.getByRole('button', { name: /^Next Weakness/i }).click();
     await expect(board).toHaveAttribute('data-puzzle-id', STRUCTURAL_PUZZLE.puzzleId);
-    await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake')).toBeVisible();
+    await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake on average')).toBeVisible();
     await page.getByRole('button', { name: /^Prev Weakness/i }).click();
     await expect(board).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
   });
@@ -485,10 +485,10 @@ test.describe('Journey J02: moving through the queue', () => {
     const shared = { ...STRUCTURAL_PUZZLE, puzzleId: 'puzzle-shared', weakness: { ...DYNAMIC, puzzleCount: 1 } };
     const sharedStructural = { ...STRUCTURAL_PUZZLE, puzzleId: 'puzzle-shared' };
     await openQueue(page, [shared, sharedStructural]);
-    await expect(page.getByText('Puzzle 1 of 1 · Dynamic weakness 1 · Blunder')).toBeVisible();
+    await expect(page.getByText('Puzzle 1 of 1 · Dynamic weakness 1 · Blunder on average')).toBeVisible();
     await page.getByRole('button', { name: /^Next Weakness/i }).click();
     await expect(board(page)).toHaveAttribute('data-puzzle-id', 'puzzle-shared');
-    await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake')).toBeVisible();
+    await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake on average')).toBeVisible();
   });
 
   test('reload returns to the puzzle you were on, unsolved', async ({ page }) => {

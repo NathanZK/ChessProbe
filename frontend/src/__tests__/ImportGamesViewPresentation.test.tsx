@@ -107,7 +107,7 @@ describe('ImportGamesView Presentation & Header Unification', () => {
     expect(completedBadge.className).toContain('border-primary/30');
 
     // Completion action
-    const fetchBtn = screen.getByRole('button', { name: 'Fetch weaknesses' });
+    const fetchBtn = screen.getByRole('button', { name: 'Go to Weakness Library' });
     expect(fetchBtn.className).toContain('bg-primary-container');
     expect(fetchBtn.className).toContain('text-on-primary-container');
 

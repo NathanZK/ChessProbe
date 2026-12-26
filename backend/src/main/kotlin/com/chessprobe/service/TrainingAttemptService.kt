@@ -2,6 +2,7 @@ package com.chessprobe.service
 
 import com.chessprobe.domain.TrainingAttemptMode
 import com.chessprobe.domain.TrainingAttemptOutcome
+import com.chessprobe.dto.PracticeSinceResponse
 import com.chessprobe.dto.TrainingAttemptRequest
 import com.chessprobe.dto.TrainingAttemptResponse
 import com.chessprobe.repository.PositionRepository
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.util.UUID
 
 /** Records training attempts for signed-in users and anonymous guests. */
 @Service
@@ -22,6 +24,33 @@ class TrainingAttemptService(
     private val positionRepository: PositionRepository,
     private val fenValidator: FenPositionValidator,
 ) {
+    /**
+     * What [principal] has practised on account [accountId] from [since]; see [PracticeSinceResponse].
+     *
+     * @throws AccountNotFoundException when the account does not exist or [principal] is not connected to it.
+     */
+    @Transactional(readOnly = true)
+    fun practiceSince(
+        accountId: UUID,
+        principal: AuthenticatedPrincipal,
+        since: Instant,
+    ): PracticeSinceResponse {
+        val account = accountOwnershipService.requireConnectedAccountForProgress(accountId, principal)
+        // Oldest first, so the first of each group is the first try.
+        val firstTries =
+            trainingAttemptRepository
+                .findByAppUserIdAndChessAccountIdAndCreatedAtGreaterThanEqualAndOutcomeNotOrderByCreatedAtAsc(
+                    principal.appUserId,
+                    account.id,
+                    since,
+                    TrainingAttemptOutcome.CANCELLED,
+                ).groupBy { it.positionHash }
+                .values
+                .map { it.first() }
+        val solved = firstTries.count { it.solved }
+        return PracticeSinceResponse(practised = firstTries.size, solvedFirstTime = solved, missed = firstTries.size - solved)
+    }
+
     /** Same as [submitAttempt] with the arguments in controller order. */
     fun submit(
         request: TrainingAttemptRequest,

@@ -9,7 +9,7 @@ import { StatusBanner } from './StatusBanner';
 import type { RecurringWeaknessResponse } from '@/services/api';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { plural } from '@/utils/plural';
-import { clusterTypeName, weaknessName } from '@/utils/puzzleQueue';
+import { clusterTypeName, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
 import { fetchClusterPositionPages } from '@/utils/weaknessPuzzle';
 
 export interface ClusterVariationsModalProps {
@@ -154,6 +154,9 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
         <div className="flex items-center justify-between gap-3">
           <h2 id="variations-title" className="text-section font-bold text-on-surface">
             {`${rank ? weaknessName(cluster.clusterType, rank) : `${clusterTypeName(cluster.clusterType)} ${confirmed ? 'weakness' : 'pattern'}`}: ${plural(cluster.mistakePositionCount, 'mistake position')}`}
+            {weaknessSentence(cluster.description) && (
+              <span className="block text-caption font-normal text-on-surface-variant">{weaknessSentence(cluster.description)}</span>
+            )}
           </h2>
           <button type="button" aria-label="Close dialog" onClick={onClose} className="cursor-pointer rounded-lg p-1.5 text-outline hover:text-on-surface">
             <X className="h-5 w-5" />

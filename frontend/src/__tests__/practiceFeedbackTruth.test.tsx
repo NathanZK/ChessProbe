@@ -143,7 +143,7 @@ describe('practice feedback tells the truth (#1071)', () => {
     const puzzle = buildMistakePracticePuzzle(ply, analysis);
     const search = await practise({ ...puzzle, movesPlayed: [{ move: 'Nxf7', timesPlayed: 1, averageLoss: 6.57 }] });
     await drop('e5-f7');
-    await screen.findByText('Recurring Weakness Detected!');
+    await screen.findByText('You played this in your game');
     fireEvent.click(screen.getByRole('button', { name: 'Find similar positions' }));
     expect(search).toHaveBeenLastCalledWith(BEFORE_NXF7, 'g1');
   });

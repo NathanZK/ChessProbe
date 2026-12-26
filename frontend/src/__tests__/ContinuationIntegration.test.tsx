@@ -458,14 +458,14 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     // Selected candidate Ba4 renders move, eval loss, and plies badge, but conceals continuation moves
     expect(screen.getByText(/Ba4/)).toBeInTheDocument();
     expect(screen.getByText(/— 0\.00 pawns/)).toBeInTheDocument();
-    expect(screen.getByText(/\+2 plies/i)).toBeInTheDocument();
+    expect(screen.getAllByText('+1 move')).toHaveLength(2);
     expect(screen.queryByText(/Nf6/)).not.toBeInTheDocument();
     expect(screen.queryByText(/O-O/)).not.toBeInTheDocument();
 
     // Multi-ply alternative continuation renders candidate move, eval loss, and plies badge, but conceals continuation moves
     expect(screen.getByText(/Bxc6/)).toBeInTheDocument();
     expect(screen.getByText(/— 0\.15 pawns/)).toBeInTheDocument();
-    expect(screen.getByText(/\+1 plies/i)).toBeInTheDocument();
+    expect(screen.getAllByText('+1 move')).toHaveLength(2);
     expect(screen.queryByText(/dxc6/)).not.toBeInTheDocument();
 
     // Terminal candidate renders terminal indicator
@@ -500,7 +500,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
       />
     );
     expect(screen.getByText('Bxc6')).toBeInTheDocument();
-    expect(screen.getByText('+1 plies')).toBeInTheDocument();
+    expect(screen.getAllByText('+1 move')).toHaveLength(2);
 
     // Alternative responses section hides when only 1 candidate exists
     rerender(
@@ -608,24 +608,24 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
       />
     );
 
-    // Selected Ba4 has null evalLoss -> no pawns text; plies fallback -> +2 plies from continuationSanMoves
+    // Selected Ba4 has null evalLoss -> no pawns text; plies fallback -> +1 move from continuationSanMoves
     expect(screen.getByText(/ChessProbe played/i)).toBeInTheDocument();
     const selectedMoveElement = screen.getByText('Ba4');
     expect(selectedMoveElement).toBeInTheDocument();
     expect(selectedMoveElement.textContent).toBe('Ba4');
-    expect(screen.getByText(/\+2 plies/i)).toBeInTheDocument();
+    expect(screen.getAllByText('+1 move')).toHaveLength(2);
     expect(screen.queryByText(/Nf6/)).not.toBeInTheDocument();
 
-    // Alternative candidate with null pliesResolved falls back to continuationSanMoves -> +3 plies
+    // Alternative candidate with null pliesResolved falls back to continuationSanMoves -> +2 moves
     expect(screen.getByText(/Bxc6/)).toBeInTheDocument();
-    expect(screen.getByText(/\+3 plies/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+2 moves/i)).toBeInTheDocument();
     expect(screen.queryByText(/dxc6/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Qxd4/)).not.toBeInTheDocument();
     expect(screen.queryByText(/exd4/)).not.toBeInTheDocument();
 
-    // Alternative candidate with pliesResolved > 0 but empty continuationSanMoves renders +1 plies
+    // Alternative candidate with pliesResolved > 0 but empty continuationSanMoves renders +1 move
     expect(screen.getByText(/Nc3/)).toBeInTheDocument();
-    expect(screen.getByText(/\+1 plies/i)).toBeInTheDocument();
+    expect(screen.getAllByText('+1 move')).toHaveLength(2);
 
     // Rerender with quiet selected move and pliesResolved without SAN moves
     const selectedPliesNoSan: api.ContinuationCandidate = {
@@ -648,7 +648,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
         }}
       />
     );
-    expect(screen.getByText(/\+2 plies/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+1 move/i)).toBeInTheDocument();
 
     // Rerender with quiet selected candidate (0 plies, empty continuation) -> renders evaluative move quality badge instead of Quiet
     rerender(
@@ -667,7 +667,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
     );
     expect(screen.getByText(/Inaccuracy/i)).toBeInTheDocument();
     expect(screen.queryByText(/Quiet/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/\+0 plies/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\+0 moves/i)).not.toBeInTheDocument();
   });
 
   it('8. Selecting an alternative reply plays that move only', async () => {

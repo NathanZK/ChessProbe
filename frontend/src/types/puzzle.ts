@@ -33,6 +33,13 @@ export interface MoveBreakdown {
 
 export type PuzzleTag = 'LOSS' | 'DECISION_TIME';
 
+/** What a weakness's mistake positions have in common; a part is null when too few of them share it. */
+export interface WeaknessDescription {
+  phase: 'OPENING' | 'MIDDLEGAME' | 'ENDGAME' | null;
+  playerColor: 'WHITE' | 'BLACK' | null;
+  typicalMove: number | null;
+}
+
 /** The cluster a queue puzzle is served under, as `GET /api/puzzles` names it. */
 export interface PuzzleWeakness {
   clusterId: string;
@@ -47,6 +54,8 @@ export interface PuzzleWeakness {
   /** The library's figures for the weakness: percent of `checkedPositionCount` that are mistakes; null when unknown. */
   mistakePositionPercentage: number | null;
   checkedPositionCount: number;
+  /** Absent in recorded demo data. */
+  description?: WeaknessDescription | null;
 }
 
 export interface Puzzle {

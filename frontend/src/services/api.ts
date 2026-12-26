@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { Puzzle, AcceptableMove, type ColorFilter, type PuzzleTag, type PuzzleWeakness } from '@/types/puzzle';
+import { Puzzle, AcceptableMove, type ColorFilter, type PuzzleTag, type PuzzleWeakness, type WeaknessDescription } from '@/types/puzzle';
 
 import type { AnalyzedPly, GameAnalysisStatus } from '../utils/gameAnalysisFilters';
 import type { EvaluationLossSeverity } from '../utils/severityNames';
@@ -609,6 +609,7 @@ export interface ClusterProgressRow extends PracticeProgressSummary {
   headlineBand: HeadlineBand | null;
   evaluatedOccurrences: number;
   unevaluatedOccurrences: number;
+  description?: WeaknessDescription | null;
 }
 
 export interface PracticedPosition extends PracticeProgressSummary {
@@ -650,6 +651,22 @@ export async function fetchClusterProgress(clusterId: string, accountId: string)
   if (!response.ok) throw new Error(`Failed to load weakness progress: ${response.status}`);
   const body = (await response.json()) as ClusterProgressResponse | null;
   if (!body || !Array.isArray(body.points)) throw new Error('Failed to load weakness progress: unexpected response body');
+  return body;
+}
+
+/** Distinct positions attempted since an instant; `missed` are those whose first try was not solved. */
+export interface PracticeSince {
+  practised: number;
+  solvedFirstTime: number;
+  missed: number;
+}
+
+export async function fetchPracticeSince(accountId: string, since: Date): Promise<PracticeSince> {
+  const params = new URLSearchParams({ accountId, since: since.toISOString() });
+  const response = await apiFetch(`${API_BASE_URL}/progress/practice?${params}`, { credentials: 'include' });
+  if (!response.ok) throw new Error(`Failed to load today's practice: ${response.status}`);
+  const body = (await response.json()) as PracticeSince | null;
+  if (typeof body?.practised !== 'number') throw new Error("Failed to load today's practice: unexpected response body");
   return body;
 }
 
@@ -1426,9 +1443,7 @@ async function discoveryError(response: Response, fallback: string, conflictMess
     (typeof body.message === 'string' ? body.message : undefined) ??
     code;
   const message =
-    response.status === 409 && code !== 'PREPARATION_INCOMPLETE'
-      ? conflictMessage
-      : DISCOVERY_ERROR_MESSAGES[response.status] ?? backendMessage ?? fallback;
+    response.status === 409 ? conflictMessage : DISCOVERY_ERROR_MESSAGES[response.status] ?? backendMessage ?? fallback;
   return new DiscoveryApiError(message, response.status, code);
 }
 
@@ -1479,6 +1494,7 @@ export interface RecurringWeaknessResponse {
     betterMoveChecks: number;
     missedForcedMates: number;
   } | null;
+  description?: WeaknessDescription | null;
 }
 
 export interface ClusterTypeFreshness {

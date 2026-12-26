@@ -88,7 +88,7 @@ describe('Issue 98 — import job restore and polling', () => {
 
     render(<ImportGamesView />);
 
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
     expect(localStorage.getItem('chessecho_active_job')).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe('Issue 98 — import job restore and polling', () => {
 
     render(<ImportGamesView connectedUsername="hikaru" />);
 
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
     expect(localStorage.getItem('chessecho_active_job')).toBe(malformed);
 
     const { activeJobStore } = await loadBrowserStores();
@@ -165,7 +165,7 @@ describe('Issue 98 — import job restore and polling', () => {
     });
 
     expect(screen.getByText(/Previous import job is no longer available/i)).toBeInTheDocument();
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
     expect(localStorage.getItem('chessecho_active_job')).toBeNull();
     expect(onJobStatusUpdate).toHaveBeenCalledWith(null);
 
@@ -239,7 +239,7 @@ describe('Issue 98 — import job restore and polling', () => {
     expect(screen.queryByText(/^Filtered$/i)).not.toBeInTheDocument();
   });
 
-  it('offers "Fetch weaknesses" once the import has finished', async () => {
+  it('offers "Go to Weakness Library" once the import has finished', async () => {
     localStorage.setItem('chessecho_username', 'hikaru');
     localStorage.setItem(
       'chessecho_active_job',
@@ -249,7 +249,7 @@ describe('Issue 98 — import job restore and polling', () => {
 
     render(<ImportGamesView connectedUsername="hikaru" onNavigateTab={onNavigateTab} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fetch weaknesses' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Weakness Library' }));
     expect(onNavigateTab).toHaveBeenLastCalledWith('weaknesses');
   });
 });
@@ -326,14 +326,14 @@ describe('Issue 864 — import polling stays bounded and current', () => {
     const view = render(<ImportGamesView {...signedIn} accountStatus="connected" connectedAccountId="acc-A" />);
     await advance(2000);
     view.rerender(<ImportGamesView {...signedIn} accountStatus="unconnected" />);
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
 
     await act(async () => {
       slow.resolve({ ...processingJob, gamesImported: 7 });
     });
     await advance(6000);
 
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
     expect(api.pollJobStatus).toHaveBeenCalledTimes(1);
   });
 
@@ -355,7 +355,7 @@ describe('Issue 864 — import polling stays bounded and current', () => {
     });
     await advance(6000);
 
-    expect(screen.getByText(/No import yet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No import to show\./i)).toBeInTheDocument();
     expect(api.pollJobStatus).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { useGameAnalysis } from '@/hooks/useGameAnalysis';
+import { movesProgress } from '@/utils/gameAnalysisFilters';
 
 const BUSY = 'The engine is busy. Showing the moves evaluated so far. Try again in a few seconds.';
 
@@ -76,7 +77,7 @@ export function GameAnalysisStatusBanner({ analysis, notReadable, busy, startErr
     );
   }
   if (!analysis) return <Banner message={starting ? 'Analysing your game…' : 'Loading the game…'} />;
-  const progress = `${analysis.movesAnalysed ?? 0} of ${analysis.movesTotal ?? 0} moves`;
+  const progress = movesProgress(analysis.movesAnalysed, analysis.movesTotal);
   switch (analysis.analysisStatus) {
     case 'WAITING':
       return <Banner message="Waiting…" />;

@@ -13,7 +13,8 @@ import { usePagedList } from '@/hooks/usePagedList';
 import { GAME_POLL_MS, startFailureMessage, startGame } from '@/hooks/useGameAnalysis';
 import { fetchGames, GAMES_PAGE_SIZE, type GameSummary } from '@/services/api';
 import { readAnalysisToken, similarPrefsStore } from '@/utils/browserStores';
-import { type GameAnalysisStatus, gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
+import { fullMoves, type GameAnalysisStatus, gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
+import { plural } from '@/utils/plural';
 import { formatPlayedDate } from '@/utils/formatters';
 import {
   buildExternalGameUrl,
@@ -68,7 +69,7 @@ function actionsOf(game: GameSummary): { label: string; start: boolean }[] {
 
 /** Who played, the opening, and when and how long: three groups, the players leading. */
 function GameFacts({ game }: { game: GameSummary }) {
-  const facts = [game.playedAt && formatPlayedDate(game.playedAt), game.moveCount != null && `${game.moveCount} moves`].filter(Boolean).join(' · ');
+  const facts = [game.playedAt && formatPlayedDate(game.playedAt), game.moveCount != null && plural(fullMoves(game.moveCount), 'move')].filter(Boolean).join(' · ');
   return (
     <>
       <p className={CARD_LEAD}>{game.whiteUsername} vs {game.blackUsername}</p>

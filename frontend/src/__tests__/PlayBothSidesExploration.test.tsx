@@ -586,6 +586,37 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     });
   });
 
+  it('10b. An opponent move that lets a forced mate go is told so, not a pawn count', async () => {
+    vi.mocked(api.evaluateMove).mockResolvedValueOnce({
+      fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+      move: 'a6',
+      bestMove: 'Nf6',
+      evalCp: 120,
+      bestEvalCp: 9970,
+      evalLoss: 8,
+      maxEvalLoss: 0.8,
+      threshold: 0.8,
+      acceptable: false, // Backend says NOT acceptable
+    });
+
+    render(<Home />);
+    await waitFor(() => screen.getByText('+0.30'));
+
+    fireEvent.click(screen.getByTestId('play-puzzle-move-white'));
+    await waitFor(() => screen.getByRole('button', { name: /Continue Exploration/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
+
+    // Play Black's move a6
+    fireEvent.click(screen.getByTestId('play-move-black-a6'));
+    await waitFor(() => {
+      // It is rejected, turn stays Black
+      expect(screen.getByText(/Black to move/i)).toBeInTheDocument();
+      // Standard feedback is shown
+      expect(screen.getByText('That move is too inaccurate. It misses a forced mate.')).toBeInTheDocument();
+    });
+  });
+
   it('11. User own side move uses normal tolerance', async () => {
     // Fast forward to White's turn
     vi.mocked(api.evaluateMove).mockResolvedValueOnce({
