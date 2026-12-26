@@ -59,6 +59,8 @@ export interface LineExplorationWorkbenchProps {
   onRetryContinuation?: () => void;
   explorationPlayMode?: ExplorationPlayMode;
   onExplorationPlayModeChange?: (mode: ExplorationPlayMode) => void;
+  /** How the game has ended on the board; null while there is something to play. */
+  gameEnding?: string | null;
   activeColorToMove: 'White' | 'Black';
   playerColor?: 'WHITE' | 'BLACK';
   unacceptableMoveMessage?: string | null;
@@ -120,6 +122,9 @@ function MoveFeedback({ feedback, onTakeBack }: {
   );
 }
 
+/** What a reply gives away against ChessProbe's best one: a bare number beside the evaluation bar reads as the score. */
+const replyCost = (loss: number) => (loss < 0.005 ? '(as good as the best)' : `(loses ${formatPawnLoss(loss)} pawns)`);
+
 export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> = ({
   explorationDecisionMove,
   onExitExploration,
@@ -129,6 +134,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
   onRetryContinuation,
   explorationPlayMode,
   onExplorationPlayModeChange,
+  gameEnding = null,
   activeColorToMove,
   playerColor,
   unacceptableMoveMessage,
@@ -321,7 +327,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                   </span>
                   <span className="text-caption font-semibold text-slate-200 flex items-center gap-1.5">
                     <span className={`w-2 h-2 rounded-full inline-block ${activeColorToMove === 'White' ? 'bg-white border border-slate-300' : 'bg-slate-900 border border-slate-500'}`} />
-                    {activeColorToMove} to move
+                    {gameEnding ?? `${activeColorToMove} to move`}
                   </span>
                 </div>
               )}
@@ -351,7 +357,8 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                   {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} />}
 
                   {/* No turn line under a mistake: nobody moves until it is taken back. */}
-                  {!isSeriousMistake(explorationFeedback?.type) && <div className={`flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-xl border ${explorationPlayMode === 'CHALLENGE' ? 'border-purple-500/20' : 'border-emerald-500/20'}`}>
+                  {gameEnding && <p role="status" className="px-3 py-2 text-caption font-semibold text-emerald-300">{`${gameEnding}. The game is over.`}</p>}
+                  {!gameEnding && !isSeriousMistake(explorationFeedback?.type) && <div className={`flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-xl border ${explorationPlayMode === 'CHALLENGE' ? 'border-purple-500/20' : 'border-emerald-500/20'}`}>
                     <div className="flex items-center space-x-2">
                       <span className={`w-2 h-2 rounded-full ${explorationPlayMode === 'CHALLENGE' ? 'bg-purple-400' : 'bg-emerald-400'}`} />
                       <span className={`font-semibold text-caption ${explorationPlayMode === 'CHALLENGE' ? 'text-purple-300' : 'text-emerald-300'}`}>
@@ -563,20 +570,20 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-emerald-300 font-bold text-body">
                             ChessProbe played <span data-mono>{lastContinuationCandidates.selected.move}</span>
-                            {lastContinuationCandidates.selected.evalLoss != null && (
-                              <span className="ml-1.5 text-caption text-emerald-400/80 font-sans font-normal">
-                                — {lastContinuationCandidates.selected.evalLoss.toFixed(2)} pawns
-                              </span>
-                            )}
                           </span>
                           {lastContinuationCandidates.selected.isTerminal ? (
                             <span className="text-caption text-rose-300 bg-rose-950/60 border border-rose-700/50 px-1.5 py-0.5 rounded font-sans font-semibold">
                               Terminal
                             </span>
                           ) : (lastContinuationCandidates.selected.pliesResolved != null && lastContinuationCandidates.selected.pliesResolved > 0) || (lastContinuationCandidates.selected.continuationSanMoves && lastContinuationCandidates.selected.continuationSanMoves.length > 0) ? (
+                            <>
+                            {lastContinuationCandidates.selected.evalLoss != null && (
+                              <span className="text-caption text-emerald-400/80">{replyCost(lastContinuationCandidates.selected.evalLoss)}</span>
+                            )}
                             <span data-mono className="text-caption text-emerald-300/80 bg-emerald-950/60 border border-emerald-700/50 px-1.5 py-0.5 rounded">
                               +{plural(fullMoves(lastContinuationCandidates.selected.pliesResolved ?? lastContinuationCandidates.selected.continuationSanMoves?.length ?? 0), 'move')}
                             </span>
+                            </>
                           ) : (() => {
                             const loss = lastContinuationCandidates.selected.evalLoss ?? 0;
                             if (loss === 0) {
@@ -615,7 +622,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                                     {alt.move}
                                     {alt.evalLoss != null && (
                                       <span className="ml-1.5 text-caption text-slate-400 font-sans font-normal">
-                                        — {alt.evalLoss.toFixed(2)} pawns
+                                        {replyCost(alt.evalLoss)}
                                       </span>
                                     )}
                                   </span>
