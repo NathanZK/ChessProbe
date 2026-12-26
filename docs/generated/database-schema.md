@@ -299,6 +299,7 @@ Indexes:
 | `best_move_eval_mate` | `INT` | yes |  |  |
 | `analyzed_at` | `TIMESTAMP WITH TIME ZONE` | no | `CURRENT_TIMESTAMP` |  |
 | `multi_pv` | `INT` | yes |  |  |
+| `principal_variation` | `TEXT` | yes |  |  |
 
 Constraints:
 

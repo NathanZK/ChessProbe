@@ -22,7 +22,7 @@ The dynamic mode of arbitrary-FEN similarity retrieval (`GET /api/positions/simi
    - Keeps a candidate only with an occurrence of that colour whose played move lost at least an inaccuracy (0.30 pawns), leaving out `excludeGameId`.
 
 2. **Stage 2: Stockfish Batch Session & Dynamic BM25 Scoring**
-   - Resolves candidates cache-first via `EngineAnalysisRepository.findByPositionIdInWithMoveEvaluations`; candidates already evaluated at depth $\ge 16$ with non-blank best move bypass engine batch analysis.
+   - Resolves candidates cache-first via `EngineAnalysisRepository.findByPositionIdInWithMoveEvaluations`; a candidate analysed at depth $\ge 16$ is scored on the whole best line that analysis stored (`engine_analysis.principal_variation`), with no engine run. An analysis without a stored line is searched again: one move against the query's whole line would tie most candidates.
    - For remaining uncached candidates, acquires a concurrency permit via `SimilarityConcurrencyManager`.
    - Starts a bounded Stockfish batch session targeting Depth 16 MultiPV 1 (`DYNAMIC_TARGET_DEPTH = 16`).
    - Tracks MultiPV variations across iterative-deepening lines, recording `achievedDepth` per rank.

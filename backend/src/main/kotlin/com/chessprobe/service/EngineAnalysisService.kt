@@ -319,6 +319,7 @@ class EngineAnalysisService(
                 depth = depth,
                 bestMove = bestMove,
                 bestScore = bestScore,
+                bestLine = engineCandidates.firstOrNull()?.line.orEmpty(),
                 mergedCandidates = mergedCandidates,
                 evaluatedMap = evaluatedMap,
                 historicalSet = historicalSet,
@@ -452,6 +453,7 @@ class EngineAnalysisService(
         depth: Int,
         bestMove: String,
         bestScore: EvalScore?,
+        bestLine: List<String>,
         mergedCandidates: List<String>,
         evaluatedMap: Map<String, EvalScore>,
         historicalSet: Set<String>,
@@ -470,6 +472,7 @@ class EngineAnalysisService(
                 bestMove = bestMove,
                 bestMoveEvalCp = evalCp,
                 bestMoveEvalMate = evalMate,
+                principalVariation = bestLine.joinToString(" ").ifEmpty { null },
                 analyzedAt = Instant.now(),
             )
 

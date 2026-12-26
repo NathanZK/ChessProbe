@@ -58,6 +58,9 @@ class EngineAnalysis(
     /** Highest MultiPV whose engine candidates are all persisted; null when unknown. */
     @Column(name = "multi_pv")
     val multiPv: Int? = null,
+    /** The engine's whole best line at [depth], space-separated UCI starting with [bestMove]; null when not recorded. */
+    @Column(name = "principal_variation")
+    val principalVariation: String? = null,
 ) {
     init {
         require(baselineEvalMate == null || baselineEvalMate != 0) { "baselineEvalMate cannot be 0" }

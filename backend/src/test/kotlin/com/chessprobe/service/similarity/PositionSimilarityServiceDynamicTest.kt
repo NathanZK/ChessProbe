@@ -28,6 +28,7 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.check
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -66,9 +67,15 @@ class PositionSimilarityServiceDynamicTest {
         vararg losses: Pair<String, Double?>,
         depth: Int = 10,
         bestMove: String? = null,
+        line: String? = null,
     ): EngineAnalysis {
         val analysis =
-            EngineAnalysis(position = Position(id = posId, fen = candidateFen1, hash = "hash-$posId"), depth = depth, bestMove = bestMove)
+            EngineAnalysis(
+                position = Position(id = posId, fen = candidateFen1, hash = "hash-$posId"),
+                depth = depth,
+                bestMove = bestMove,
+                principalVariation = line,
+            )
         losses.forEach { (move, loss) ->
             if (loss != null) analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = move, evalLossFromBest = loss))
         }
@@ -353,7 +360,7 @@ class PositionSimilarityServiceDynamicTest {
         whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(eq(account.id), any()))
             .thenReturn(listOf(occ))
 
-        analyses(analysis(posId, "e4" to 1.0, depth = 16, bestMove = "g1f3"))
+        analyses(analysis(posId, "e4" to 1.0, depth = 16, bestMove = "Nf3", line = "g1f3 b8c6 f1b5"))
 
         val result =
             service.findSimilarPositions(
@@ -366,7 +373,46 @@ class PositionSimilarityServiceDynamicTest {
         assertEquals(1, result.results.size)
         assertEquals(16, result.results[0].achievedDepth)
         assertEquals(SearchStatus.COMPLETED, result.results[0].searchStatus)
+        assertEquals(
+            listOf("g1f3", "b8c6", "f1b5"),
+            result.results[0]
+                .principalVariations
+                .single()
+                .moves,
+        )
         verify(stockfishService, never()).batchResolveContinuations(any(), any(), any(), anyOrNull())
+    }
+
+    @Test
+    fun `an analysis that stored only its best move is searched, so its score compares with the others`() {
+        val line = listOf("g1f3", "b8c6", "f1b5")
+        val tokens = dynamicScorer.extractDynamicTokens(queryFen, listOf("g1f3"))
+        whenever(queryResolver.resolve(queryFen)).thenReturn(QueryTokens(tokens, listOf("g1f3", "b8c6"), 10, QueryTokensSource.STORED))
+        val bestMoveOnly = UUID.randomUUID()
+        val notAnalysedDeeply = UUID.randomUUID()
+        val ids = listOf(bestMoveOnly, notAnalysedDeeply)
+        whenever(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)).thenReturn(
+            ids.map { PositionDocument(it, candidateFen1, PositionDocument.canonicalizeFen(candidateFen1), tokens) },
+        )
+        whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(eq(account.id), any())).thenReturn(
+            ids.map { createTestOccurrence(account, createTestGame(account), it, candidateFen1, "WHITE", "e4", 1) },
+        )
+        analyses(
+            analysis(bestMoveOnly, "e4" to 1.0, depth = 16, bestMove = "Nf3"),
+            analysis(notAnalysedDeeply, "e4" to 1.0, depth = 10),
+        )
+        val found = ContinuationResult(SearchStatus.COMPLETED, 16, listOf(PrincipalVariation(1, line, 16)))
+        doAnswer { invocation ->
+            val searched = invocation.getArgument<List<Pair<UUID, String>>>(1)
+            BatchContinuationResult(found, searched.associate { it.first to found }, null, searched.size, searched.size, searched.size)
+        }.whenever(stockfishService).batchResolveContinuations(any(), any(), any(), anyOrNull())
+
+        val result = service.findSimilarPositions(queryFen = queryFen, account = account, mode = SimilarityRetrievalMode.DYNAMIC)
+
+        // The same position with the same line must score the same.
+        assertEquals(2, result.results.size)
+        assertEquals(result.results[0].dynamicScore, result.results[1].dynamicScore)
+        assertTrue(result.results.all { it.principalVariations.single().moves == line })
     }
 
     @Test
