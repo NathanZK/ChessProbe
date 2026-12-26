@@ -226,7 +226,7 @@ export const SimilarPositionsView: React.FC<SimilarPositionsViewProps> = (props)
       )}
       <SectionHeader
         title="Find similar positions"
-        description="Structural looks for similar pawn structure and piece placement. Dynamic looks for positions that play out similarly, checked with the engine."
+        description="Structural looks for similar pawn structure and piece placement. Dynamic looks for positions where the engine's best line plays out similarly."
       />
 
       <form

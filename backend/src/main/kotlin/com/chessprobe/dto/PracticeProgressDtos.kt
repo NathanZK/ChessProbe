@@ -48,7 +48,8 @@ data class PracticedPositionsResponse(
 /**
  * A practised cluster weakness. Rates are percentages (0-100) of *evaluated* occurrences in [headlineBand] or worse,
  * so they are not comparable with [PracticedPositionProgress]. [headlineBand] and the rates are null when nothing is
- * evaluated. [change] is relative percent. Occurrence counts cover dated games only.
+ * evaluated. [change] is relative percent. Occurrence counts cover dated games only. [description] is null unless the
+ * cluster is a recurring weakness.
  */
 data class ClusterProgressRow(
     val clusterId: UUID,
@@ -64,6 +65,17 @@ data class ClusterProgressRow(
     val evaluatedOccurrences: Int,
     val unevaluatedOccurrences: Int,
     val undatedExcluded: Int,
+    val description: WeaknessDescription? = null,
+)
+
+/**
+ * Body of `GET /api/progress/practice`: distinct positions attempted since an instant, cancelled attempts aside.
+ * [solvedFirstTime] were solved by their first attempt since then; [missed] are the rest.
+ */
+data class PracticeSinceResponse(
+    val practised: Int,
+    val solvedFirstTime: Int,
+    val missed: Int,
 )
 
 /**

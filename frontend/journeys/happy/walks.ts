@@ -71,7 +71,7 @@ export async function walkImport(page: Page): Promise<void> {
   expect(inPeriod.length, 'games the backend lists for the period, as counted by the page').toBe(job.gamesImported + job.gamesSkipped);
 
   // 4. The one next step, and the connected account as fixed text (flowchart 2.5).
-  await expect(page.getByRole('button', { name: 'Fetch weaknesses' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Go to Weakness Library' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Chess.com Username' })).toHaveCount(0);
 }
 

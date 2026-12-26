@@ -29,6 +29,17 @@ describe('moveVerdictMessage', () => {
     expect(moveVerdictMessage('Nf6', given, 'd4')).toBe(message);
   });
 
+  it.each([
+    [8, 'Blunder. Nf6 misses a forced mate.'],
+    [0.55, 'Inaccuracy. It misses a forced mate.'],
+  ])('names a missed forced mate, not a loss of %s pawns', (loss, message) => {
+    expect(moveVerdictMessage('Nf6', { ...facts(loss, 400), bestEvalCp: 9970 }, 'd4')).toBe(message);
+  });
+
+  it('keeps the pawn count when the move played also mates', () => {
+    expect(moveVerdictMessage('Nf6', { ...facts(0.12, 9950), bestEvalCp: 9970 }, 'd4')).toContain('loses 0.12 pawns');
+  });
+
   it('words a refused blindfold move', () => {
     expect(refusedMoveMessage(2.42)).toBe('Blunder. That loses 2.42 pawns. Try another move.');
     expect(refusedMoveMessage(0.8)).toBe('Mistake. That loses 0.80 pawns. Try another move.');

@@ -15,6 +15,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -136,6 +137,21 @@ class GameImportPreparationIntegrationTest : GameImportServiceBaseIntegrationTes
 
         assertEquals(before, rows(), "no row was created, requeued or touched")
         assertEquals(0, coordinator.getQueuedPositionsCount())
+    }
+
+    @Test
+    fun `an import that fails part-way still prepares the months it imported`() {
+        gate = CountDownLatch(0)
+        val months = listOf("2024/01", "2024/02").map { "https://api.chess.com/pub/player/stops-part-way/games/$it" }
+        whenever(chessComClient.fetchArchiveUrls(any())).thenReturn(months)
+        doThrow(IllegalStateException("network down")).whenever(chessComClient).fetchMonthlyGames(months.last())
+
+        val job = gameImportService.createImportJob(importRequest("stops-part-way"))
+        gameImportService.executeImportJob(job.id)
+
+        assertEquals("FAILED", awaitTerminalJob(job.id).status)
+        assertTrue(preparation.progress(accountIdOf(job.id)).totalPositions > 0, "the first month was imported")
+        verify(preparationSpy).prepare(accountIdOf(job.id))
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.chessprobe.dto.ClusterMemberPositionsResponse
 import com.chessprobe.dto.ClusterOccurrenceDto
 import com.chessprobe.dto.ClusterTypeFreshness
 import com.chessprobe.dto.RecurringWeaknessResponse
+import com.chessprobe.dto.WeaknessDescription
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.GameRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
@@ -27,6 +28,7 @@ import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.DecisionTimingPolicy
 import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.GameReviewReader
+import com.chessprobe.service.ObjectiveWeaknessAnalyzer
 import com.chessprobe.service.clustering.CommunityWeaknessProfile
 import com.chessprobe.service.clustering.CommunityWeaknessService
 import com.chessprobe.service.clustering.PositionCheck
@@ -61,6 +63,8 @@ class RecurringWeaknessQueryService(
     private val preparedCorpus: PreparedCorpus,
     private val traitReader: WeaknessTraitReader,
 ) {
+    private val objectiveWeaknessAnalyzer = ObjectiveWeaknessAnalyzer()
+
     /**
      * Every cluster of the account's active snapshots the account has played, both types unless [clusterType] is
      * given.
@@ -129,6 +133,9 @@ class RecurringWeaknessQueryService(
                         // The first row of the positions list, or the newest position when it lists none.
                         representativeFen = (mistakes.firstOrNull() ?: occurrences.first()).position.fen,
                         playablePositionCount = practisable.size,
+                        description =
+                            describeWeakness(mistakes, objectiveWeaknessAnalyzer)
+                                .takeIf { profile.classification == CommunityPatternClassification.RECURRING_WEAKNESS },
                     )
                 RankedCluster(weakness, occurrences, practisable, mistakes, configHash)
             }
@@ -413,6 +420,7 @@ private fun toWeaknessResponse(
     snapshot: PositionClusterSnapshot,
     representativeFen: String,
     playablePositionCount: Int,
+    description: WeaknessDescription?,
 ): RecurringWeaknessResponse =
     RecurringWeaknessResponse(
         clusterId = profile.clusterId,
@@ -440,6 +448,7 @@ private fun toWeaknessResponse(
         playablePositionCount = playablePositionCount,
         results = profile.results,
         formatBreakdown = profile.formatBreakdown,
+        description = description,
     )
 
 private fun paginatePositions(

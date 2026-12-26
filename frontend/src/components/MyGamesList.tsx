@@ -11,7 +11,8 @@ import { usePagedList } from '@/hooks/usePagedList';
 import { GAME_POLL_MS, startFailureMessage, startGame } from '@/hooks/useGameAnalysis';
 import { fetchGames, GAMES_PAGE_SIZE, type GameSummary } from '@/services/api';
 import { readAnalysisToken, similarPrefsStore } from '@/utils/browserStores';
-import { gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
+import { fullMoves, gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
+import { plural } from '@/utils/plural';
 import { formatPlayedDate } from '@/utils/formatters';
 import {
   buildExternalGameUrl,
@@ -98,7 +99,7 @@ function GameCard({ game, username, onAnalyze, onView }: {
         <p className="truncate text-body font-bold text-on-surface">{game.whiteUsername} vs {game.blackUsername}</p>
         {game.playedAt && <p>{formatPlayedDate(game.playedAt)}</p>}
         {game.openingName && <p>{game.openingName}</p>}
-        {game.moveCount != null && <p>{game.moveCount} moves</p>}
+        {game.moveCount != null && <p>{plural(fullMoves(game.moveCount), 'move')}</p>}
         <p className="font-semibold text-on-surface">{gameCardStatus(game)}</p>
       </BoardCard>
     </div>

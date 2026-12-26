@@ -159,7 +159,7 @@ seconds and never stop: the page shows "Reconnecting…", then after about a
 minute "Can't reach ChessProbe right now" with Try again. `401`, `403`, or
 `404` clears the record and explains that a new import can be started.
 
-A finished import shows its counts and "Fetch weaknesses", which opens the
+A finished import shows its counts and "Go to Weakness Library", which opens the
 Weakness Library (or says no games were found, from `gamesFound`), a failed one
 a sentence chosen by `failureReason` with Retry. `useSimilarityPreparation`
 reads `GET /api/similarity/preparation` for the one line shown while games are

@@ -369,6 +369,7 @@ test.describe('The practice timer is the same from every entry point', () => {
       await setupJourneyApiMocks(page, ACTION_MOCKS);
       await page.route(COUNTS_ROUTE, counts(100)); // solved before, best 0.1 s
       await entry.open(page);
+      await page.waitForTimeout(200); // a scripted solve can beat 0.1 s
       await playFrom(page, BEST_MOVE[entry.name]);
       await expect(page.getByText(/Puzzle Solved/)).toBeVisible();
       // The best time appears only once this solve is stored.

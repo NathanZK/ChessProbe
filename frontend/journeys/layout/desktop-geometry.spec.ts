@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupJourneyApiMocks, DEFAULT_MOCK_PUZZLE, DEFAULT_MOCK_WEAKNESS, DEFAULT_MOCK_LONG_DECISION } from '../fixtures/mockApi';
+import { setupJourneyApiMocks, DEFAULT_MOCK_PUZZLE, DEFAULT_MOCK_RECURRING_WEAKNESS, DEFAULT_MOCK_WEAKNESS, DEFAULT_MOCK_LONG_DECISION } from '../fixtures/mockApi';
 
 test.describe('Desktop viewport geometry', () => {
   test('at 1440x900 desktop viewport, document root maintains zero unwanted vertical scrollbars across primary views', async ({
@@ -40,6 +40,24 @@ test.describe('Desktop viewport geometry', () => {
         `Expected zero vertical scrollbar on route ${route}, but scrollHeight (${overflow.scrollHeight}) > clientHeight (${overflow.clientHeight})`
       ).toBe(false);
     }
+  });
+
+  test('a library longer than the window scrolls inside the page, never past it into blank space', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setupJourneyApiMocks(page, {
+      authenticated: true,
+      recurringWeaknesses: Array.from({ length: 12 }, (_, index) => ({ ...DEFAULT_MOCK_RECURRING_WEAKNESS, clusterId: `cluster-${index}` })),
+    });
+    await page.goto('/#weaknesses', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('weakness-cluster-card')).toHaveCount(12);
+
+    const heights = () => page.evaluate(() => {
+      const main = document.querySelector('main');
+      return { document: document.documentElement.scrollHeight, window: innerHeight, main: main?.scrollHeight ?? 0 };
+    });
+    // The list really is longer than the window, so only the page's own scroller may grow.
+    expect((await heights()).main).toBeGreaterThan(900);
+    expect((await heights()).document).toBe((await heights()).window);
   });
 
   test('layout geometry maintains board-to-sidebar gap <= 24px and sidebar width >= 340px', async ({

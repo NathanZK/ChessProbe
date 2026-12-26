@@ -227,6 +227,8 @@ class GameImportService(
                 current.leaseExpiresAt = null
                 updateJobStatus(current, "FAILED")
             }
+            // The months imported before the failure are kept, so their positions are prepared too.
+            prepareSimilarityTokens(account)
         }
     }
 
@@ -293,8 +295,8 @@ class GameImportService(
     }
 
     /**
-     * Queues the account's dynamic similarity preparation once the job is COMPLETED. It only writes rows and offers ids
-     * to a bounded queue (no engine work), and a failure is logged, never propagated: the import already succeeded.
+     * Queues the account's dynamic similarity preparation once the job is COMPLETED or FAILED. It only writes rows and
+     * offers ids to a bounded queue (no engine work), and a failure is logged, never propagated: it changes no import.
      */
     private fun prepareSimilarityTokens(account: ChessAccount) {
         try {

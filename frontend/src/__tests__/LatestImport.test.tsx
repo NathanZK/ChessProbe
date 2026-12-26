@@ -74,11 +74,11 @@ describe('the Import page with no record of its own (#979)', () => {
   it.each([
     ['there was never one', () => vi.mocked(api.fetchLatestImport).mockResolvedValue(null)],
     ['the server does not answer', () => vi.mocked(api.fetchLatestImport).mockRejectedValue(new Error('down'))],
-  ])('says "No import yet." when %s', async (_, arrange) => {
+  ])('says "No import to show." when %s', async (_, arrange) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     arrange();
     await open();
-    expect(screen.getByText('No import yet.')).toBeInTheDocument();
+    expect(screen.getByText('No import to show.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start Import' })).toBeEnabled();
   });
 });

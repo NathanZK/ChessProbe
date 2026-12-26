@@ -2,9 +2,11 @@ package com.chessprobe.controller
 
 import com.chessprobe.dto.ClusterProgressResponse
 import com.chessprobe.dto.ClusterProgressRow
+import com.chessprobe.dto.PracticeSinceResponse
 import com.chessprobe.dto.PracticedPositionsResponse
 import com.chessprobe.service.AccountSelectionRequiredException
 import com.chessprobe.service.PracticedPositionProgressService
+import com.chessprobe.service.TrainingAttemptService
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.weakness.ClusterProgressService
 import org.springframework.web.bind.annotation.GetMapping
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -23,7 +26,16 @@ import java.util.UUID
 class PracticeProgressController(
     private val positionProgressService: PracticedPositionProgressService,
     private val clusterProgressService: ClusterProgressService,
+    private val trainingAttemptService: TrainingAttemptService,
 ) {
+    /** What was practised from [since] (an ISO-8601 instant, inclusive); 400 when it is missing or malformed. */
+    @GetMapping("/practice")
+    fun practice(
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam since: Instant,
+        principal: AuthenticatedPrincipal,
+    ): PracticeSinceResponse = trainingAttemptService.practiceSince(selected(accountId), principal, since)
+
     /** Practised exact positions, paged; 400 for a negative [page] or a [size] outside 1..100. */
     @GetMapping("/positions")
     fun positions(

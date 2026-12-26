@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { ClusterType, RecurringDiscoveryJobResponse } from '@/services/api';
+import { isUnsettled } from '@/hooks/useSimilarityPreparation';
+import type { ClusterType, RecurringDiscoveryJobResponse, SimilarityPreparation } from '@/services/api';
 import { clusterTypeName } from '@/utils/puzzleQueue';
 
 /** What the disabled build buttons point to while a build runs. */
@@ -14,9 +15,17 @@ function stateOf(job: RecurringDiscoveryJobResponse, type: ClusterType): string 
   return job.currentClusterType === type ? 'Building' : 'Waiting';
 }
 
-/** A running build, one line per cluster type. */
-export function BuildProgress({ job, isCancelling, onCancel }: {
+/** The line of a job that waits for the account's positions before it builds. */
+function waitingFor(preparation: SimilarityPreparation | null, timeLeft: string | null): string {
+  const counts = isUnsettled(preparation) ? `: ${preparation?.preparedPositions} of ${preparation?.totalPositions}` : '';
+  return `Waiting for your positions${counts}. The build starts by itself when they are ready.${timeLeft ? ` ${timeLeft}` : ''}`;
+}
+
+/** A running build, one line per cluster type; one line in all while it waits for preparation. */
+export function BuildProgress({ job, preparation, timeLeft, isCancelling, onCancel }: {
   job: RecurringDiscoveryJobResponse;
+  preparation: SimilarityPreparation | null;
+  timeLeft: string | null;
   isCancelling: boolean;
   onCancel: () => void;
 }) {
@@ -37,9 +46,11 @@ export function BuildProgress({ job, isCancelling, onCancel }: {
         </button>
       </div>
       <div id={BUILD_PROGRESS_ID} role="status" className="text-caption text-on-surface-variant">
-        {TYPES.map((type) => (
-          <p key={type}>{`${clusterTypeName(type)}: ${stateOf(job, type)}`}</p>
-        ))}
+        {job.stage === 'PREPARING' ? (
+          <p>{waitingFor(preparation, timeLeft)}</p>
+        ) : (
+          TYPES.map((type) => <p key={type}>{`${clusterTypeName(type)}: ${stateOf(job, type)}`}</p>)
+        )}
       </div>
     </div>
   );

@@ -13,6 +13,9 @@ import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.ForbiddenAccountException
 import com.chessprobe.service.clustering.ClusteringInProgressException
 import com.chessprobe.service.clustering.PositionClusteringService
+import com.chessprobe.service.similarity.PreparationProgress
+import com.chessprobe.service.similarity.PreparationState
+import com.chessprobe.service.similarity.SimilarityPreparationService
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -278,5 +281,73 @@ class RecurringWeaknessDiscoveryServiceTest {
 
         assertEquals(DiscoveryJobStatus.FAILED.name, job.status)
         assertEquals("database unavailable", job.errorMessage)
+    }
+
+    /** A service whose preparation gives [progress] in turn, repeating the last, and reads it again at once. */
+    private fun unprepared(vararg progress: PreparationProgress): SimilarityPreparationService {
+        val preparation = org.mockito.kotlin.mock<SimilarityPreparationService>()
+        `when`(preparation.progress(testAccount.id)).thenReturn(progress.first(), *progress.drop(1).toTypedArray())
+        service =
+            RecurringWeaknessDiscoveryService(occurrenceRepository, snapshotRepository, clusteringService, preparation)
+        service.preparationPollMs = 5
+        return preparation
+    }
+
+    private val running = PreparationProgress(PreparationState.RUNNING, 1, 3)
+    private val ready = PreparationProgress(PreparationState.READY, 3, 3)
+
+    @Test
+    fun `a job asked for during preparation waits for it and then builds`() {
+        val preparation = unprepared(PreparationProgress(PreparationState.NOT_STARTED, 0, 3), running, running, ready)
+        val generated = givenGeneration(ClusterType.STRUCTURAL)
+
+        val started = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest(clusterType = ClusterType.STRUCTURAL))
+
+        assertEquals(DiscoveryStage.PREPARING.name, started.stage)
+        assertTrue(service.awaitJobCompletion(started.jobId, timeoutMs = 5000))
+        assertEquals(DiscoveryJobStatus.COMPLETED.name, service.getJob(started.jobId)!!.status)
+        verify(preparation).prepare(testAccount.id)
+        verify(clusteringService).promoteSnapshots(listOf(generated.id))
+    }
+
+    @Test
+    fun `a job asked for while preparation runs queues the positions a stopped import left without a row`() {
+        val preparation = unprepared(running, ready)
+        givenGeneration(ClusterType.STRUCTURAL)
+
+        val started = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest(clusterType = ClusterType.STRUCTURAL))
+
+        assertTrue(service.awaitJobCompletion(started.jobId, timeoutMs = 5000))
+        verify(preparation).prepare(testAccount.id)
+    }
+
+    @Test
+    fun `a waiting job builds nothing, holds the account and stops when cancelled or shut down`() {
+        unprepared(running)
+        val stops =
+            listOf<(UUID) -> Unit>(
+                { service.cancelJob(it, testAccount) },
+                { service.cancelWaitingJobs() },
+            )
+
+        stops.forEach { stop ->
+            val job = service.triggerDiscovery(testAccount, RecurringDiscoveryRequest())
+            assertThrows(DiscoveryJobConflictException::class.java) { service.whileNoJobRuns(testAccount.id) {} }
+            stop(job.jobId)
+            assertEquals(DiscoveryJobStatus.CANCELLED.name, service.getJob(job.jobId)!!.status)
+        }
+        verify(clusteringService, after(100).never())
+            .generateClusterSnapshot(testAccount.id, ClusterType.STRUCTURAL, false)
+    }
+
+    @Test
+    fun `a preparation read that fails while waiting fails the job`() {
+        val preparation = unprepared(running)
+        `when`(preparation.progress(testAccount.id)).thenReturn(running).thenThrow(IllegalStateException("database gone"))
+
+        val job = run()
+
+        assertEquals(DiscoveryJobStatus.FAILED.name, job.status)
+        assertEquals("database gone", job.errorMessage)
     }
 }

@@ -18,9 +18,11 @@ import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import { MoveBoard } from './ChessBoardView';
 import { BOARD_BATCH, ShowMoreGrid } from './ShowMoreGrid';
 import { StatusBanner } from './StatusBanner';
+import { TodayPractice } from './TodayPractice';
 import { singlePosition } from './PracticePuzzlesView';
 import { NOTHING_TO_PRACTISE, REBUILT } from './WeaknessLibraryView';
 import type { Puzzle } from '@/types/puzzle';
+import { weaknessSentence } from '@/utils/puzzleQueue';
 import { errorMessageOf } from '@/utils/errorMessage';
 import {
   fetchClusterProgress,
@@ -43,7 +45,7 @@ interface ProgressViewProps {
     connectedAccount?: { id: string };
     retryAccountLoad: () => void;
   };
-  onNavigateTab: (tab: 'import' | 'weaknesses') => void;
+  onNavigateTab: (tab: 'import' | 'weaknesses' | 'puzzles') => void;
   /** Opens the shared practice view on [puzzle]; [scoped] when [queue] is one weakness's positions. */
   onPractise: (puzzle: Puzzle, queue: Puzzle[], scoped: boolean) => void;
 }
@@ -182,7 +184,10 @@ function ProgressRows({
         <ul className="space-y-3">
           {clusters.map((row) => (
             <Row key={row.clusterId} onOpen={() => onSelect({ cluster: row })} onPractise={() => onPractise({ cluster: row })}>
-              <span className="w-48 font-bold text-on-surface">{weaknessTitle(row)}</span>
+              <span className="w-48 font-bold text-on-surface">
+                {weaknessTitle(row)}
+                {row.description && <span className="block text-caption font-normal text-on-surface-variant">{weaknessSentence(row.description)}</span>}
+              </span>
               {row.headlineBand && <Measures headline={headlineText(row.headlineBand, row, 0)} row={row} />}
               {row.unevaluatedOccurrences > 0 && <span className="text-amber-400">{notAnalysedText(row)}</span>}
               {noDatedGamesText(row) && <span className="text-outline">{noDatedGamesText(row)}</span>}
@@ -241,7 +246,7 @@ function ProgressDetail({
       {...shared}
       load={loadCluster}
       hasAccount
-      title={weaknessTitle(selection.cluster)}
+      title={[weaknessTitle(selection.cluster), weaknessSentence(selection.cluster.description)].filter(Boolean).join(' · ')}
       subtitle="Your history across the positions in this weakness."
       subject="this progress graph"
     />
@@ -249,8 +254,9 @@ function ProgressDetail({
 }
 
 /** The signed-in account's practised weaknesses and exact positions, in the server's order. */
-function AccountProgress({ accountId, onNavigateWeaknesses, onNavigateImport, onPractise }: {
+function AccountProgress({ accountId, onNavigateWeaknesses, onNavigateImport, onGoToPractice, onPractise }: {
   accountId: string;
+  onGoToPractice: () => void;
   onNavigateWeaknesses: () => void;
   onNavigateImport: () => void;
   onPractise: ProgressViewProps['onPractise'];
@@ -330,6 +336,7 @@ function AccountProgress({ accountId, onNavigateWeaknesses, onNavigateImport, on
   }
   return (
     <>
+      <TodayPractice accountId={accountId} hasProgress={rows.clusters.length + rows.positions.length > 0} onGoToPractice={onGoToPractice} />
       {practiceError && <StatusBanner variant="error" message={practiceError} />}
       <ProgressRows
         clusters={rows.clusters}
@@ -376,6 +383,7 @@ function ProgressContent({ session, onNavigateTab, onPractise }: ProgressViewPro
       accountId={accountId}
       onNavigateWeaknesses={() => onNavigateTab('weaknesses')}
       onNavigateImport={() => onNavigateTab('import')}
+      onGoToPractice={() => onNavigateTab('puzzles')}
       onPractise={onPractise}
     />
   );

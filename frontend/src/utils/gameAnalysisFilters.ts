@@ -1,3 +1,4 @@
+import { MATE_CP } from './moveJudgement';
 import {
   classifyEvaluationLoss,
   decisionSeverityName,
@@ -84,6 +85,7 @@ export function toggleTimingCategory(
 
 export function formatEvaluation(evalCp?: number | null): string {
   if (evalCp === null || evalCp === undefined) return '-';
+  if (Math.abs(evalCp) >= MATE_CP) return `${evalCp < 0 ? '-' : ''}M${Math.round((10000 - Math.abs(evalCp)) / 10)}`;
   const val = evalCp / 100.0;
   return val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2);
 }
@@ -136,6 +138,15 @@ export function emptyListMessage(
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+/** The server counts half-moves; a reader counts moves, so an odd count rounds up. */
+export const fullMoves = (plies: number) => Math.ceil(plies / 2);
+
+/** Rounds what is done down until all of it is, so an unfinished game never reads "20 of 20". */
+export const movesProgress = (done?: number | null, total?: number | null) => {
+  const [plies, all] = [done ?? 0, total ?? 0];
+  return `${plies >= all ? fullMoves(all) : Math.floor(plies / 2)} of ${fullMoves(all)} moves`;
+};
+
 /** The line a game card says about its analysis. */
 export function gameCardStatus(game: {
   analysisStatus?: GameAnalysisStatus;
@@ -144,7 +155,7 @@ export function gameCardStatus(game: {
   mistakeCount?: number | null;
   blunderCount?: number | null;
 }): string {
-  const progress = `${game.movesAnalysed ?? 0} of ${game.movesTotal ?? 0} moves`;
+  const progress = movesProgress(game.movesAnalysed, game.movesTotal);
   switch (game.analysisStatus) {
     case 'WAITING':
       return 'Waiting…';

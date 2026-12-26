@@ -7,8 +7,16 @@ export interface MoveEvaluationFacts {
   evalLoss?: number | null;
   /** Null when the engine cannot compare moves (a forced mate). */
   evalCp?: number | null;
+  bestEvalCp?: number | null;
   isBest: boolean;
 }
+
+/** The server writes a mate in N as 10000 - 10 * N centipawns. */
+export const MATE_CP = 9000;
+
+/** The best move forced a mate and this one does not: said instead of a pawn count. */
+export const missesForcedMate = ({ bestEvalCp, evalCp }: Pick<MoveEvaluationFacts, 'bestEvalCp' | 'evalCp'>): boolean =>
+  typeof bestEvalCp === 'number' && bestEvalCp >= MATE_CP && typeof evalCp === 'number' && evalCp < MATE_CP;
 
 /** The verdict on one move, from the same loss bands as everywhere else. A move without a loss is never called good. */
 export function judgeMove({ evalLoss, evalCp, isBest }: MoveEvaluationFacts): MoveVerdict {
@@ -31,12 +39,16 @@ export function moveVerdictMessage(move: string, facts: MoveEvaluationFacts, bes
     return facts.evalCp === null ? "The engine can't compare moves here." : 'This move could not be evaluated.';
   }
   const name = evaluationLossName(classifyEvaluationLoss(facts.evalLoss)) ?? 'Good move';
+  if (missesForcedMate(facts)) {
+    return `${name}. ${isSeriousMistake(verdict) ? move : 'It'} misses a forced mate.`;
+  }
   if (isSeriousMistake(verdict)) return `${name}. ${move} loses ${loss} pawns compared with the best move.`;
   return `${name}. It loses ${loss} pawns compared with the best move${bestMove ? ` (${bestMove})` : ''}.`;
 }
 
 /** What blindfold training says about a move it refuses to play. */
-export function refusedMoveMessage(evalLoss: number): string {
+export function refusedMoveMessage(evalLoss: number, missedMate = false): string {
   const name = evaluationLossName(classifyEvaluationLoss(evalLoss)) ?? EVALUATION_LOSS_NAMES.MISTAKE;
-  return `${name}. That loses ${formatPawnLoss(evalLoss)} pawns. Try another move.`;
+  const cost = missedMate ? 'misses a forced mate' : `loses ${formatPawnLoss(evalLoss)} pawns`;
+  return `${name}. That ${cost}. Try another move.`;
 }

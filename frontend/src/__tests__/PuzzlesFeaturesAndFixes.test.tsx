@@ -247,7 +247,7 @@ describe('Puzzles Tab Features and Fixes', () => {
       />
     );
 
-    expect(screen.getByText('Recurring Weakness Detected!')).toBeInTheDocument();
+    expect(screen.getByText('You played this in your game')).toBeInTheDocument();
     expect(screen.getByText('Nc3')).toBeInTheDocument();
     expect(screen.getByText('1 game')).toBeInTheDocument();
     expect(screen.getByText('0.58 pawns worse')).toBeInTheDocument();

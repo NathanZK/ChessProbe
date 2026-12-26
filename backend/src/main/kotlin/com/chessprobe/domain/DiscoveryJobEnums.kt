@@ -34,6 +34,8 @@ enum class DiscoveryJobStatus {
  * `CANCELLED` mirror the terminal job status.
  */
 enum class DiscoveryStage {
+    /** Waiting for the account's preparation to settle before anything is generated. */
+    PREPARING,
     INITIALIZING,
     CLUSTERING,
     COMPLETE,

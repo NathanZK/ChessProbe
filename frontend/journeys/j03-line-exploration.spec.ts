@@ -184,7 +184,7 @@ test.describe('Journey J03: line exploration and the shared practice view', () =
     const alternatives = page.getByText('Alternative responses').locator('..');
     await expect(alternatives.getByText('Nf6')).toBeVisible();
     await expect(alternatives.getByText(/0\.25/)).toBeVisible();
-    await expect(alternatives.getByText(/\+2 plies/)).toBeVisible();
+    await expect(alternatives.getByText(/\+1 move/)).toHaveCount(2);
     await expect(alternatives.getByText('Bc5')).toBeVisible();
     await expect(alternatives.getByText(/0\.55/)).toBeVisible();
 

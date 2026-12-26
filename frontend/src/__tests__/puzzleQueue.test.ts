@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Puzzle, PuzzleWeakness } from '@/types/puzzle';
-import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
+import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf, weaknessSentence } from '@/utils/puzzleQueue';
 
 const weakness = (clusterId: string, extra: Partial<PuzzleWeakness> = {}): PuzzleWeakness => ({
   clusterId, clusterType: 'DYNAMIC', rank: 1, criticality: 'BLUNDER', puzzleCount: 2, indexInWeakness: 1, mistakePositionPercentage: 62, checkedPositionCount: 31, ...extra,
@@ -54,7 +54,7 @@ describe('requeue', () => {
 
 describe('label and resume', () => {
   it('names the weakness, its rank and criticality, and leaves out a missing criticality', () => {
-    expect(queueLabel(QUEUE, 0)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder');
+    expect(queueLabel(QUEUE, 0)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder on average');
     const noBand = [{ ...QUEUE[0], weakness: weakness('one', { clusterType: 'STRUCTURAL', criticality: null }) }];
     expect(queueLabel(noBand, 0)).toBe('Puzzle 1 of 2 · Structural weakness 1');
   });
@@ -71,7 +71,7 @@ describe('label and resume', () => {
 
   it('says that a puzzle is back because it was missed', () => {
     const { items } = requeue(QUEUE, QUEUE[0], 0)!;
-    expect(queueLabel(items, 2)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder · Again: you missed it');
+    expect(queueLabel(items, 2)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder on average · Again: you missed it');
   });
 
   it('counts a position in the list when there is no weakness', () => {
@@ -85,5 +85,18 @@ describe('label and resume', () => {
     expect(resumeIndex(shared, 'x')).toBe(0);
     expect(resumeIndex(shared, 'gone one')).toBe(0);
     expect(resumeIndex(shared, null)).toBe(0);
+  });
+});
+
+describe('weaknessSentence', () => {
+  it.each([
+    [{ phase: 'MIDDLEGAME', playerColor: 'WHITE', typicalMove: 14 }, 'Middlegame as White, around move 14'],
+    [{ phase: 'ENDGAME', playerColor: null, typicalMove: 41 }, 'Endgame, around move 41'],
+    [{ phase: null, playerColor: 'BLACK', typicalMove: 12 }, 'As Black, around move 12'],
+    [{ phase: null, playerColor: null, typicalMove: 9 }, 'Around move 9'],
+    [{ phase: null, playerColor: null, typicalMove: null }, null],
+    [undefined, null],
+  ] as const)('says %j', (description, sentence) => {
+    expect(weaknessSentence(description)).toBe(sentence);
   });
 });
