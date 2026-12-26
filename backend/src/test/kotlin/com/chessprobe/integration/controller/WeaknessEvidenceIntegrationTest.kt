@@ -141,7 +141,7 @@ class WeaknessEvidenceIntegrationTest : RecurringWeaknessApiFixture() {
         val owner = owner()
         val position = position().also { occurrence(game(owner.account), it) }
         verdicts(position, mapOf("e4" to 2.0))
-        analysis(position, mapOf("e4" to 0.0))
+        analysis(position, mapOf("e4" to 0.4))
         cluster(snapshot(owner.account), listOf(position))
         val body = """{"positionId":"${position.id}","playerColor":"WHITE","eventType":"SOLVED","accountId":"${owner.account.id}"}"""
         exchange("/api/puzzles/events", HttpMethod.POST, owner = owner.session, body = body)
@@ -181,8 +181,7 @@ class WeaknessEvidenceIntegrationTest : RecurringWeaknessApiFixture() {
         assertEquals(listOf(confirmedByDeep.id), positions(owner, cluster.id, "?playableOnly=true").positionIds())
         val rows = positions(owner, cluster.id).rows().associateBy { it.path("positionId").asText() }
         assertEquals(true, rows.getValue(confirmedByDeep.id.toString()).path("practisable").asBoolean())
-        assertEquals(false, rows.getValue(refutedByDeep.id.toString()).path("practisable").asBoolean())
-        assertEquals("d4", rows.getValue(refutedByDeep.id.toString()).path("targetMove").asText())
+        assertEquals(setOf(confirmedByDeep.id.toString(), notAnalysed.id.toString()), rows.keys)
         assertEquals(emptyList(), puzzleIds(owner), "not a weakness yet")
 
         cluster(snapshot(owner.account, ClusterType.DYNAMIC), weak + mistakePositions(owner.account))

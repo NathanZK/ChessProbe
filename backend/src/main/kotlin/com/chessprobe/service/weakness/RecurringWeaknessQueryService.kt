@@ -109,9 +109,8 @@ class RecurringWeaknessQueryService(
         val analyses = engineAnalysisRepository.findClusteredWithMoveEvaluations(snapshotIds).associateBy { it.position.id }
         val checksByHash =
             snapshots
-                .map { checkReader.effectiveHash(it.configHash) }
-                .distinct()
-                .associateWith { checkReader.read(it, playedMoves) }
+                .associate { checkReader.effectiveHash(it.configHash) to it.preparationDepth }
+                .mapValues { (hash, depth) -> checkReader.read(hash, depth, playedMoves, analyses) }
 
         val ranked =
             clusters.mapNotNull { cluster ->
@@ -218,7 +217,7 @@ class RecurringWeaknessQueryService(
                 .associateBy { it.position.id }
         val byPosition = occurrences.groupBy { it.position.id }
         val playedMoves = byPosition.mapValues { (_, played) -> played.mapTo(mutableSetOf()) { it.movePlayed } }
-        val checks = checkReader.read(snapshot.configHash, playedMoves)
+        val checks = checkReader.read(snapshot.configHash, snapshot.preparationDepth, playedMoves, analyses)
 
         val rows =
             mistakesInOrder(byPosition, checks)

@@ -1,5 +1,8 @@
 package com.chessprobe.similarity
 
+import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.PieceType
+import com.github.bhlangonijr.chesslib.Square
 import java.util.UUID
 
 /**
@@ -72,14 +75,31 @@ data class PositionDocument(
         /**
          * Returns the first four FEN fields (placement, side to move, castling, en passant) joined by single
          * spaces, dropping the move counters; a FEN with fewer than four fields is returned trimmed.
+         *
+         * The en-passant square is kept only when a pawn may capture there. Many writers name it after every double
+         * step, which would make two positions of one.
          */
         fun canonicalizeFen(fen: String): String {
             val fields = fen.trim().split("\\s+".toRegex())
             return if (fields.size >= 4) {
-                "${fields[0]} ${fields[1]} ${fields[2]} ${fields[3]}"
+                val enPassant = if (canCaptureEnPassant(fields)) fields[3] else "-"
+                "${fields[0]} ${fields[1]} ${fields[2]} $enPassant"
             } else {
                 fen.trim()
             }
+        }
+
+        private fun canCaptureEnPassant(fields: List<String>): Boolean {
+            if (fields[3] == "-") return false
+            return runCatching {
+                val board = Board().apply { loadFromFen("${fields[0]} ${fields[1]} ${fields[2]} ${fields[3]} 0 1") }
+                val target = Square.valueOf(fields[3].uppercase())
+                board.legalMoves().any {
+                    it.to == target &&
+                        board.getPiece(it.from).pieceType == PieceType.PAWN &&
+                        it.from.file != it.to.file
+                }
+            }.getOrDefault(true)
         }
     }
 }

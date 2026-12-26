@@ -47,12 +47,26 @@ class EvaluationLossPolicyTest {
         // Threw away forced mate to high advantage
         assertEquals(8.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(800, null)))
         assertEquals(8.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(500, null)))
+        assertEquals(8.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(999, null)))
         // Threw away forced mate to slight advantage
         assertEquals(11.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(200, null)))
         // Threw away forced mate to equal position
         assertEquals(13.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(0, null)))
         // Threw away forced mate to losing position (capped at 15.0)
         assertEquals(15.0, EvaluationLossPolicy.calculateEvalLoss(EvalScore(null, 1), EvalScore(-300, null)))
+    }
+
+    @Test
+    fun `a winning move is judged alike whether the search sees its far mate or a decisive score`() {
+        // One position, two depths: Rxa6 was mate in 10 then +23.18, Rbb6 was +14.68 then mate in 7. Best is mate in 2.
+        val best = EvalScore(null, 2)
+        val scores = listOf(EvalScore(null, 10), EvalScore(2318, null), EvalScore(1468, null), EvalScore(null, 7), EvalScore(1000, null))
+
+        assertEquals(List(5) { 0.5 }, scores.map { EvaluationLossPolicy.calculateEvalLoss(best, it) })
+        // The search may miss the best move's mate as well.
+        assertEquals(0.5, EvaluationLossPolicy.calculateEvalLoss(EvalScore(2318, null), EvalScore(1468, null)))
+        assertEquals(0.2, EvaluationLossPolicy.calculateEvalLoss(EvalScore(1220, null), EvalScore(1200, null))!!, 1e-9)
+        assertEquals(13.19, EvaluationLossPolicy.calculateEvalLoss(EvalScore(2318, null), EvalScore(999, null))!!, 1e-9)
     }
 
     @Test
