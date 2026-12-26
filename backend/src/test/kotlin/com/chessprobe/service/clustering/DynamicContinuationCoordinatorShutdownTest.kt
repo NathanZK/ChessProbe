@@ -32,7 +32,7 @@ class DynamicContinuationCoordinatorShutdownTest {
             artifactRepository = mock(),
             positionRepository =
                 mock {
-                    on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+                    on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
                 },
             stockfishService = mock(),
             properties = properties,
@@ -61,7 +61,7 @@ class DynamicContinuationCoordinatorShutdownTest {
                 .AtomicBoolean(false)
         val repo: PositionRepository =
             mock {
-                on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+                on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
                 on { findById(position.id) } doReturn Optional.of(position)
             }
         val artifacts: PositionContinuationArtifactRepository =

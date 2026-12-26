@@ -29,6 +29,7 @@ class SessionWebConfig(
                 "/api/dev/session",
                 "/api/accounts",
                 "/api/accounts/*/connection",
+                "/api/accounts/*/preparation-depth",
                 "/api/games/import",
                 "/api/games/*/analyze",
                 "/api/analysis/start",

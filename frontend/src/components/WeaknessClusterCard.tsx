@@ -48,18 +48,24 @@ function Shares({ cluster }: { cluster: RecurringWeaknessResponse }) {
 
 export interface WeaknessClusterCardProps {
   cluster: RecurringWeaknessResponse;
+  /** Built from an earlier preparation, so its positions are no longer being checked. */
+  outdated: boolean;
   isStartingPractice: boolean;
   onSeeVariations: () => void;
   onPractice: () => void;
 }
 
 /** Why a group is not (yet) called a weakness: no percentage, band or practice. */
-function Unconfirmed({ cluster }: { cluster: RecurringWeaknessResponse }) {
+function Unconfirmed({ cluster, outdated }: Pick<WeaknessClusterCardProps, 'cluster' | 'outdated'>) {
   const mistakes = plural(cluster.mistakePositionCount, 'mistake position');
   if (cluster.classification === 'EVALUATION_INCOMPLETE') {
     return (
       <>
-        <p>{`Still checking: ${plural(cluster.pendingPositionCount, 'position')} left`}</p>
+        <p>
+          {outdated
+            ? `${plural(cluster.pendingPositionCount, 'position')} not checked. Rebuild clusters to check them.`
+            : `Still checking: ${plural(cluster.pendingPositionCount, 'position')} left`}
+        </p>
         <p>{`${mistakes} so far`}</p>
       </>
     );
@@ -96,12 +102,12 @@ function Evidence({ cluster }: { cluster: RecurringWeaknessResponse }) {
   );
 }
 
-export function WeaknessClusterCard({ cluster, isStartingPractice, onSeeVariations, onPractice }: WeaknessClusterCardProps) {
+export function WeaknessClusterCard({ cluster, outdated, isStartingPractice, onSeeVariations, onPractice }: WeaknessClusterCardProps) {
   const confirmed = cluster.classification === 'RECURRING_WEAKNESS';
   let practice: React.ReactNode = null;
   if (confirmed) {
     practice = cluster.playablePositionCount === 0 ? (
-      <span className="text-on-surface-variant">Nothing to practise yet</span>
+      <span className="text-on-surface-variant">Nothing to practise yet. See variations to analyse a position.</span>
     ) : (
       <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={isStartingPractice} onClick={onPractice}>
         Practice
@@ -129,7 +135,7 @@ export function WeaknessClusterCard({ cluster, isStartingPractice, onSeeVariatio
           </>
         }
       >
-        {confirmed ? <Evidence cluster={cluster} /> : <Unconfirmed cluster={cluster} />}
+        {confirmed ? <Evidence cluster={cluster} /> : <Unconfirmed cluster={cluster} outdated={outdated} />}
       </BoardCard>
     </div>
   );

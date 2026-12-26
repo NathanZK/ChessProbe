@@ -34,7 +34,7 @@ describe('Practising a weakness from the Library', () => {
     memberPositionCount: 4,
     totalOccurrences: 18,
     distinctGamesCount: 14,
-    classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
+    classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100,
     mistakeCount: 10,
     rates: { inaccuracy: 10, mistake: 20, blunder: 25 },
     meanMistakeLoss: 1.1,

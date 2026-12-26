@@ -5,17 +5,17 @@ import com.chessprobe.repository.clustering.PositionContinuationArtifactReposito
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** Which positions are prepared under the current engine configuration, and which configuration that is. */
+/** Which positions are prepared under a configuration, and the configuration of each preparation depth. */
 @Component
 class PreparedCorpus(
     private val artifactRepository: PositionContinuationArtifactRepository,
     private val coordinator: DynamicContinuationCoordinator,
 ) {
-    /** The configuration hash preparation currently runs under. */
-    val configHash: String get() = coordinator.defaultConfigHash
+    /** The configuration hash of the default depth, which clusters built before the hash was recorded used. */
+    val defaultConfigHash: String get() = coordinator.defaultConfigHash
 
-    /** Search depth of preparation. */
-    val depth: Int get() = DynamicContinuationCoordinator.PREPARATION_DEPTH
+    /** The configuration preparation runs under at [depth]. */
+    fun config(depth: Int): PreparationConfig = coordinator.config(depth)
 
     /** Those of [positionIds] with a COMPLETED line under [configHash]. */
     fun preparedOf(

@@ -166,10 +166,12 @@ class PositionClusteringService(
                 IllegalArgumentException("Chess account $accountId not found")
             }
 
+        // The depth is read once, so the corpus, the prepared filter and the snapshot cannot disagree.
+        val preparation = preparedCorpus.config(account.preparationDepth)
         val txTemplate = TransactionTemplate(transactionManager)
         val snapshot =
             txTemplate.execute {
-                createInitialSnapshot(accountId, clusterType)
+                createInitialSnapshot(accountId, clusterType, preparation)
             } ?: throw IllegalStateException("Failed to initialize snapshot")
 
         return try {
@@ -210,6 +212,7 @@ class PositionClusteringService(
     private fun createInitialSnapshot(
         accountId: UUID,
         clusterType: ClusterType,
+        preparation: PreparationConfig,
     ): PositionClusterSnapshot {
         val maxVersion = snapshotRepository.findMaxVersionByAccountIdAndClusterType(accountId, clusterType)
         val snapshot =
@@ -224,8 +227,8 @@ class PositionClusteringService(
                 top1Threshold = properties.top1Threshold,
                 resolution = properties.rbResolution,
                 centroidThreshold = properties.centroidThreshold,
-                configHash = preparedCorpus.configHash,
-                preparationDepth = preparedCorpus.depth,
+                configHash = preparation.configHash,
+                preparationDepth = preparation.depth,
             )
         val saved = snapshotRepository.save(snapshot)
         // Recorded before positions are loaded, so a game imported during the build still counts as new.

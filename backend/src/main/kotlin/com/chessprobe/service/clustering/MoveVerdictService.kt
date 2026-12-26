@@ -64,6 +64,7 @@ class MoveVerdictService(
         val ids =
             verdictRepository.findPositionIdsAwaitingVerdict(
                 configHash,
+                depth,
                 PositionMoveVerdict.MAX_ATTEMPTS,
                 PageRequest.of(0, BATCH_SIZE),
             )

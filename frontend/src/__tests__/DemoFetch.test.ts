@@ -44,6 +44,7 @@ describe('demoKey', () => {
 
   it('has no route for server actions', () => {
     expect(demoKey(`${API}/analysis/start`, 'POST')).toBeNull();
+    expect(demoKey(`${API}/accounts/a1/preparation-depth`, 'PUT')).toBeNull();
   });
 });
 

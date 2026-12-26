@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.mock.mockito.SpyBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.test.context.TestPropertySource
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,7 +30,13 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** #908: an import finishes without waiting for the engine, then its positions are prepared in the background. */
+/**
+ * #908: an import finishes without waiting for the engine, then its positions are prepared in the background.
+ *
+ * The allowance is part of the configuration hash. Its own value keeps the workers of the other cached contexts, which
+ * share the database and have other engine doubles, from claiming the rows this test expects its own worker to prepare.
+ */
+@TestPropertySource(properties = ["chessprobe.continuation.precompute-timeout-ms=2600"])
 class GameImportPreparationIntegrationTest : GameImportServiceBaseIntegrationTest() {
     /** Engine double whose answers wait on [gate], so a test decides when preparation may make progress. */
     @TestConfiguration

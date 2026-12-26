@@ -7,6 +7,7 @@ import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.AccountSelectionRequiredException
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.auth.UnauthenticatedException
+import com.chessprobe.service.similarity.PreparationProgress
 import com.chessprobe.service.similarity.SimilarityPreparationService
 import com.chessprobe.web.OptionalAuthenticatedPrincipal
 import com.chessprobe.web.SessionAuthenticationFilter
@@ -40,16 +41,7 @@ class PreparationController(
         @OptionalAuthenticatedPrincipal
         @RequestAttribute(name = SessionAuthenticationFilter.PRINCIPAL_ATTRIBUTE, required = false)
         principal: AuthenticatedPrincipal?,
-    ): PreparationProgressResponse {
-        val progress = preparationService.progress(resolveAccount(accountId, username, platform, principal).id)
-        return PreparationProgressResponse(
-            state = progress.state.name,
-            preparedPositions = progress.preparedPositions,
-            totalPositions = progress.totalPositions,
-            checkedPositions = progress.checkedPositions,
-            depth = progress.depth,
-        )
-    }
+    ): PreparationProgressResponse = preparationService.progress(resolveAccount(accountId, username, platform, principal).id).toResponse()
 
     private fun resolveAccount(
         accountId: UUID?,
@@ -69,3 +61,12 @@ class PreparationController(
             accountOwnershipService.resolvePrivateRead(platform, username, null)
         }
 }
+
+internal fun PreparationProgress.toResponse() =
+    PreparationProgressResponse(
+        state = state.name,
+        preparedPositions = preparedPositions,
+        totalPositions = totalPositions,
+        checkedPositions = checkedPositions,
+        depth = depth,
+    )

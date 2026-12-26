@@ -847,4 +847,18 @@ test.describe('Library: unchecked positions and preparation (F178, F179)', () =>
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(buildButton(page)).toBeEnabled();
   });
+
+  test('choosing a deeper preparation prepares again and holds the build back', async ({ page }) => {
+    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [], recurringWeaknessResolver: () => [] }));
+    let state: Record<string, unknown> = { state: 'READY', preparedPositions: 300, totalPositions: 300, checkedPositions: 300, depth: 10 };
+    await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: state }));
+    await openLibrary(page);
+    await page.getByRole('button', { name: 'Preparation depth: 10' }).click();
+    await page.getByRole('combobox', { name: 'Depth' }).selectOption('14');
+    state = { state: 'RUNNING', preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth: 14 };
+    await page.getByRole('button', { name: 'Prepare again at depth 14' }).click();
+    await expect(page.getByRole('button', { name: 'Preparation depth: 14' })).toBeVisible();
+    await expect(page.getByText('Preparing your positions: 0 of 300.')).toBeVisible();
+    await expect(buildButton(page)).toBeDisabled();
+  });
 });

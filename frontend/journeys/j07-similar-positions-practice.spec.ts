@@ -109,9 +109,10 @@ test.describe('Journey J07: Similar Positions Practice & Return Flow', () => {
     await expect(page.getByText('No similar positions found')).toHaveCount(0);
   });
 
-  test('when the engine answered but its line gave nothing to search with, nothing was found (F127, #956)', async ({ page }) => {
+  test('when the engine answered but its line gave nothing to search with, the page says so and offers structure (F127, #956)', async ({ page }) => {
     await openWithDegradedDynamic(page, { fallbackReason: 'NO_DYNAMIC_TOKENS', results: [] });
-    await expect(page.getByText('No similar positions found for this position.')).toBeVisible();
+    await expect(page.getByText("The engine's line for this position gives nothing to compare, so there is nothing to search with.")).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Search by structure' })).toBeVisible();
     await expect(page.getByText("We couldn't analyse this position right now.")).toHaveCount(0);
   });
 

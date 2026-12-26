@@ -6,6 +6,8 @@ import { X } from 'lucide-react';
 import { AccountNeeded } from './BoardCardGrid';
 import { BuildProgress } from './BuildProgress';
 import { ClusterList } from './ClusterList';
+import { ClusterStaleness } from './ClusterStaleness';
+import { PreparationDepth } from './PreparationDepth';
 import { PreparationStatus } from './PreparationStatus';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import { ClusterVariationsModal } from './ClusterVariationsModal';
@@ -13,12 +15,11 @@ import { StatusBanner } from './StatusBanner';
 import { WeaknessClusterCard } from './WeaknessClusterCard';
 import { useClusterLibrary } from '@/hooks/useClusterLibrary';
 import { useReloadOnChecks } from '@/hooks/useReloadOnChecks';
-import { isUnsettled, useSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
+import { isUnsettled, useRestartableSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
 import { fetchPuzzles, type ClusterType, type RecurringWeaknessResponse } from '@/services/api';
 import type { Puzzle } from '@/types/puzzle';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { authPageHrefForTab } from '@/utils/postAuthRedirect';
-import { plural } from '@/utils/plural';
 import { clusterTypeName } from '@/utils/puzzleQueue';
 
 /** What the library needs back after practice or Similar Positions took the user away from it. */
@@ -118,7 +119,7 @@ function Library({
   const state = useClusterLibrary({ accountId, username, refreshKey, onLoaded: handleLoaded });
   const { library, job } = state;
 
-  const preparation = useSimilarityPreparation(accountId ? { accountId } : { username });
+  const { preparation, timeLeft, restart } = useRestartableSimilarityPreparation(accountId ? { accountId } : { username });
   const unprepared = isUnsettled(preparation);
   const buildDisabled = state.isBuilding || state.isStarting || unprepared;
   const { load } = state;
@@ -231,22 +232,26 @@ function Library({
           </button>
         </div>
       )}
-      <PreparationStatus preparation={preparation} />
+      <div className="flex flex-wrap items-start gap-3">
+        <PreparationStatus preparation={preparation} timeLeft={timeLeft} />
+        {accountId && preparation && (
+          <PreparationDepth accountId={accountId} depth={preparation.depth} disabled={state.isBuilding || state.isStarting} onChanged={restart} />
+        )}
+      </div>
 
       {state.isLoading ? (
         <StatusBanner variant="loading" message={LOADING} />
       ) : library && (
         <>
-          {built && newGames > 0 && (
-            <div className="flex flex-wrap items-center gap-3 text-caption text-on-surface">
-              <span>{`${plural(newGames, 'new game')} since these clusters were built.`}</span>
-              {!bannerBuilds && (
-                <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={buildDisabled} onClick={() => void state.start(true)}>
-                  Rebuild clusters
-                </button>
-              )}
-            </div>
-          )}
+          <ClusterStaleness
+            types={library.freshness.types}
+            preparation={preparation}
+            built={built}
+            newGames={newGames}
+            hideButton={bannerBuilds}
+            disabled={buildDisabled}
+            onRebuild={() => void state.start(true)}
+          />
           {isEmpty ? (
             <div className="py-16 text-center space-y-4 bg-surface-container-low p-8 rounded-xl border border-outline-variant shadow-sm">
               <p className="text-body text-on-surface-variant">
@@ -271,6 +276,7 @@ function Library({
                   <WeaknessClusterCard
                     key={cluster.clusterId}
                     cluster={cluster}
+                    outdated={library.freshness.types[cluster.clusterType]?.current === false}
                     isStartingPractice={practisingId === cluster.clusterId}
                     onSeeVariations={() => {
                       setPracticeError(null);

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Search, Swords } from 'lucide-react';
+import { Layers, Search, Swords } from 'lucide-react';
 import { lossText, thinkTimeText } from './GameAnalysisPliesList';
 import type { AnalyzedPly } from '../services/api';
 import { formatEvaluation } from '../utils/gameAnalysisFilters';
@@ -12,9 +12,11 @@ export interface GameAnalysisMoveDetailProps {
   evalLossThreshold: number;
   onPractice?: () => void;
   onFindSimilar?: () => void;
+  /** The way to the move's "Similar" tab; `label` says what has been found. */
+  viewSimilar?: { label: string; onClick: () => void };
 }
 
-export const GameAnalysisMoveDetail: React.FC<GameAnalysisMoveDetailProps> = ({ ply, evalLossThreshold, onPractice, onFindSimilar }) => {
+export const GameAnalysisMoveDetail: React.FC<GameAnalysisMoveDetailProps> = ({ ply, evalLossThreshold, onPractice, onFindSimilar, viewSimilar }) => {
   const time = thinkTimeText(ply.decisionTimeMs);
   const isMistake = ply.evalLoss !== null && ply.evalLoss !== undefined && ply.evalLoss >= evalLossThreshold;
   const hasBestEval = ply.bestEvalCp !== null && ply.bestEvalCp !== undefined;
@@ -34,6 +36,12 @@ export const GameAnalysisMoveDetail: React.FC<GameAnalysisMoveDetailProps> = ({ 
           <button type="button" onClick={onPractice} className="flex items-center gap-2 rounded bg-primary px-3 py-1.5 font-bold text-on-primary hover:bg-primary/90 cursor-pointer">
             <Swords className="w-4 h-4" />
             <span>{isMistake ? 'Practice this mistake' : 'Practice this position'}</span>
+          </button>
+        )}
+        {viewSimilar && (
+          <button type="button" onClick={viewSimilar.onClick} className="flex items-center gap-2 rounded border border-outline-variant px-3 py-1.5 font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer">
+            <Layers className="w-4 h-4" />
+            <span>{viewSimilar.label}</span>
           </button>
         )}
         {onFindSimilar && (

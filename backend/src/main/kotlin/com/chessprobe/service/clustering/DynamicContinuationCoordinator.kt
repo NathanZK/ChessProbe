@@ -33,6 +33,22 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * How one preparation depth is searched: the [configHash] its lines and verdicts are stored under, and the
+ * [searchBudgetMs] of one search at [depth].
+ */
+data class PreparationConfig(
+    /** Depth (plies) of the nominal line search and of the searches that judge played moves. */
+    val depth: Int,
+    /** Configuration hash of this depth's lines and verdicts. */
+    val configHash: String,
+    /** Wall-clock budget, in milliseconds, of one search at [depth]. */
+    val searchBudgetMs: Long,
+) {
+    /** How long a claimed line stays leased: long enough for twice the search budget. */
+    val leaseSeconds: Long get() = maxOf(DynamicContinuationCoordinator.LEASE_DURATION_SECONDS, 2 * searchBudgetMs / 1000)
+}
+
 /** A position's nominal engine line followed by its forcing (quiescence) continuation; all moves are UCI. */
 data class TacticalContinuation(
     /** Depth (plies) the nominal search reached. */
@@ -84,8 +100,9 @@ sealed interface QueryResolveOutcome {
  * Owns a single daemon worker thread that drains a bounded in-memory precompute queue and runs blocking
  * Stockfish searches; at startup, when idle and on a schedule it re-enqueues positions whose artifact is
  * stale-leased or failed (below [MAX_RETRIES]). Concurrent workers coordinate through a DB lease of
- * [LEASE_DURATION_SECONDS] on the artifact row, and each write commits in its own REQUIRES_NEW transaction.
- * The queue holds at most [queueCapacity] position ids; further enqueues are dropped and counted. When a
+ * [PreparationConfig.leaseSeconds] on the artifact row, and each write commits in its own REQUIRES_NEW transaction.
+ * The same position can be queued once per depth; the sweep and the verdict pass work only on depths some
+ * account has selected. The queue holds at most [queueCapacity] entries; further enqueues are dropped and counted. When a
  * [concurrencyManager] is given, the worker starts its next position only while no interactive engine permit is held,
  * so live similarity searches, game analysis and cluster evaluation go first; a position already started runs to completion.
  * When no line is waiting or recoverable, the same worker has [moveVerdictService] judge the moves played from prepared
@@ -129,15 +146,29 @@ class DynamicContinuationCoordinator(
             requireNotNull(transactionTemplate.transactionManager) { "TransactionTemplate has no transaction manager" },
         ).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
 
+    private val configs: Map<Int, PreparationConfig> =
+        resolveDefaultEngineDigest().let { digest ->
+            SUPPORTED_DEPTHS.associateWith { depth ->
+                PreparationConfig(
+                    depth = depth,
+                    configHash =
+                        computeConfigHash(engineDigest = digest, nominalDepth = depth, quiescenceTimeoutMs = precomputeTimeoutMs),
+                    searchBudgetMs = searchBudgetMs(precomputeTimeoutMs, depth),
+                )
+            }
+        }
+
     /**
-     * Config hash for the default search settings and the resolved Stockfish binary (SHA-256 of the file,
-     * or a fallback digest of the path when it cannot be resolved). Computed once at construction.
+     * Config hash of the default depth, for the resolved Stockfish binary (SHA-256 of the file, or a fallback digest
+     * of the path when it cannot be resolved). Computed once at construction.
      */
-    val defaultConfigHash: String =
-        computeConfigHash(
-            engineDigest = resolveDefaultEngineDigest(),
-            quiescenceTimeoutMs = precomputeTimeoutMs,
-        )
+    val defaultConfigHash: String = configs.getValue(PREPARATION_DEPTH).configHash
+
+    /** The configuration of [depth], which must be one of [SUPPORTED_DEPTHS]. */
+    fun config(depth: Int): PreparationConfig = requireNotNull(configs[depth]) { "Unsupported preparation depth: $depth" }
+
+    /** The depths some account has selected, and the default depth. */
+    fun selectedDepths(): List<Int> = (positionRepository.findSelectedPreparationDepths() + PREPARATION_DEPTH).distinct()
 
     private fun resolveDefaultEngineDigest(): String {
         val customDigest = engineDigestProvider?.invoke()
@@ -150,8 +181,14 @@ class DynamicContinuationCoordinator(
         }
     }
 
-    private val precomputeQueue = LinkedBlockingQueue<UUID>(queueCapacity)
-    private val queuedPositions = ConcurrentHashMap.newKeySet<UUID>()
+    /** A position waiting for its line at one depth. */
+    private data class Wanted(
+        val positionId: UUID,
+        val depth: Int,
+    )
+
+    private val precomputeQueue = LinkedBlockingQueue<Wanted>(queueCapacity)
+    private val queuedPositions = ConcurrentHashMap.newKeySet<Wanted>()
     private val droppedPositionsCount = AtomicLong(0)
     private val recoveredPositionsCount = AtomicLong(0)
 
@@ -164,10 +201,10 @@ class DynamicContinuationCoordinator(
     /** Positions re-enqueued by recovery sweeps since startup. */
     fun getRecoveredPositionsCount(): Long = recoveredPositionsCount.get()
 
-    /** Position ids waiting in the queue (excludes the one being processed). */
+    /** Entries waiting in the queue (excludes the one being processed). */
     fun getQueueSize(): Int = precomputeQueue.size
 
-    /** Position ids waiting or currently being processed; used to de-duplicate enqueues. */
+    /** Entries (position and depth) waiting or being processed; used to de-duplicate enqueues. */
     fun getQueuedPositionsCount(): Int = queuedPositions.size
 
     @Volatile
@@ -212,18 +249,22 @@ class DynamicContinuationCoordinator(
     }
 
     /**
-     * Queues positions for background continuation precompute; returns without waiting.
+     * Queues positions for background continuation precompute at [depth]; returns without waiting.
      *
-     * Ids already queued or in progress are skipped. When the queue is full the id is dropped, counted in
+     * Ids already queued or in progress at that depth are skipped. When the queue is full the id is dropped, counted in
      * [getDroppedPositionsCount] (one warning per call, not per id) and left for a later recovery sweep, which only
      * finds positions that already have an artifact row. No-op once shutdown has started.
      */
-    fun enqueuePositions(positionIds: Collection<UUID>) {
+    fun enqueuePositions(
+        positionIds: Collection<UUID>,
+        depth: Int = PREPARATION_DEPTH,
+    ) {
         if (isShuttingDown) return
         var dropped = 0L
         for (id in positionIds) {
-            if (queuedPositions.add(id) && !precomputeQueue.offer(id)) {
-                queuedPositions.remove(id)
+            val wanted = Wanted(id, depth)
+            if (queuedPositions.add(wanted) && !precomputeQueue.offer(wanted)) {
+                queuedPositions.remove(wanted)
                 dropped++
             }
         }
@@ -234,19 +275,29 @@ class DynamicContinuationCoordinator(
     }
 
     /**
-     * Enqueues up to [batchSize] positions (oldest first) whose [defaultConfigHash] artifact is unfinished: FAILED
-     * or PENDING with an expired lease, and under [MAX_RETRIES]. Returns how many were newly queued.
+     * For each selected depth, enqueues up to [batchSize] positions (oldest first) whose line at that depth is
+     * unfinished: FAILED or PENDING with an expired lease, and under [MAX_RETRIES]. A position played only by accounts
+     * on other depths is left alone. Returns how many were newly queued.
      *
      * Stops early when the queue is full. A failing lookup is swallowed and yields 0; returns 0 during shutdown.
      */
     fun recoverEligiblePositions(batchSize: Int = 100): Int {
         if (isShuttingDown) return 0
+        val depths = runCatching { selectedDepths() }.getOrDefault(listOf(PREPARATION_DEPTH))
+        return depths.sumOf { recoverAtDepth(config(it), batchSize) }
+    }
+
+    private fun recoverAtDepth(
+        config: PreparationConfig,
+        batchSize: Int,
+    ): Int {
         val pageable = PageRequest.of(0, batchSize)
         val now = Instant.now()
         val eligible =
             runCatching {
                 positionRepository.findEligiblePositionsForContinuation(
-                    configHash = defaultConfigHash,
+                    configHash = config.configHash,
+                    depth = config.depth,
                     now = now,
                     maxRetries = MAX_RETRIES,
                     pageable = pageable,
@@ -257,18 +308,19 @@ class DynamicContinuationCoordinator(
         var count = 0
         for (pos in eligible) {
             if (isShuttingDown) break
-            if (queuedPositions.add(pos.id)) {
-                if (precomputeQueue.offer(pos.id)) {
+            val wanted = Wanted(pos.id, config.depth)
+            if (queuedPositions.add(wanted)) {
+                if (precomputeQueue.offer(wanted)) {
                     count++
                 } else {
-                    queuedPositions.remove(pos.id)
+                    queuedPositions.remove(wanted)
                     break
                 }
             }
         }
         if (count > 0) {
             recoveredPositionsCount.addAndGet(count.toLong())
-            logger.info("Recovered {} eligible positions into precompute queue for config {}", count, defaultConfigHash)
+            logger.info("Recovered {} eligible positions into precompute queue for depth {}", count, config.depth)
         }
         return count
     }
@@ -305,7 +357,7 @@ class DynamicContinuationCoordinator(
 
     private fun processSingleQueueItem() {
         workerIdle = true
-        val positionId =
+        val wanted =
             try {
                 // Poll without waiting while there are moves left to judge.
                 val wait = if (moveVerdictService != null && verdictsNotBefore == 0L) 0L else IDLE_POLL_MS
@@ -313,15 +365,17 @@ class DynamicContinuationCoordinator(
             } finally {
                 workerIdle = false
             }
-        if (positionId != null) {
+        if (wanted != null) {
             try {
                 awaitIdleEngine()
-                val position = if (isShuttingDown) null else positionRepository.findById(positionId).orElse(null)
+                // Its accounts may have switched depth while it waited.
+                val dropped = isShuttingDown || positionRepository.isWantedOnlyAtOtherDepths(wanted.positionId, wanted.depth)
+                val position = if (dropped) null else positionRepository.findById(wanted.positionId).orElse(null)
                 if (position != null) {
-                    getOrComputeContinuation(position)
+                    getOrComputeContinuation(position, wanted.depth)
                 }
             } finally {
-                queuedPositions.remove(positionId)
+                queuedPositions.remove(wanted)
                 // A new line may bring moves to judge.
                 verdictsNotBefore = 0L
             }
@@ -334,13 +388,11 @@ class DynamicContinuationCoordinator(
         val verdicts = moveVerdictService ?: return
         if (System.currentTimeMillis() < verdictsNotBefore) return
         val written =
-            verdicts.judgeBatch(
-                configHash = defaultConfigHash,
-                depth = PREPARATION_DEPTH,
-                searchBudgetMs = precomputeOptions.timeoutMs * NOMINAL_BUDGET_FACTOR,
-            ) {
-                awaitIdleEngine()
-                !isShuttingDown && precomputeQueue.isEmpty()
+            selectedDepths().map(::config).sumOf { config ->
+                verdicts.judgeBatch(config.configHash, config.depth, config.searchBudgetMs) {
+                    awaitIdleEngine()
+                    !isShuttingDown && precomputeQueue.isEmpty()
+                }
             }
         // Nothing left, or the engine would not start: look again later, not on every poll.
         verdictsNotBefore = if (written > 0) 0L else System.currentTimeMillis() + VERDICT_RECHECK_MS
@@ -449,8 +501,8 @@ class DynamicContinuationCoordinator(
         }
 
     /**
-     * Runs a single-line nominal Stockfish search on [rootFen] to [targetDepth] (time budget four times the
-     * quiescence timeout), then resolves its forcing continuation. Blocks on the engine.
+     * Runs a single-line nominal Stockfish search on [rootFen] to [targetDepth] (see [searchBudgetMs] for its time
+     * budget), then resolves its forcing continuation. Blocks on the engine.
      *
      * @throws NominalSearchAbortedException (an [IllegalStateException]) if the nominal search does not reach
      * [targetDepth], including on engine failure or timeout.
@@ -460,7 +512,7 @@ class DynamicContinuationCoordinator(
         targetDepth: Int = PREPARATION_DEPTH,
         quiescenceOptions: QuiescenceOptions = precomputeOptions,
     ): TacticalContinuation {
-        val budgetMs = quiescenceOptions.timeoutMs * NOMINAL_BUDGET_FACTOR
+        val budgetMs = searchBudgetMs(quiescenceOptions.timeoutMs, targetDepth)
         val startedNanos = System.nanoTime()
         val nominal = stockfishService.analyzeFullPv(rootFen, targetDepth, budgetMs)
         if (nominal.achievedDepth < targetDepth) {
@@ -486,8 +538,10 @@ class DynamicContinuationCoordinator(
      */
     fun getOrComputeContinuation(
         position: Position,
-        configHash: String = defaultConfigHash,
+        depth: Int = PREPARATION_DEPTH,
     ): PositionContinuationArtifact {
+        val config = config(depth)
+        val configHash = config.configHash
         val existing = artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
         if (existing != null && existing.status == PositionContinuationStatus.COMPLETED) {
             return existing
@@ -496,7 +550,7 @@ class DynamicContinuationCoordinator(
         val artifactId = existing?.id ?: UUID.randomUUID()
         val leaseToken = UUID.randomUUID().toString()
         val now = Instant.now()
-        val leaseExpiresAt = now.plusSeconds(LEASE_DURATION_SECONDS)
+        val leaseExpiresAt = now.plusSeconds(config.leaseSeconds)
 
         val claimed =
             inTransaction {
@@ -513,7 +567,7 @@ class DynamicContinuationCoordinator(
         }
 
         val targetId = artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)?.id ?: artifactId
-        return executeAndPersistContinuation(position, targetId, leaseToken, configHash)
+        return executeAndPersistContinuation(position, targetId, leaseToken, config)
     }
 
     /**
@@ -524,11 +578,13 @@ class DynamicContinuationCoordinator(
     fun resolveForQuery(
         position: Position,
         requestedAt: Instant,
-        configHash: String = defaultConfigHash,
+        depth: Int = PREPARATION_DEPTH,
     ): QueryResolveOutcome {
+        val config = config(depth)
+        val configHash = config.configHash
         val leaseToken = UUID.randomUUID().toString()
         val now = Instant.now()
-        val leaseExpiresAt = now.plusSeconds(LEASE_DURATION_SECONDS)
+        val leaseExpiresAt = now.plusSeconds(config.leaseSeconds)
         val claimed =
             inTransaction {
                 artifactRepository.insertPendingIfAbsent(
@@ -546,7 +602,7 @@ class DynamicContinuationCoordinator(
         val row = requireNotNull(artifactRepository.findState(position.id, configHash)) { "Claimed artifact is missing" }
         val continuation =
             try {
-                resolveTacticalContinuation(rootFen = position.fen, targetDepth = PREPARATION_DEPTH, quiescenceOptions = precomputeOptions)
+                resolveTacticalContinuation(rootFen = position.fen, targetDepth = depth, quiescenceOptions = precomputeOptions)
             } catch (e: Exception) {
                 logger.warn("Failed to compute the query continuation for position {}", position.id, e)
                 null
@@ -627,13 +683,13 @@ class DynamicContinuationCoordinator(
         position: Position,
         targetId: UUID,
         leaseToken: String,
-        configHash: String,
+        config: PreparationConfig,
     ): PositionContinuationArtifact =
         try {
             val continuation =
                 resolveTacticalContinuation(
                     rootFen = position.fen,
-                    targetDepth = PREPARATION_DEPTH,
+                    targetDepth = config.depth,
                     quiescenceOptions = precomputeOptions,
                 )
 
@@ -646,7 +702,7 @@ class DynamicContinuationCoordinator(
                 }
 
             inTransaction { complete(targetId, leaseToken, status, continuation) }
-            artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
+            artifactRepository.findByPositionIdAndConfigHash(position.id, config.configHash)
                 ?: error("Artifact missing after completeLeasedArtifact")
         } catch (e: Exception) {
             logger.warn("Failed to compute dynamic continuation for position {}", position.id, e)
@@ -661,7 +717,7 @@ class DynamicContinuationCoordinator(
                     now = Instant.now(),
                 )
             }
-            artifactRepository.findByPositionIdAndConfigHash(position.id, configHash)
+            artifactRepository.findByPositionIdAndConfigHash(position.id, config.configHash)
                 ?: error("Artifact missing after failLeasedArtifact")
         }
 
@@ -676,8 +732,9 @@ class DynamicContinuationCoordinator(
      */
     fun evaluateBatch(
         positions: List<Position>,
-        configHash: String = defaultConfigHash,
+        depth: Int = PREPARATION_DEPTH,
     ): Map<UUID, PositionContinuationArtifact> {
+        val configHash = config(depth).configHash
         if (positions.isEmpty()) return emptyMap()
 
         val positionIds = positions.map { it.id }.toSet()
@@ -691,7 +748,7 @@ class DynamicContinuationCoordinator(
         val remaining = positions.filter { !cached.containsKey(it.id) }
 
         for (pos in remaining) {
-            val artifact = getOrComputeContinuation(pos, configHash)
+            val artifact = getOrComputeContinuation(pos, depth)
             resultMap[pos.id] = artifact
         }
 
@@ -709,8 +766,11 @@ class DynamicContinuationCoordinator(
         /** Reclaims allowed per artifact; after this many, a stale or failed artifact is no longer retried. */
         const val MAX_RETRIES = 3
 
-        /** Depth of the nominal line search, and of the searches that judge played moves. */
+        /** The default preparation depth: depth of the nominal line search and of the searches that judge played moves. */
         const val PREPARATION_DEPTH = 10
+
+        /** The depths an account may choose for preparation. */
+        val SUPPORTED_DEPTHS = listOf(10, 12, 14, 16, 18, 20)
 
         private const val YIELD_POLL_MS = 250L
         private const val IDLE_POLL_MS = 2000L
@@ -728,6 +788,15 @@ class DynamicContinuationCoordinator(
 
         /** One nominal search (4x) plus one quiescence search (1x) must fit in a single lease, with one more allowance for engine start-up. */
         private const val ALLOWANCE_LEASE_FACTOR = 6
+
+        /**
+         * Budget of one search at [depth]: [NOMINAL_BUDGET_FACTOR] times [allowanceMs] at the default depth, and as
+         * much again for every two plies beyond it.
+         */
+        fun searchBudgetMs(
+            allowanceMs: Long,
+            depth: Int,
+        ): Long = allowanceMs * NOMINAL_BUDGET_FACTOR * (2 + maxOf(depth - PREPARATION_DEPTH, 0)) / 2
 
         /** Quiescence limits used for precompute with [timeoutMs] as the allowance; the rest matches [computeConfigHash]. */
         fun defaultQuiescenceOptions(timeoutMs: Long = DEFAULT_PRECOMPUTE_TIMEOUT_MS): QuiescenceOptions =
@@ -748,7 +817,7 @@ class DynamicContinuationCoordinator(
             threads: Int = StockfishService.UCI_THREADS,
             hashMb: Int = StockfishService.UCI_HASH_MB,
             ponder: Boolean = StockfishService.UCI_PONDER,
-            nominalDepth: Int = 10,
+            nominalDepth: Int = PREPARATION_DEPTH,
             multiPv: Int = 1,
             quiescenceDepth: Int = 8,
             quiescenceNodes: Long = 5000L,

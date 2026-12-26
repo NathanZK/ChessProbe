@@ -41,7 +41,7 @@ class DynamicContinuationCoordinatorTest {
     private val artifactRepository: PositionContinuationArtifactRepository = mock()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
         }
     private val testEngineDigest = "test-engine-digest"
     private val stockfishService: StockfishService =
@@ -513,6 +513,7 @@ class DynamicContinuationCoordinatorTest {
             whenever(
                 slowPositionRepo.findEligiblePositionsForContinuation(
                     configHash = eq(customCoordinator.defaultConfigHash),
+                    depth = eq(10),
                     now = any(),
                     maxRetries = eq(DynamicContinuationCoordinator.MAX_RETRIES),
                     pageable = any(),
@@ -574,6 +575,7 @@ class DynamicContinuationCoordinatorTest {
                 on {
                     findEligiblePositionsForContinuation(
                         configHash = any(),
+                        depth = any(),
                         now = any(),
                         maxRetries = any(),
                         pageable = any(),

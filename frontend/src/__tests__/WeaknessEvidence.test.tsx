@@ -20,6 +20,7 @@ vi.mock('../services/api', async (importOriginal) => ({
   fetchActiveDiscoveryJob: vi.fn(),
   fetchSimilarityPreparation: vi.fn(),
   triggerRecurringDiscovery: vi.fn(),
+  setPreparationDepth: vi.fn(),
   getRecurringDiscoveryJobStatus: vi.fn(),
   cancelRecurringDiscoveryJob: vi.fn(),
   getClusterPositions: vi.fn(),
@@ -32,7 +33,7 @@ const cluster = (patch: Partial<api.RecurringWeaknessResponse> = {}): api.Recurr
   clusterId: 'c1', clusterType: 'STRUCTURAL', representativeFen: FEN, memberPositionCount: 20, totalOccurrences: 30,
   distinctGamesCount: 8, classification: 'RECURRING_WEAKNESS', mistakePositionCount: 12, playedWellPositionCount: 4,
   unevaluatedPositionCount: 3, pendingPositionCount: 0, mistakeGamesCount: 5, mistakePositionPercentage: 75,
-  preparationDepth: 10, mistakeCount: 14, rates: null, evaluatedOccurrences: 20, unevaluatedOccurrences: 10,
+  mistakeCount: 14, rates: null, evaluatedOccurrences: 20, unevaluatedOccurrences: 10,
   evalLossDistribution: {}, evalLossPercentages: { NO_CONCERN: 25, BLUNDER: 75 }, meanMistakeLoss: 1.2,
   criticality: 'BLUNDER', timeControlDecisionStats: [], playablePositionCount: 1,
   results: { wins: 1, draws: 0, losses: 1, scoreRate: 50 }, formatBreakdown: {}, ...patch,
@@ -47,6 +48,7 @@ const job = (patch: Partial<api.RecurringDiscoveryJobResponse> = {}): api.Recurr
 const preparation = (patch: Partial<api.SimilarityPreparation> = {}): api.SimilarityPreparation => ({
   state: 'READY', preparedPositions: 10, totalPositions: 10, checkedPositions: 10, depth: 10, ...patch,
 });
+const type = (built: boolean): api.ClusterTypeFreshness => ({ built, completedAt: null, preparationDepth: null, current: built });
 const freshness = (patch: Partial<api.ClusterFreshnessResponse> = {}): api.ClusterFreshnessResponse => ({
   types: {}, built: true, completedAt: null, newGames: 0, interrupted: false, ...patch,
 });
@@ -76,6 +78,15 @@ describe('cards', () => {
     expect(confirmed.getByText('75% of 16 checked positions, in 5 games')).toBeInTheDocument();
     expect(confirmed.getByText('3 not checked')).toBeInTheDocument();
     expect(confirmed.getByRole('button', { name: 'Practice' })).toBeEnabled();
+  });
+
+  it('does not claim to be checking a group built from an earlier preparation', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([incomplete]);
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ types: { [incomplete.clusterType]: { ...type(true), current: false } } }));
+    open();
+    const pending = within(await card('c2'));
+    expect(pending.getByText('6 positions not checked. Rebuild clusters to check them.')).toBeInTheDocument();
+    expect(pending.queryByText(/Still checking/)).not.toBeInTheDocument();
   });
 
   it('keeps unconfirmed groups collapsed, neutral and without practice', async () => {
@@ -115,6 +126,19 @@ describe('preparation and freshness', () => {
     expect(screen.getByRole('button', { name: 'Build clusters' })).toBeDisabled();
   });
 
+  it('holds the build back again as soon as the depth is changed', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ built: false }));
+    vi.mocked(api.setPreparationDepth).mockResolvedValue(preparation({ state: 'RUNNING', preparedPositions: 0, depth: 14 }));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preparation depth: 10' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Depth' }), { target: { value: '14' } });
+    vi.mocked(api.fetchSimilarityPreparation).mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare again at depth 14' }));
+    expect(await screen.findByText('Preparing your positions: 0 of 10. You can build once this is done.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build clusters' })).toBeDisabled();
+  });
+
   it('says the played moves are still being checked, and lets the build start', async () => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ built: false }));
@@ -137,8 +161,8 @@ describe('preparation and freshness', () => {
   });
 
   it.each([
-    [{ STRUCTURAL: { built: true, completedAt: null }, DYNAMIC: { built: true, completedAt: null } }, true, 'Your previous clusters are unchanged.', 'Rebuild clusters'],
-    [{ STRUCTURAL: { built: false, completedAt: null }, DYNAMIC: { built: false, completedAt: null } }, false, 'Nothing was built.', 'Build clusters'],
+    [{ STRUCTURAL: type(true), DYNAMIC: type(true) }, true, 'Your previous clusters are unchanged.', 'Rebuild clusters'],
+    [{ STRUCTURAL: type(false), DYNAMIC: type(false) }, false, 'Nothing was built.', 'Build clusters'],
   ])('warns of an interrupted build and offers it again (built: %#)', async (types, built, message, label) => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue(built ? [cluster()] : []);
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ types, built, interrupted: true, newGames: built ? 2 : null }));
@@ -250,6 +274,14 @@ describe('variations', () => {
     fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('The engine is busy.');
     expect(dialog.getByRole('button', { name: 'Analyse to practise' })).toBeInTheDocument();
+  });
+
+  it('reloads the library when a rebuild replaced the group during the analysis', async () => {
+    vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row()])).mockRejectedValueOnce(new Error('CLUSTER_SUPERSEDED'));
+    const dialog = await variations();
+    fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
+    await waitFor(() => expect(api.fetchRecurringWeaknesses).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('CLUSTER_SUPERSEDED')).not.toBeInTheDocument();
   });
 
   it('offers no practice in a pattern, and says when a group has no mistake', async () => {

@@ -103,7 +103,7 @@ class ContinuationPreparationRepositoryTest : AbstractContinuationPreparationTes
         val seeded = play(mine)
         seed(mine)
 
-        val eligible = positionRepository.findEligiblePositionsForContinuation(configHash, now, 3, PageRequest.of(0, 100))
+        val eligible = positionRepository.findEligiblePositionsForContinuation(configHash, 10, now, 3, PageRequest.of(0, 100))
 
         assertTrue(seeded.id in eligible.map { it.id })
     }

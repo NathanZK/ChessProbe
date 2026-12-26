@@ -19,6 +19,7 @@ export interface GameAnalysisMovesPanelProps {
   onSelect: (plyNumber: number) => void;
   onPractice?: () => void;
   onFindSimilar?: () => void;
+  viewSimilar?: { label: string; onClick: () => void };
 }
 
 const LOWEST = EVALUATION_LOSS_LOWER_BOUNDS_PAWNS.INACCURACY;
@@ -89,6 +90,7 @@ export function GameAnalysisMovesPanel(props: GameAnalysisMovesPanelProps) {
           evalLossThreshold={moves.threshold}
           onPractice={props.onPractice}
           onFindSimilar={props.onFindSimilar}
+          viewSimilar={props.viewSimilar}
         />
       )}
     </div>

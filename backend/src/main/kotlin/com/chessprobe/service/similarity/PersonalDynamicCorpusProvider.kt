@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional
  * Source of the dynamic (tactical-continuation) similarity corpus for one account.
  */
 interface PersonalDynamicCorpusProvider {
+    /** Configuration whose lines make the corpus of an account on [depth]; move verdicts read beside it must use the same one. */
+    fun configHash(depth: Int): String
+
     /**
      * Returns one [PositionDocument] per distinct position the [account] has played, with dynamic tactical
      * terms as its weights and [PositionDocument.analysisOutcome] recording why terms may be missing.
@@ -31,9 +34,9 @@ interface PersonalDynamicCorpusProvider {
 
 /**
  * Database-backed [PersonalDynamicCorpusProvider] that reads the account's positions and their stored
- * continuation artifacts for a single engine configuration, in a read-only transaction.
+ * continuation artifacts for one engine configuration, in a read-only transaction.
  *
- * Only artifacts matching `configHash` (by default the coordinator's current configuration) are used;
+ * Only artifacts matching the configuration of the account's preparation depth are used;
  * artifacts from other configurations are treated as absent ([PositionAnalysisOutcome.UNANALYZED]).
  * Pending, failed and incompletely resolved artifacts map to their matching
  * [PositionAnalysisOutcome] with empty terms. Never triggers engine analysis.
@@ -43,7 +46,7 @@ class JpaPersonalDynamicCorpusProvider(
     private val occurrenceRepository: PositionOccurrenceRepository,
     private val artifactRepository: PositionContinuationArtifactRepository,
     private val dynamicTacticalScorer: DynamicTacticalScorer,
-    private val configHash: String = DynamicContinuationCoordinator.computeConfigHash(),
+    private val configHashOf: (Int) -> String = { DynamicContinuationCoordinator.computeConfigHash(nominalDepth = it) },
 ) : PersonalDynamicCorpusProvider {
     @Autowired
     constructor(
@@ -55,8 +58,10 @@ class JpaPersonalDynamicCorpusProvider(
         occurrenceRepository = occurrenceRepository,
         artifactRepository = artifactRepository,
         dynamicTacticalScorer = dynamicTacticalScorer,
-        configHash = coordinator.defaultConfigHash,
+        configHashOf = { coordinator.config(it).configHash },
     )
+
+    override fun configHash(depth: Int): String = configHashOf(depth)
 
     @Transactional(readOnly = true)
     override fun loadPersonalDynamicPositions(account: ChessAccount): List<PositionDocument> {
@@ -66,7 +71,7 @@ class JpaPersonalDynamicCorpusProvider(
         val positionIds = positions.map { it.id }.toSet()
         val artifacts =
             artifactRepository
-                .findByPositionIdInAndConfigHash(positionIds, configHash)
+                .findByPositionIdInAndConfigHash(positionIds, configHashOf(account.preparationDepth))
                 .associateBy { it.positionId }
 
         return positions.map { pos -> resolveDocument(pos, artifacts[pos.id]) }

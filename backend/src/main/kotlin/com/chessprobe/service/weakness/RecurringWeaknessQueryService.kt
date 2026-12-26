@@ -32,6 +32,7 @@ import com.chessprobe.service.clustering.CommunityWeaknessService
 import com.chessprobe.service.clustering.PositionCheck
 import com.chessprobe.service.clustering.PositionCheckReader
 import com.chessprobe.service.clustering.PositionCheckResult
+import com.chessprobe.service.clustering.PreparedCorpus
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -57,6 +58,7 @@ class RecurringWeaknessQueryService(
     private val decisionTimingPolicy: DecisionTimingPolicy,
     private val gameReviewReader: GameReviewReader,
     private val checkReader: PositionCheckReader,
+    private val preparedCorpus: PreparedCorpus,
 ) {
     /**
      * Every cluster of the account's active snapshots the account has played, both types unless [clusterType] is
@@ -144,7 +146,7 @@ class RecurringWeaknessQueryService(
         val built = active.size == ClusterType.entries.size
         val older = if (built) active.values.minByOrNull { it.completedAt ?: it.createdAt } else null
         return ClusterFreshnessResponse(
-            types = ClusterType.entries.associateWith { ClusterTypeFreshness(it in active, active[it]?.completedAt) },
+            types = ClusterType.entries.associateWith { typeFreshness(active[it], account) },
             built = built,
             completedAt = older?.completedAt,
             newGames = older?.let { gameRepository.countGamesNotInSnapshot(account.id, it.id) },
@@ -155,6 +157,18 @@ class RecurringWeaknessQueryService(
                 },
         )
     }
+
+    private fun typeFreshness(
+        snapshot: PositionClusterSnapshot?,
+        account: ChessAccount,
+    ) = ClusterTypeFreshness(
+        built = snapshot != null,
+        completedAt = snapshot?.completedAt,
+        preparationDepth = snapshot?.preparationDepth,
+        current =
+            snapshot != null &&
+                checkReader.effectiveHash(snapshot.configHash) == preparedCorpus.config(account.preparationDepth).configHash,
+    )
 
     /** Account owning the cluster's snapshot, or null if the cluster or snapshot does not exist. */
     fun getClusterAccountId(clusterId: UUID): UUID? {
@@ -408,7 +422,6 @@ private fun toWeaknessResponse(
         pendingPositionCount = profile.pendingPositionCount,
         mistakeGamesCount = profile.mistakeGamesCount,
         mistakePositionPercentage = profile.mistakePositionPercentage,
-        preparationDepth = snapshot.preparationDepth,
         representativeFen = representativeFen,
         memberPositionCount = profile.memberPositionCount,
         totalOccurrences = profile.totalOccurrences,

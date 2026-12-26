@@ -43,7 +43,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
     private val knownPositions = ConcurrentHashMap<UUID, Position>()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
             on { findById(any()) } doAnswer { Optional.ofNullable(knownPositions[it.getArgument<UUID>(0)]) }
         }
     private val stockfishService: StockfishService = mock()

@@ -69,8 +69,8 @@ data class RecurringDiscoveryJobResponse(
  * worst move, `UNEVALUATED` included, and [evalLossPercentages] the four evaluated bands as percentages (0-100,
  * unrounded) of the evaluated positions. [meanMistakeLoss] is the mean of the mistake positions' worst losses, in
  * pawns, and [criticality] its band. [mistakePositionPercentage], [rates], [evalLossPercentages], [meanMistakeLoss]
- * and [criticality] are null unless the cluster is a `RECURRING_WEAKNESS`. [preparationDepth] is null for clusters
- * built before it was recorded. [playablePositionCount] counts practisable positions.
+ * and [criticality] are null unless the cluster is a `RECURRING_WEAKNESS`.
+ * [playablePositionCount] counts practisable positions.
  */
 data class RecurringWeaknessResponse(
     val clusterId: UUID,
@@ -86,7 +86,6 @@ data class RecurringWeaknessResponse(
     val pendingPositionCount: Int,
     val mistakeGamesCount: Int,
     val mistakePositionPercentage: Double?,
-    val preparationDepth: Int?,
     val mistakeCount: Int,
     val rates: ErrorRates?,
     val evaluatedOccurrences: Int,
@@ -136,10 +135,15 @@ data class ClusterResults(
 
 /**
  * Whether one cluster type has an active snapshot ([built], even with no cluster) and when it completed.
+ * [preparationDepth] is the depth it was built at, null when not built or built before that was recorded. [current] is
+ * true when it was built under the configuration the account's positions are prepared with now; nothing goes on judging
+ * the moves of one that was not.
  */
 data class ClusterTypeFreshness(
     val built: Boolean,
     val completedAt: Instant?,
+    val preparationDepth: Int?,
+    val current: Boolean,
 )
 
 /**

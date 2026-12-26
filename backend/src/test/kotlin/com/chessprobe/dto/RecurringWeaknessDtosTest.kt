@@ -83,7 +83,6 @@ class RecurringWeaknessDtosTest {
                 pendingPositionCount = 0,
                 mistakeGamesCount = 0,
                 mistakePositionPercentage = null,
-                preparationDepth = 10,
                 mistakeCount = 10,
                 rates = ErrorRates(inaccuracy = 50.0, mistake = 33.3, blunder = 16.7),
                 evaluatedOccurrences = 12,

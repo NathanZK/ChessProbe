@@ -9,6 +9,8 @@ graph see the [Graphify architecture graph guide](../architecture/graphify/READM
 ```mermaid
 flowchart LR
     AccountController[AccountController] --> AccountOwnershipService[AccountOwnershipService]
+    AccountController[AccountController] --> SimilarityPreparationService[SimilarityPreparationService]
+    AccountController[AccountController] --> RecurringWeaknessDiscoveryService[RecurringWeaknessDiscoveryService]
     AnalysisController[AnalysisController] --> AccountAnalysisService[AccountAnalysisService]
     AnalysisController[AnalysisController] --> AccountOwnershipService[AccountOwnershipService]
     AuthController[AuthController] --> LocalCredentialService[LocalCredentialService]

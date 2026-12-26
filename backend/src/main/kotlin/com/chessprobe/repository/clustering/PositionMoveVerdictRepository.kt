@@ -7,6 +7,12 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.util.UUID
 
+/** A move (SAN) an account played from a position that its verdict calls a mistake. */
+data class PlayedMistake(
+    val positionId: UUID,
+    val move: String,
+)
+
 /** Persistence of [PositionMoveVerdict]s, unique per (position, config hash, move). */
 interface PositionMoveVerdictRepository : JpaRepository<PositionMoveVerdict, UUID> {
     /**
@@ -19,19 +25,41 @@ interface PositionMoveVerdictRepository : JpaRepository<PositionMoveVerdict, UUI
     ): List<PositionMoveVerdict>
 
     /**
-     * Ids of positions, of any account, that have a COMPLETED line under [configHash] and a played move without a final
+     * Account [accountId]'s (position, move) pairs, among its occurrences as [playerColor] (upper case), whose verdict
+     * under [configHash] lost at least [minLoss] pawns. One pass, in no defined order.
+     */
+    @Query(
+        "SELECT DISTINCT new com.chessprobe.repository.clustering.PlayedMistake(po.position.id, po.movePlayed) " +
+            "FROM PositionOccurrence po, PositionMoveVerdict v " +
+            "WHERE po.chessAccount.id = :accountId AND UPPER(po.playerColor) = :playerColor " +
+            "AND v.positionId = po.position.id AND v.configHash = :configHash AND v.move = po.movePlayed " +
+            "AND v.evalLoss >= :minLoss",
+    )
+    fun findPlayedMistakes(
+        @Param("accountId") accountId: UUID,
+        @Param("playerColor") playerColor: String,
+        @Param("configHash") configHash: String,
+        @Param("minLoss") minLoss: Double,
+    ): List<PlayedMistake>
+
+    /**
+     * Ids of positions played by an account on preparation depth [depth] that have a COMPLETED line under [configHash]
+     * and a played move without a final
      * verdict (none, or FAILED with fewer than [maxAttempts] attempts), in no defined order.
      */
     @Query(
         "SELECT DISTINCT po.position.id FROM PositionOccurrence po, PositionContinuationArtifact a " +
             "WHERE a.positionId = po.position.id AND a.configHash = :configHash " +
             "AND a.status = com.chessprobe.domain.clustering.PositionContinuationStatus.COMPLETED " +
+            "AND EXISTS (SELECT 1 FROM PositionOccurrence w " +
+            "WHERE w.position.id = po.position.id AND w.chessAccount.preparationDepth = :depth) " +
             "AND NOT EXISTS (SELECT 1 FROM PositionMoveVerdict v " +
             "WHERE v.positionId = po.position.id AND v.configHash = :configHash AND v.move = po.movePlayed " +
             "AND (v.status <> com.chessprobe.domain.clustering.MoveVerdictStatus.FAILED OR v.attempts >= :maxAttempts))",
     )
     fun findPositionIdsAwaitingVerdict(
         @Param("configHash") configHash: String,
+        @Param("depth") depth: Int,
         @Param("maxAttempts") maxAttempts: Int,
         pageable: Pageable,
     ): List<UUID>

@@ -219,7 +219,7 @@ describe('Task 3 — Puzzle Back Navigation Regression Test', () => {
       memberPositionCount: 1,
       totalOccurrences: 5,
       distinctGamesCount: 4,
-      classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100, preparationDepth: 10,
+      classification: 'RECURRING_WEAKNESS', mistakePositionCount: 10, playedWellPositionCount: 0, unevaluatedPositionCount: 0, pendingPositionCount: 0, mistakeGamesCount: 2, mistakePositionPercentage: 100,
       mistakeCount: 3,
       rates: { inaccuracy: 10, mistake: 20, blunder: 25 },
       meanMistakeLoss: 1.1,

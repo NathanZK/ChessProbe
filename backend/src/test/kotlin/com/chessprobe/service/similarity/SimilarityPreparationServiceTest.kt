@@ -4,12 +4,14 @@ import com.chessprobe.config.PositionClusteringProperties
 import com.chessprobe.domain.clustering.PositionContinuationArtifact
 import com.chessprobe.domain.clustering.PositionContinuationStatus
 import com.chessprobe.domain.continuation.TerminationReason
+import com.chessprobe.repository.ChessAccountRepository
 import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.FullPvAnalysisResult
 import com.chessprobe.service.PvContinuationResult
 import com.chessprobe.service.QuiescenceOptions
 import com.chessprobe.service.StockfishService
 import com.chessprobe.service.clustering.DynamicContinuationCoordinator
+import com.chessprobe.service.clustering.PreparationConfig
 import com.chessprobe.testsupport.AbstractContinuationPreparationTest
 import com.github.bhlangonijr.chesslib.Board
 import org.junit.jupiter.api.AfterEach
@@ -24,6 +26,7 @@ import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -39,10 +42,27 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
 
     private val owned = mutableListOf<DynamicContinuationCoordinator>()
 
-    private val stubCoordinator: DynamicContinuationCoordinator = mock { on { defaultConfigHash } doReturn configHash }
+    @Autowired
+    private lateinit var accountRepository: ChessAccountRepository
+
+    private val stubCoordinator: DynamicContinuationCoordinator by lazy { stubOf(configHash) }
+
+    private fun stubOf(hash: String): DynamicContinuationCoordinator =
+        mock {
+            on { config(any()) } doReturn PreparationConfig(10, hash, 1000)
+            on { selectedDepths() } doReturn listOf(10)
+        }
 
     private fun service(coordinator: DynamicContinuationCoordinator = stubCoordinator) =
-        SimilarityPreparationService(artifactRepository, occurrenceRepository, coordinator, transactionTemplate, verdictRepository)
+        SimilarityPreparationService(
+            artifactRepository,
+            occurrenceRepository,
+            coordinator,
+            transactionTemplate,
+            verdictRepository,
+            accountRepository,
+            DynamicSimilarityCache(),
+        )
 
     @AfterEach
     fun destroyOwnedCoordinators() {
@@ -55,7 +75,11 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
         fun coordinatorWith(allowanceMs: Long) =
             DynamicContinuationCoordinator(
                 artifactRepository = mock(),
-                positionRepository = mock { on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList() },
+                positionRepository =
+                    mock {
+                        on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn
+                            emptyList()
+                    },
                 stockfishService = mock(),
                 properties = PositionClusteringProperties(),
                 transactionTemplate = transactionTemplate,
@@ -73,19 +97,8 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
                 status = PositionContinuationStatus.COMPLETED,
             ),
         )
-        val underBefore =
-            SimilarityPreparationService(artifactRepository, occurrenceRepository, before, transactionTemplate, verdictRepository)
-        val underAfter =
-            SimilarityPreparationService(
-                artifactRepository,
-                occurrenceRepository,
-                mock {
-                    on { defaultConfigHash } doReturn
-                        after.defaultConfigHash
-                },
-                transactionTemplate,
-                verdictRepository,
-            )
+        val underBefore = service(before)
+        val underAfter = service(after)
 
         assertEquals(PreparationState.READY, underBefore.progress(account.id).state)
         assertEquals(PreparationProgress(PreparationState.NOT_STARTED, 0, 1), underAfter.progress(account.id))
@@ -151,15 +164,15 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
         service().prepare(account.id)
 
         val queued = argumentCaptor<Collection<UUID>>()
-        verify(stubCoordinator).enqueuePositions(queued.capture())
+        verify(stubCoordinator).enqueuePositions(queued.capture(), eq(10))
         assertEquals(ids, queued.firstValue.toSet())
         assertEquals(PreparationState.RUNNING, service().progress(account.id).state)
 
         jdbcTemplate.update("UPDATE position_continuation_artifact SET status = 'COMPLETED' WHERE config_hash = ?", configHash)
-        val untouched: DynamicContinuationCoordinator = mock { on { defaultConfigHash } doReturn configHash }
+        val untouched = stubOf(configHash)
         service(untouched).prepare(account.id)
 
-        verify(untouched, never()).enqueuePositions(any())
+        verify(untouched, never()).enqueuePositions(any(), any())
         assertEquals(PreparationState.READY, service().progress(account.id).state)
     }
 
@@ -179,7 +192,7 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
             artifactRepository.findByPositionIdAndConfigHash(stalePosition.id, configHash)?.status,
         )
         val queued = argumentCaptor<Collection<UUID>>()
-        verify(stubCoordinator, atLeastOnce()).enqueuePositions(queued.capture())
+        verify(stubCoordinator, atLeastOnce()).enqueuePositions(queued.capture(), eq(10))
         val ids = queued.allValues.flatten()
         assertTrue(stalePosition.id in ids)
         assertFalse(currentPosition.id in ids)
@@ -190,13 +203,14 @@ class SimilarityPreparationServiceTest : AbstractContinuationPreparationTest() {
         play(newAccount())
         val failing: DynamicContinuationCoordinator =
             mock {
-                on { defaultConfigHash } doReturn configHash
-                on { enqueuePositions(any()) } doThrow IllegalStateException("queue gone")
+                on { config(any()) } doReturn PreparationConfig(10, configHash, 1000)
+                on { selectedDepths() } doReturn listOf(10)
+                on { enqueuePositions(any(), any()) } doThrow IllegalStateException("queue gone")
             }
 
         service(failing).prepareUnpreparedAccounts()
 
-        verify(failing, atLeastOnce()).enqueuePositions(any())
+        verify(failing, atLeastOnce()).enqueuePositions(any(), any())
     }
 
     @Test

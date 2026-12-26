@@ -1129,6 +1129,22 @@ export async function fetchSimilarityPreparation(
   return await response.json();
 }
 
+/** Prepares a signed-in account's positions at another depth; answers with the preparation's progress. */
+export async function setPreparationDepth(accountId: string, depth: number): Promise<SimilarityPreparation> {
+  const response = await apiFetch(`${API_BASE_URL}/accounts/${encodeURIComponent(accountId)}/preparation-depth`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ depth }),
+  });
+  if (!response.ok) {
+    if (response.status === 409) throw new Error('Wait for the build to finish, then change the depth.');
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.details?.[0] ?? body.message ?? `Could not change the preparation depth (${response.status}).`);
+  }
+  return await response.json();
+}
+
 export async function pollJobStatus(jobId: string): Promise<JobStatusResponse> {
   const response = await apiFetch(`${API_BASE_URL}/jobs/${jobId}`, { credentials: 'include' });
 
@@ -1240,6 +1256,12 @@ export interface SimilarPositionsResponse {
   preparationState?: SimilarityPreparation['state'] | null;
   preparedPositions?: number | null;
   totalPositions?: number | null;
+  /** Prepared positions whose played moves are all judged; below `preparedPositions` some mistakes are unknown. */
+  checkedPositions?: number | null;
+  /** Dynamic only: your positions, with the searched side to move, whose line is similar to the searched one. */
+  corpusSize?: number | null;
+  /** Dynamic only: how many of those hold a mistake. */
+  mistakePositionsInCorpus?: number | null;
   results: SimilarPositionResult[];
 }
 
@@ -1405,7 +1427,6 @@ export interface RecurringWeaknessResponse {
   mistakeGamesCount: number;
   /** Mistake positions among those checked, 0-100; null unless a recurring weakness. */
   mistakePositionPercentage: number | null;
-  preparationDepth: number | null;
   mistakeCount: number;
   rates: { inaccuracy: number; mistake: number; blunder: number } | null;
   evaluatedOccurrences: number;
@@ -1426,8 +1447,17 @@ export interface RecurringWeaknessResponse {
   formatBreakdown: Record<string, number>;
 }
 
+export interface ClusterTypeFreshness {
+  built: boolean;
+  completedAt: string | null;
+  /** Null when never built, or built before the depth was recorded. */
+  preparationDepth: number | null;
+  /** Built from the preparation the account's positions get now; no more positions are checked for one that was not. */
+  current: boolean;
+}
+
 export interface ClusterFreshnessResponse {
-  types: Partial<Record<ClusterType, { built: boolean; completedAt: string | null }>>;
+  types: Partial<Record<ClusterType, ClusterTypeFreshness>>;
   built: boolean;
   completedAt: string | null;
   newGames: number | null;

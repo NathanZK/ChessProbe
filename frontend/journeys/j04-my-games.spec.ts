@@ -291,11 +291,6 @@ test.describe('Journey J04: today', () => {
 
   test('step 6: Structural and Dynamic similar positions, and practice from one returns to the analysis', async ({ page }) => {
     await openAnalysis(page);
-    await page.getByRole('tab', { name: 'Similar' }).click();
-    await page.getByRole('button', { name: /Structural Similarities/i }).click();
-    await expect(page.getByText('GrandmasterA')).toBeVisible();
-    await expect(page.getByText('TacticianB')).toBeVisible();
-
     await page.route('**/api/positions/similar*mode=DYNAMIC*', async (route) => {
       await route.fulfill({
         status: 200,
@@ -310,13 +305,24 @@ test.describe('Journey J04: today', () => {
           queryStatus: 'COMPLETED',
           queryAchievedDepth: 16,
           queryPrincipalVariations: [],
+          preparationState: 'READY',
+          preparedPositions: 40,
+          totalPositions: 40,
+          checkedPositions: 40,
+          corpusSize: 40,
+          mistakePositionsInCorpus: 1,
           results: MOCK_DYNAMIC_SIMILAR,
         }),
       });
     });
 
-    await page.getByRole('button', { name: /Dynamic Similarities/i }).click();
+    // One press from the open mistake: the "Similar" tab, both sections open, focus on it.
+    await page.getByRole('button', { name: /(View|Finding) similar positions/ }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Similar' })).toBeFocused();
+    await expect(page.getByText('GrandmasterA')).toBeVisible();
+    await expect(page.getByText('TacticianB')).toBeVisible();
     await expect(page.getByText('DynamicMaster')).toBeVisible();
+    await expect(page.getByText('40 of your positions have a similar line; 1 holds a mistake.')).toBeVisible();
 
     await page.getByRole('button', { name: /^Practice$/i }).first().click();
     await expect(page).toHaveURL(/#puzzles/);

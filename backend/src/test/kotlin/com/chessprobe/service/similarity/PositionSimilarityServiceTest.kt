@@ -4,6 +4,7 @@ import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.SimilarityRetrievalMode
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.GameOutcomeNormalizer
 import com.chessprobe.service.PgnHeaderTagReader
 import com.chessprobe.service.StockfishService
@@ -38,6 +39,7 @@ class PositionSimilarityServiceTest {
     private val dynamicCache = DynamicSimilarityCache()
     private val personalDynamicCorpusProvider: PersonalDynamicCorpusProvider = mock()
     private val engineAnalysisRepository: EngineAnalysisRepository = mock()
+    private val verdictRepository: PositionMoveVerdictRepository = mock()
 
     private lateinit var service: PositionSimilarityService
 
@@ -61,13 +63,18 @@ class PositionSimilarityServiceTest {
                 urlBuilder = urlBuilder,
                 validator = validator,
                 cache = cache,
-                stockfishService = stockfishService,
-                concurrencyManager = concurrencyManager,
-                dynamicScorer = dynamicScorer,
                 gameOutcomeNormalizer = gameOutcomeNormalizer,
                 dynamicCache = dynamicCache,
                 personalDynamicCorpusProvider = personalDynamicCorpusProvider,
-                engineAnalysisRepository = engineAnalysisRepository,
+                candidateRanking =
+                    DynamicCandidateRanking(
+                        occurrenceRepository,
+                        verdictRepository,
+                        engineAnalysisRepository,
+                        stockfishService,
+                        concurrencyManager,
+                        dynamicScorer,
+                    ),
                 queryResolver = org.mockito.kotlin.mock(),
             )
     }
