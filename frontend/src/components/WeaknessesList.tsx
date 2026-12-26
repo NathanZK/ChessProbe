@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import type { DrillResult } from './PracticeResult';
 import { ExactPositionView } from './ExactPositionView';
 import { WeaknessLibraryView, type LibraryPracticeContext } from './WeaknessLibraryView';
 import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
@@ -35,6 +36,7 @@ export interface WeaknessesListProps {
   sessionStatus?: 'loading' | 'authenticated' | 'unauthenticated' | 'error';
   accountStatus?: 'loading' | 'connected' | 'unconnected' | 'error';
   practisedClusterId?: string;
+  practiceResult?: DrillResult;
   onPractisedChecked?: () => void;
   openClusterId?: string;
   onOpenClusterChange?: (clusterId: string | null) => void;

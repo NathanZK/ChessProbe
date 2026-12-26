@@ -3,6 +3,7 @@ package com.chessprobe.dto
 import com.chessprobe.domain.CommunityPatternClassification
 import com.chessprobe.domain.DecisionSeverity
 import com.chessprobe.domain.EvaluationLossSeverity
+import com.chessprobe.domain.GamePhase
 import com.chessprobe.domain.TimeControl
 import com.chessprobe.domain.clustering.ClusterType
 import com.fasterxml.jackson.annotation.JsonInclude
@@ -70,7 +71,7 @@ data class RecurringDiscoveryJobResponse(
  * unrounded) of the evaluated positions. [meanMistakeLoss] is the mean of the mistake positions' worst losses, in
  * pawns, and [criticality] its band. [mistakePositionPercentage], [rates], [evalLossPercentages], [meanMistakeLoss]
  * and [criticality] are null unless the cluster is a `RECURRING_WEAKNESS`.
- * [playablePositionCount] counts practisable positions.
+ * [playablePositionCount] counts practisable positions. [traits] is null unless a `RECURRING_WEAKNESS`.
  */
 data class RecurringWeaknessResponse(
     val clusterId: UUID,
@@ -98,6 +99,22 @@ data class RecurringWeaknessResponse(
     val playablePositionCount: Int,
     val results: ClusterResults,
     val formatBreakdown: Map<String, Int>,
+    val traits: WeaknessTraits? = null,
+)
+
+/**
+ * What the mistake positions of a weakness have in common, as counts of positions. [phases] is the stage of the game
+ * each was last reached in. The other fields describe the engine's better move at preparation depth in the
+ * [betterMoveCount] positions with a stored line: the piece it moves ([betterMovePieces], `PAWN` to `KING`), whether it
+ * captures or gives check, and whether it forces mate.
+ */
+data class WeaknessTraits(
+    val phases: Map<GamePhase, Int>,
+    val betterMoveCount: Int,
+    val betterMovePieces: Map<String, Int>,
+    val betterMoveCaptures: Int,
+    val betterMoveChecks: Int,
+    val missedForcedMates: Int,
 )
 
 /**

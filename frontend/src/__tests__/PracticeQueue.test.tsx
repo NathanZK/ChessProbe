@@ -197,7 +197,8 @@ describe('the practice queue', () => {
     await next();
     expect(board()).toHaveAttribute('data-puzzle-id', 'only');
     await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
-    expect(onReturnToTab).toHaveBeenCalledWith('weaknesses');
+    // The miss counts, and the solved or skipped second showing does not hide it.
+    expect(onReturnToTab).toHaveBeenCalledWith('weaknesses', { solved: 0, missed: 1, total: 1 });
   });
 
   it('keeps the Library puzzle as the saved place', async () => {

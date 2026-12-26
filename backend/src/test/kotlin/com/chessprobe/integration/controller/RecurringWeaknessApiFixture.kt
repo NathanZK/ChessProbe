@@ -261,6 +261,23 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
         }
     }
 
+    /** A completed line for [position], as space-separated UCI [moves], with its score when it is a [mate]. */
+    protected fun prepared(
+        position: Position,
+        moves: String,
+        mate: Int?,
+    ) {
+        artifactRepository.save(
+            PositionContinuationArtifact(
+                positionId = position.id,
+                configHash = coordinator.defaultConfigHash,
+                status = PositionContinuationStatus.COMPLETED,
+                nominalMoves = moves,
+                bestEvalMate = mate,
+            ),
+        )
+    }
+
     /** Depth-16 analysis whose [losses] map each evaluated move to its loss in pawns, with matching [verdicts]. */
     protected fun analysis(
         position: Position,
