@@ -76,9 +76,12 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
                 "traits",
                 "results",
                 "formatBreakdown",
+                "description",
             ),
             card.fieldSet(),
         )
+        assertEquals(setOf("phase", "playerColor", "typicalMove"), card.path("description").fieldSet())
+        assertEquals("WHITE", card.path("description").path("playerColor").asText())
         assertEquals("RECURRING_WEAKNESS", card.path("classification").asText())
         assertEquals(12, card.path("evaluatedOccurrences").asInt())
         assertEquals(1, card.path("unevaluatedOccurrences").asInt())
@@ -98,7 +101,7 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         val card = weaknesses(owner.account).single()
 
         assertEquals("INSUFFICIENT_EVIDENCE", card.path("classification").asText())
-        listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage")
+        listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage", "description")
             .forEach { assertTrue(card.path(it).isNull, it) }
     }
 

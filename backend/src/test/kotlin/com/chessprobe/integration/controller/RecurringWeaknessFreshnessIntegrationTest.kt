@@ -164,7 +164,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     }
 
     @Test
-    fun `a build is refused while preparation is unsettled, and preparation is started`() {
+    fun `a build asked for while preparation is unsettled waits, and preparation is started`() {
         val (owner, clusterId) = builtOwner()
         occurrence(game(owner.account), position(REAL_FEN))
         // No position has a preparation row at all, as before the account was ever prepared.
@@ -175,15 +175,16 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         )
         val before = snapshotCount(owner.account)
 
-        val refused =
+        val accepted =
             exchange(
                 "/api/weaknesses/recurring/discover",
                 HttpMethod.POST,
                 body = """{"username":"${owner.account.username}","rebuild":true}""",
             )
 
-        assertEquals(HttpStatus.CONFLICT, refused.statusCode, refused.body)
-        assertEquals("PREPARATION_INCOMPLETE", objectMapper.readTree(refused.body).path("error").asText())
+        assertEquals(HttpStatus.ACCEPTED, accepted.statusCode, accepted.body)
+        val waiting = objectMapper.readTree(accepted.body)
+        assertEquals("PREPARING", waiting.path("stage").asText())
         assertEquals(before, snapshotCount(owner.account))
         assertEquals(clusterId.toString(), weaknesses(owner.account).single().path("clusterId").asText())
         val seeded =
@@ -195,6 +196,11 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
                 owner.account.id,
             )
         assertEquals(2, seeded)
+        recurringWeaknessDiscoveryService!!.cancelAuthorizedJob(
+            UUID.fromString(waiting.path("jobId").asText()),
+            null,
+            waiting.path("guestAccessToken").asText(),
+        )
         // Nothing needs generating, so reusing the built clusters does not wait for preparation.
         assertEquals("COMPLETED", discover(owner.account).path("status").asText())
     }

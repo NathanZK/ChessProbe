@@ -1,4 +1,4 @@
-import type { Puzzle, PuzzleWeakness } from '@/types/puzzle';
+import type { Puzzle, PuzzleWeakness, WeaknessDescription } from '@/types/puzzle';
 import { evaluationLossName, type EvaluationLossSeverity } from '@/utils/severityNames';
 
 /*
@@ -10,6 +10,18 @@ import { evaluationLossName, type EvaluationLossSeverity } from '@/utils/severit
 export const clusterTypeName = (type: PuzzleWeakness['clusterType']) => (type === 'DYNAMIC' ? 'Dynamic' : 'Structural');
 
 export const weaknessName = (type: PuzzleWeakness['clusterType'], rank: number) => `${clusterTypeName(type)} weakness ${rank}`;
+
+/** Where a weakness's mistakes happen, such as "Middlegame as White, around move 14"; null when nothing is shared. */
+export function weaknessSentence(description: WeaknessDescription | null | undefined): string | null {
+  if (!description) return null;
+  const { phase, playerColor, typicalMove } = description;
+  const where = [
+    phase && phase[0] + phase.slice(1).toLowerCase(),
+    playerColor && `as ${playerColor === 'WHITE' ? 'White' : 'Black'}`,
+  ].filter(Boolean).join(' ');
+  const sentence = [where, typicalMove && `around move ${typicalMove}`].filter(Boolean).join(', ');
+  return sentence ? sentence[0].toUpperCase() + sentence.slice(1) : null;
+}
 
 const clusterOf = (puzzle: Puzzle | undefined) => puzzle?.weakness?.clusterId ?? '';
 
@@ -64,10 +76,11 @@ export function carryOver(fresh: Puzzle[], items: Puzzle[], openIndex: number): 
 export function queueLabel(items: Puzzle[], index: number): string {
   const weakness = items[index]?.weakness;
   if (!weakness) return `Puzzle ${index + 1} of ${items.length}`;
+  const band = evaluationLossName(weakness.criticality as EvaluationLossSeverity);
   return [
     `Puzzle ${weakness.indexInWeakness} of ${weakness.puzzleCount}`,
     weaknessName(weakness.clusterType, weakness.rank),
-    evaluationLossName(weakness.criticality as EvaluationLossSeverity),
+    band && `${band} on average`,
     isAgain(items, index) && 'Again: you missed it',
   ].filter(Boolean).join(' · ');
 }

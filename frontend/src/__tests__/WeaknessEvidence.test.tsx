@@ -117,16 +117,16 @@ describe('cards', () => {
 });
 
 describe('preparation and freshness', () => {
-  it.each(['RUNNING', 'NOT_STARTED'] as const)('holds the build back while preparation is %s', async (state) => {
+  it.each(['RUNNING', 'NOT_STARTED'] as const)('lets the build be asked for while preparation is %s', async (state) => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ built: false }));
     vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue(preparation({ state, preparedPositions: 3, checkedPositions: 0 }));
     open();
-    expect(await screen.findByText('Preparing your positions: 3 of 10. You can build once this is done.')).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('button', { name: 'Build clusters' })).toBeDisabled();
+    expect(await screen.findByText('Preparing your positions: 3 of 10. You can press "Build clusters" now; it starts when this is done.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Build clusters' })).toBeEnabled();
   });
 
-  it('holds the build back again as soon as the depth is changed', async () => {
+  it('shows the preparation again as soon as the depth is changed', async () => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ built: false }));
     vi.mocked(api.setPreparationDepth).mockResolvedValue(preparation({ state: 'RUNNING', preparedPositions: 0, depth: 14 }));
@@ -135,8 +135,8 @@ describe('preparation and freshness', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Depth' }), { target: { value: '14' } });
     vi.mocked(api.fetchSimilarityPreparation).mockReturnValue(new Promise(() => {}));
     fireEvent.click(screen.getByRole('button', { name: 'Prepare again at depth 14' }));
-    expect(await screen.findByText('Preparing your positions: 0 of 10. You can build once this is done.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Build clusters' })).toBeDisabled();
+    expect(await screen.findByText('Preparing your positions: 0 of 10. You can press "Build clusters" now; it starts when this is done.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build clusters' })).toBeEnabled();
   });
 
   it('says the played moves are still being checked, and lets the build start', async () => {
@@ -148,16 +148,18 @@ describe('preparation and freshness', () => {
     expect(screen.getByRole('button', { name: 'Build clusters' })).toBeEnabled();
   });
 
-  it('shows a refused build in its own words and adopts no job', async () => {
+  it('says a waiting job starts by itself, in place of the preparation line, and can be cancelled', async () => {
     vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([]);
     vi.mocked(api.fetchClusterFreshness).mockResolvedValue(freshness({ built: false }));
-    vi.mocked(api.triggerRecurringDiscovery).mockRejectedValue(
-      new api.DiscoveryApiError('Your positions are still being prepared.', 409, 'PREPARATION_INCOMPLETE')
-    );
+    vi.mocked(api.fetchSimilarityPreparation).mockResolvedValue(preparation({ state: 'RUNNING', preparedPositions: 3 }));
+    vi.mocked(api.triggerRecurringDiscovery).mockResolvedValue(job({ stage: 'PREPARING' }));
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Build clusters' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your positions are still being prepared.');
-    expect(api.fetchActiveDiscoveryJob).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/You can press "Build clusters" now; it starts when this is done\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Build clusters' }));
+    expect(await screen.findByText('Waiting for your positions: 3 of 10. The build starts by itself when they are ready.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Preparing your positions/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Structural: Waiting')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel Discovery' })).toBeEnabled();
   });
 
   it.each([

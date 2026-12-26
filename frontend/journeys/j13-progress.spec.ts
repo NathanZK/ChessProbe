@@ -60,11 +60,15 @@ test.describe('Journey J13: Progress', () => {
     await page.route('**/api/progress/weaknesses/*', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CLUSTER_GRAPH) })
     );
+    await page.route('**/api/progress/practice*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ practised: 6, solvedFirstTime: 4, missed: 2 }) })
+    );
     await page.goto('/#progress', { waitUntil: 'domcontentloaded' });
   }
 
   test('each practised weakness is a row with its headline rate then and now, its trend and the games measured', async ({ page }) => {
     await openProgress(page);
+    await expect(page.getByText(/^Today you practised 6 positions: 4 solved first time, 2 missed\./)).toBeVisible();
 
     // The biggest change first: the Dynamic blunder rate halved, then the Structural mistake rate rose.
     const rows = page.getByRole('listitem').filter({ hasText: /weakness \d/ });

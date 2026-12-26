@@ -16,9 +16,10 @@ import {
   cloneChessGameWithHistory,
   createChessGameAtPosition,
 } from '@/utils/chessGame';
+import { illegalMoveReason } from '@/utils/illegalMove';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
-import { judgeMove, moveVerdictMessage, type MoveVerdict } from '@/utils/moveJudgement';
+import { judgeMove, missesForcedMate, moveVerdictMessage, type MoveVerdict } from '@/utils/moveJudgement';
 
 const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
@@ -178,6 +179,8 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
   const [customSquareStyles, setCustomSquareStyles] = useState<Record<string, React.CSSProperties>>({});
   const [moveFromSquare, setMoveFromSquare] = useState<string | null>(null);
   const pendingEvaluationsRef = useRef(0);
+  // Said only of the position it was tried on: every move, reset and new puzzle sets another `game`.
+  const [illegal, setIllegal] = useState<{ game: Chess; reason: string } | null>(null);
 
   // Commit-phase mirror of the board position used by the stale-evaluation guard
   useEffect(() => {
@@ -393,6 +396,9 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
     if (blindfoldMode || isMoveEvaluationPending) return false;
     if (isInputLocked || refusesMoves) return false;
     if (historyIndex === 0 && !initialDecisionEnabled) return false;
+    const reason = illegalMoveReason(game, sourceSquare, targetSquare);
+    setIllegal(reason ? { game, reason } : null);
+    if (reason) return false;
     try {
       const gameCopy = cloneChessGameWithHistory(game);
       const move = gameCopy.move({
@@ -448,16 +454,17 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
           // Only the opponent's side in Play Both Sides still has to find their strongest move.
           if (isOpponentMove && (!res || (res.evalLoss ?? 0) > STRICT_OPPONENT_EVAL_LOSS_THRESHOLD)) {
             const loss = formatPawnLoss(res?.evalLoss);
+            const mate = res !== null && missesForcedMate(res);
             if (!res) takeBack('Evaluation failed. Please try again.');
-            else if (res.acceptable) takeBack(`Good response, but there's a stronger move. This move loses ${loss} pawns. Keep looking.`);
-            else takeBack(`That move is too inaccurate. It loses ${loss} pawns compared with the best move.`);
+            else if (res.acceptable) takeBack(`Good response, but there's a stronger move. This move ${mate ? 'misses a forced mate' : `loses ${loss} pawns`}. Keep looking.`);
+            else takeBack(`That move is too inaccurate. It ${mate ? 'misses a forced mate' : `loses ${loss} pawns compared with the best move`}.`);
             return;
           }
           if (!res) {
             keep(unevaluated);
             return;
           }
-          const facts = { evalLoss: res.evalLoss, evalCp: res.evalCp, isBest: moveSan === res.bestMove };
+          const facts = { evalLoss: res.evalLoss, evalCp: res.evalCp, bestEvalCp: res.bestEvalCp, isBest: moveSan === res.bestMove };
           keep({
             verdict: judgeMove(facts),
             message: moveVerdictMessage(moveSan, facts, res.bestMove),
@@ -658,7 +665,9 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
       return;
     }
 
-    const success = handlePieceDrop(moveFromSquare, square);
+    // Clicking another of your own pieces selects it; it is no attempt to move there.
+    const selectsOwn = game.get(square as Square)?.color === game.turn();
+    const success = !selectsOwn && handlePieceDrop(moveFromSquare, square);
     setMoveFromSquare(null);
     if (!success && piece) {
       setMoveFromSquare(square);
@@ -673,6 +682,14 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
 
   return (
     <div className={BOARD_CONTAINER_CLASS}>
+      {illegal?.game === game && !blindfoldMode && (
+        // Laid over the board's top edge, so the board does not move when it is said.
+        <div className="relative z-10 h-0 !mt-0">
+          <p role="status" className="pointer-events-none absolute left-1/2 top-2 w-max max-w-full -translate-x-1/2 rounded-lg border border-outline-variant bg-surface-container-high px-3 py-1.5 text-caption font-semibold text-on-surface shadow-lg">
+            {illegal.reason}
+          </p>
+        </div>
+      )}
       <ChessBoardView
         fen={blindfoldMode ? EMPTY_BOARD_FEN : game.fen()}
         boardOrientation={orientation}

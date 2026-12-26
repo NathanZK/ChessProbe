@@ -149,15 +149,16 @@ function Header({ analysis, newMoves, onBack }: { analysis: GameAnalysisResponse
 }
 
 /** The large board of the open move: its squares marked, the best move on request, and the stepping toolbar. */
-function AnalysisBoard({ ply, side, noun, canStep, onStep }: {
+function AnalysisBoard({ ply, side, noun, canStep, onStep, showBest, onToggleBest }: {
   ply: AnalyzedPly | null;
   side: 'WHITE' | 'BLACK';
   noun: string;
   canStep: { previous: boolean; next: boolean };
   onStep: (delta: 1 | -1) => void;
+  showBest: boolean;
+  onToggleBest: () => void;
 }) {
   const [flipped, setFlipped] = useState(false);
-  const [showBest, setShowBest] = useState(false);
   const played = ply ? applyMove(ply.preMoveFen, ply.movePlayed) : null;
   const best = ply?.bestMove && showBest ? applyMove(ply.preMoveFen, ply.bestMove) : null;
   return (
@@ -185,7 +186,7 @@ function AnalysisBoard({ ply, side, noun, canStep, onStep }: {
           type="button"
           role="switch"
           aria-checked={showBest}
-          onClick={() => setShowBest((value) => !value)}
+          onClick={onToggleBest}
           className={`font-semibold cursor-pointer ${showBest ? 'text-primary' : ''}`}
         >
           Show best move
@@ -257,13 +258,18 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
   const [tab, setTab] = useState<Tab>(restore?.sidebarTab ?? 'moves');
   const [expanded, setExpanded] = useState<ExpandedSections>(restore?.expandedSections ?? {});
   const focusSimilar = useRef(false);
+  /** The move whose best move was asked for, by the detail or the board switch: every other move keeps it hidden. */
+  const [bestFor, setBestFor] = useState<number | null>(null);
   const searching = useBackgroundSearch(memory.levels.get(gameId), analysis, moves.yours, similar, `${prefs.structural} ${prefs.dynamic}`);
   useRemembered(props, moves, tab, expanded);
 
   const { selected } = moves;
   /** The reader's own choice of a move: its similar positions are found too. */
   const choose = (plyNumber: number) => {
-    if (plyNumber !== selected) setExpanded({});
+    if (plyNumber !== selected) {
+      setExpanded({});
+      setBestFor(null);
+    }
     moves.select(plyNumber);
     const chosen = analysis?.plies.find((candidate) => candidate.plyNumber === plyNumber);
     if (chosen?.playerColor === side) similar.search([chosen.preMoveFen]);
@@ -292,6 +298,8 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
 
   const ply = moves.active;
   const label = similarLabel(similar, ply, side);
+  const bestShown = ply !== null && bestFor === ply.plyNumber;
+  const toggleBest = () => setBestFor(bestShown ? null : (ply?.plyNumber ?? null));
   return (
     <PracticeWorkspace
       scrollSidebar
@@ -311,6 +319,8 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
               onSelect={choose}
               {...moveActions(props, analysis, ply)}
               viewSimilar={label ? { label, onClick: openSimilar } : undefined}
+              bestShown={bestShown}
+              onToggleBest={toggleBest}
             />
           ) : (
             <div role="tabpanel" aria-label="Similar" tabIndex={-1} ref={takeFocus}>
@@ -335,6 +345,8 @@ export function GameAnalysisPage(props: GameAnalysisPageProps) {
         noun={moves.wholeGame ? 'move' : 'mistake'}
         canStep={{ previous: Boolean(previous), next: Boolean(next) }}
         onStep={step}
+        showBest={bestShown}
+        onToggleBest={toggleBest}
       />
     </PracticeWorkspace>
   );

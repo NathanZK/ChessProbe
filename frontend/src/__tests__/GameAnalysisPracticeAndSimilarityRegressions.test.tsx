@@ -57,10 +57,10 @@ describe('Game Analysis Practice and Similarity Regressions', () => {
     };
 
     it('calls the practice button by whether the move is at the threshold', () => {
-      const { rerender } = render(<GameAnalysisMoveDetail ply={mockPly} evalLossThreshold={0.8} onPractice={vi.fn()} />);
+      const { rerender } = render(<GameAnalysisMoveDetail ply={mockPly} evalLossThreshold={0.8} onPractice={vi.fn()} bestShown={false} onToggleBest={vi.fn()} />);
       expect(screen.getByText('Practice this position')).toBeDefined();
 
-      rerender(<GameAnalysisMoveDetail ply={mockPly} evalLossThreshold={0.4} onPractice={vi.fn()} />);
+      rerender(<GameAnalysisMoveDetail ply={mockPly} evalLossThreshold={0.4} onPractice={vi.fn()} bestShown={false} onToggleBest={vi.fn()} />);
       expect(screen.getByText('Practice this mistake')).toBeDefined();
     });
   });

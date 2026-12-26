@@ -18,6 +18,8 @@ export interface GameAnalysisMovesPanelProps {
   steps: { previous?: AnalyzedPly; next?: AnalyzedPly; step: (delta: 1 | -1) => void };
   onSelect: (plyNumber: number) => void;
   onPractice?: () => void;
+  bestShown: boolean;
+  onToggleBest: () => void;
   onFindSimilar?: () => void;
   viewSimilar?: { label: string; onClick: () => void };
 }
@@ -89,6 +91,8 @@ export function GameAnalysisMovesPanel(props: GameAnalysisMovesPanelProps) {
           ply={moves.active}
           evalLossThreshold={moves.threshold}
           onPractice={props.onPractice}
+          bestShown={props.bestShown}
+          onToggleBest={props.onToggleBest}
           onFindSimilar={props.onFindSimilar}
           viewSimilar={props.viewSimilar}
         />

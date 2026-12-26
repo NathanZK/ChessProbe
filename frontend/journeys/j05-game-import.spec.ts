@@ -42,7 +42,7 @@ async function scriptAnalysis(page: Page, initial: AnalysisState) {
 }
 
 test.describe('Journey J05: Game Import (guest and signed in)', () => {
-  test('J05 guest: import runs, polling stops, and "Fetch weaknesses" opens the Weakness Library', async ({ page }) => {
+  test('J05 guest: import runs, polling stops, and "Go to Weakness Library" opens the Weakness Library', async ({ page }) => {
     // 1. A signed-out visitor types a username and starts the import.
     const mockHandle = await setupJourneyApiMocks(page, { authenticated: false, jobStatusSequence: FINISHED_AFTER_ONE_POLL });
     await importAsGuest(page);
@@ -57,12 +57,12 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(mockHandle.getPollCount()).toBe(finalPollCount);
 
-    // 4. "Fetch weaknesses" opens the Weakness Library and starts nothing there.
+    // 4. "Go to Weakness Library" opens the Weakness Library and starts nothing there.
     const writes: string[] = [];
     page.on('request', (r) => {
       if (r.url().includes('/api/') && r.method() !== 'GET') writes.push(`${r.method()} ${r.url()}`);
     });
-    await page.getByRole('button', { name: /^Fetch weaknesses$/i }).click();
+    await page.getByRole('button', { name: /^Go to Weakness Library$/i }).click();
     await expect(page).toHaveURL(/#weaknesses/);
     await page.waitForLoadState('networkidle');
     expect(writes).toEqual([]);
@@ -181,7 +181,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await expect(page.getByText(/An import for this account is already running \(.+\)\./)).toBeVisible();
     await expect(page.getByText('Your games will appear here when it finishes.')).toBeVisible();
     await expect(page.getByRole('alert').filter({ hasText: /failed|error/i })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Fetch weaknesses' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Go to Weakness Library' })).toBeVisible({ timeout: 10_000 });
   });
 
   test('J05 signed in: a second import for a running account follows the running one', async ({ page }) => {
@@ -191,7 +191,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await page.getByRole('button', { name: /Start Import/i }).click();
 
     await expect(page.getByText(/An import for this account is already running \(.+\)\./)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Fetch weaknesses' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Go to Weakness Library' })).toBeVisible({ timeout: 10_000 });
   });
 
   // Disconnect (F166): only the link is removed; the account's games stay stored.
@@ -318,7 +318,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     await expect(page.getByText(/Status \d{3}|VALIDATION_ERROR|INTERNAL_ERROR/)).toHaveCount(0);
   });
 
-  test('J05: an import that finds no games says so and offers no "Fetch weaknesses"', async ({ page }) => {
+  test('J05: an import that finds no games says so and offers no "Go to Weakness Library"', async ({ page }) => {
     // 1. The import finishes but finds nothing in the period.
     await setupJourneyApiMocks(page, {
       authenticated: false,
@@ -328,10 +328,10 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     });
     await importAsGuest(page);
 
-    // 2. The page says no games were found and points to the period; there is no "Fetch weaknesses".
+    // 2. The page says no games were found and points to the period; there is no "Go to Weakness Library".
     await expect(page.getByText('No Rapid or Blitz games found for carlsen in the last 3 months. Classical and Bullet were not included.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Include Classical and Bullet and import again' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Fetch weaknesses$/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Go to Weakness Library$/i })).toHaveCount(0);
     // A different state from "Import finished": no success mark either (J05, #956).
     await expect(page.getByText('Import finished')).toHaveCount(0);
     await expect(page.getByText('task_alt')).toHaveCount(0);
@@ -514,7 +514,7 @@ test.describe('Journey J05: Game Import (guest and signed in)', () => {
     );
     await importAsGuest(page);
     await expect(page.getByText('Import finished')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('Preparing your positions: 120 of 300. You can build once this is done.')).toBeVisible();
+    await expect(page.getByText('Preparing your positions: 120 of 300. You can go on to the Weakness Library while this runs.')).toBeVisible();
   });
 
   test('J05 signed in: signing out mid-import shows no progress, and signing in again follows the running import', async ({ page }) => {

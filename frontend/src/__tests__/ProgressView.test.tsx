@@ -11,6 +11,7 @@ vi.mock('../services/api', () => ({
   fetchPracticedPositions: vi.fn(),
   fetchPositionProgress: vi.fn(),
   fetchPuzzles: vi.fn(),
+  fetchPracticeSince: vi.fn(),
 }));
 
 const row: ClusterProgressRow = {
@@ -34,6 +35,7 @@ describe('ProgressView', () => {
     vi.resetAllMocks();
     vi.mocked(api.fetchClusterProgressRows).mockResolvedValue([row]);
     vi.mocked(api.fetchPracticedPositions).mockResolvedValue([position]);
+    vi.mocked(api.fetchPracticeSince).mockResolvedValue({ practised: 0, solvedFirstTime: 0, missed: 0 });
   });
 
   it.each([

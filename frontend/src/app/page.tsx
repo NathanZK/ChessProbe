@@ -260,7 +260,8 @@ export default function Home() {
       {/* Main Content Area */}
       <main
         ref={mainRef}
-        className={`flex-1 min-w-0 flex flex-col ${
+        // `relative`: visually hidden text is absolutely placed, and would otherwise lengthen the window, not this scroller.
+        className={`relative flex-1 min-w-0 flex flex-col ${
           // Import centres itself with auto margins (ImportGamesView), which never push content above the top the
           // way justify-center does; a window too short for it scrolls instead of clipping.
           activeTab === 'import' ? 'overflow-y-auto py-2' : 'justify-start overflow-y-auto py-2'

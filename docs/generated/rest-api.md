@@ -2,7 +2,7 @@
 
 # REST API reference (generated)
 
-41 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
+42 endpoint mappings across 18 `@RestController` classes, extracted from the controller source.
 This lists what the code maps; behaviour and access rules are documented by hand in
 [`API_CONTRACT.md`](../../API_CONTRACT.md) and the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -39,6 +39,7 @@ CSRF and filter rules are not visible here.
 | GET | `/api/positions/{positionId}/occurrences` | [WeaknessController](#weaknesscontroller) |
 | GET | `/api/positions/{positionId}/progress` | [ProgressController](#progresscontroller) |
 | GET | `/api/progress/positions` | [PracticeProgressController](#practiceprogresscontroller) |
+| GET | `/api/progress/practice` | [PracticeProgressController](#practiceprogresscontroller) |
 | GET | `/api/progress/weaknesses` | [PracticeProgressController](#practiceprogresscontroller) |
 | GET | `/api/progress/weaknesses/{clusterId}` | [PracticeProgressController](#practiceprogresscontroller) |
 | GET | `/api/puzzles` | [PuzzleController](#puzzlecontroller) |
@@ -158,6 +159,7 @@ Source: [`backend/src/main/kotlin/com/chessprobe/controller/PracticeProgressCont
 
 | Method | Path | Handler | Parameters | Request body | Response | Session |
 |---|---|---|---|---|---|---|
+| GET | `/api/progress/practice` | `practice` | query `accountId` (UUID, optional)<br>query `since` (Instant) |  | [PracticeSinceResponse](#practicesinceresponse) | required |
 | GET | `/api/progress/positions` | `positions` | query `accountId` (UUID, optional)<br>query `page` (Int, optional, default `0`)<br>query `size` (Int, optional, default `50`) |  | [PracticedPositionsResponse](#practicedpositionsresponse) | required |
 | GET | `/api/progress/weaknesses` | `weaknesses` | query `accountId` (UUID, optional) |  | List&lt;[ClusterProgressRow](#clusterprogressrow)&gt; | required |
 | GET | `/api/progress/weaknesses/{clusterId}` | `weakness` | path `clusterId` (UUID)<br>query `accountId` (UUID, optional) |  | [ClusterProgressResponse](#clusterprogressresponse) | required |
@@ -438,6 +440,7 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `evaluatedOccurrences` | Int | no |  |  |
 | `unevaluatedOccurrences` | Int | no |  |  |
 | `undatedExcluded` | Int | no |  |  |
+| `description` | [WeaknessDescription](#weaknessdescription)? | yes | yes |  |
 
 ### ClusterResults
 
@@ -899,6 +902,16 @@ Values: `STANDARD_ALL_IMPORTED_TIME_CONTROLS`
 
 Values: `POSITION`, `DECISION`
 
+### PracticeSinceResponse
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/PracticeProgressDtos.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/PracticeProgressDtos.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `practised` | Int | no |  |  |
+| `solvedFirstTime` | Int | no |  |  |
+| `missed` | Int | no |  |  |
+
 ### PracticedPositionProgress
 
 `data class` in [`backend/src/main/kotlin/com/chessprobe/dto/PracticeProgressDtos.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/PracticeProgressDtos.kt)
@@ -1077,6 +1090,7 @@ Values: `LOSS`, `DECISION_TIME`
 | `indexInWeakness` | Int | no |  |  |
 | `mistakePositionPercentage` | Double? | yes |  |  |
 | `checkedPositionCount` | Int | no |  |  |
+| `description` | [WeaknessDescription](#weaknessdescription)? | yes | yes |  |
 
 ### RecurringDiscoveryJobResponse
 
@@ -1141,6 +1155,7 @@ Values: `LOSS`, `DECISION_TIME`
 | `results` | [ClusterResults](#clusterresults) | no |  |  |
 | `formatBreakdown` | Map&lt;String, Int&gt; | no |  |  |
 | `traits` | [WeaknessTraits](#weaknesstraits)? | yes | yes |  |
+| `description` | [WeaknessDescription](#weaknessdescription)? | yes | yes |  |
 
 ### RegistrationRequest
 
@@ -1292,6 +1307,16 @@ Values: `RAPID`, `BLITZ`, `BULLET`, `CLASSICAL`
 | `solved` | Boolean | no |  |  |
 | `hintUsed` | Boolean | no |  |  |
 
+### WeaknessDescription
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/RecurringWeaknessDtos.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/RecurringWeaknessDtos.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `phase` | [GamePhase](#gamephase)? | yes |  |  |
+| `playerColor` | String? | yes |  |  |
+| `typicalMove` | Int? | yes |  |  |
+
 ### WeaknessResponse
 
 `data class` in [`backend/src/main/kotlin/com/chessprobe/dto/WeaknessResponse.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/WeaknessResponse.kt)
@@ -1363,6 +1388,5 @@ Exceptions mapped by `@ExceptionHandler` methods to an `ErrorResponse` body (`er
 | `MissingServletRequestParameterException` | BAD_REQUEST | `VALIDATION_ERROR` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `HttpMessageNotReadableException` | BAD_REQUEST | `VALIDATION_ERROR` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `ActiveImportJobException` | CONFLICT | `CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
-| `PreparationIncompleteException` | CONFLICT | `PREPARATION_INCOMPLETE` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `DiscoveryJobConflictException` | CONFLICT | `DISCOVERY_JOB_CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `AnalysisAlreadyRunningException` | CONFLICT | `ANALYSIS_ALREADY_RUNNING` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |

@@ -305,6 +305,13 @@ describe('useBlindfoldSession', () => {
       expect(request).not.toHaveBeenCalled();
     });
 
+    it('names a missed forced mate instead of a pawn count when refusing', async () => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue({ ...answer(8), bestEvalCp: 9970, evalCp: 120 });
+      const { result } = begin();
+      await act(async () => result.current.submitPlayerMove('e4'));
+      expect(result.current.state?.refusal).toBe('Blunder. That misses a forced mate. Try another move.');
+    });
+
     it('refuses a blunder: not played and no reply asked', async () => {
       vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(answer(2.42));
       const { request, result } = begin();

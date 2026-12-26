@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { calculateWhitePercent } from '../utils/formatters';
+import { formatEvaluation } from '../utils/gameAnalysisFilters';
 
 interface EvalBarProps {
   evalCp?: number;
@@ -10,11 +11,9 @@ interface EvalBarProps {
 }
 
 export const EvalBar: React.FC<EvalBarProps> = ({ evalCp = 0, isExploring = false, isUnknown = false }) => {
-  const pawns = evalCp / 100.0;
   const whitePercent = calculateWhitePercent(isUnknown ? 0 : evalCp);
 
-  const displayEval =
-    pawns >= 0 ? `+${pawns.toFixed(2)}` : `${pawns.toFixed(2)}`;
+  const displayEval = evalCp === 0 ? '+0.00' : formatEvaluation(evalCp);
 
   return (
     <div data-testid="eval-bar" className="flex flex-col items-center h-[500px] lg:h-[560px] xl:h-[600px] w-8 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner relative select-none">

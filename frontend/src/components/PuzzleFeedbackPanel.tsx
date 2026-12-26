@@ -570,7 +570,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
                   <span>Your Decisions in Source Games</span>
                 </div>
                 <span className="text-caption font-semibold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/20">
-                  {puzzle.mistakeCount} total errors
+                  {plural(puzzle.mistakeCount, 'mistake')}
                 </span>
               </div>
 
@@ -648,7 +648,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           <div className="flex items-start space-x-3 p-3.5 bg-amber-500/15 border border-amber-500/40 rounded-xl text-amber-300 animate-in fade-in duration-200">
             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-body text-amber-200">Recurring Weakness Detected!</h4>
+              <h4 className="font-bold text-body text-amber-200">
+                {feedback.historicalInfo?.timesPlayed === 1 ? 'You played this in your game' : 'Recurring Weakness Detected!'}
+              </h4>
               <p className="text-caption mt-0.5 text-amber-300/90">
                 You played <span className="font-bold text-white">{feedback.lastMove}</span> in{' '}
                 <span className="font-bold text-white">

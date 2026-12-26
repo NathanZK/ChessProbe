@@ -20,7 +20,8 @@ enum class PuzzleTag {
  * [indexInWeakness] count the weakness's puzzles after filters.
  *
  * [mistakePositionPercentage] (percent, 0 to 100, unrounded; `null` when unknown) of the [checkedPositionCount]
- * positions judged mistake or played well are the recurring-weakness list's figures, whatever the queue's filters.
+ * positions judged mistake or played well are the recurring-weakness list's figures, whatever the queue's filters, as
+ * is [description].
  */
 data class PuzzleWeakness(
     val clusterId: UUID,
@@ -31,6 +32,7 @@ data class PuzzleWeakness(
     val indexInWeakness: Int,
     val mistakePositionPercentage: Double?,
     val checkedPositionCount: Int,
+    val description: WeaknessDescription? = null,
 )
 
 /**

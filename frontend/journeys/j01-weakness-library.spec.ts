@@ -729,13 +729,13 @@ test.describe('Journey J01: no account and guests', () => {
 
 test.describe('Journey J01: preparation, guests and accounts (#917 AC13)', () => {
   for (const state of ['PARTLY_FAILED', 'NOT_STARTED']) {
-    test(`preparation ${state} ${state === 'PARTLY_FAILED' ? 'leaves "Build clusters" enabled' : 'holds "Build clusters" back'}`, async ({ page }) => {
+    test(`preparation ${state} leaves "Build clusters" enabled`, async ({ page }) => {
       await scriptDiscovery(page, {});
       await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: { state, preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth: 10 } }));
       const read = page.waitForResponse(/\/api\/similarity\/preparation/);
       await openLibrary(page);
       await read;
-      await expect(buildButton(page)).toBeEnabled({ enabled: state === 'PARTLY_FAILED' });
+      await expect(buildButton(page)).toBeEnabled();
       // PO-DEC-15, PO-DEC-33: a partly failed preparation has its own notice (#956).
       await expect(page.getByText("Some positions couldn't be prepared for similar-position search.")).toHaveCount(state === 'PARTLY_FAILED' ? 1 : 0);
     });
@@ -819,7 +819,7 @@ test.describe('Library: unchecked positions and preparation (F178, F179)', () =>
     await expect(structuralCard(page)).toContainText('9 not checked');
   });
 
-  test('"Build clusters" is disabled while the positions are being prepared, and enabled when they are ready', async ({ page }) => {
+  test('"Build clusters" can be pressed while the positions are being prepared', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [], recurringWeaknessResolver: () => [] }));
     // PROVISIONAL (#908): the preparation read of the Similar Positions journey, shared by the Library.
     let state: Record<string, unknown> = { state: 'RUNNING', preparedPositions: 120, totalPositions: 300, checkedPositions: 0, depth: 10 };
@@ -827,14 +827,14 @@ test.describe('Library: unchecked positions and preparation (F178, F179)', () =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state) })
     );
     await openLibrary(page);
-    await expect(page.getByText('Preparing your positions: 120 of 300. You can build once this is done.')).toBeVisible();
-    await expect(buildButton(page)).toBeDisabled();
+    await expect(page.getByText('Preparing your positions: 120 of 300. You can press "Build clusters" now; it starts when this is done.')).toBeVisible();
+    await expect(buildButton(page)).toBeEnabled();
     state = { state: 'READY', preparedPositions: 300, totalPositions: 300, checkedPositions: 300, depth: 10 };
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(buildButton(page)).toBeEnabled();
   });
 
-  test('choosing a deeper preparation prepares again and holds the build back', async ({ page }) => {
+  test('choosing a deeper preparation prepares again, and the build can still be asked for', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [], recurringWeaknessResolver: () => [] }));
     let state: Record<string, unknown> = { state: 'READY', preparedPositions: 300, totalPositions: 300, checkedPositions: 300, depth: 10 };
     await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: state }));
@@ -845,6 +845,6 @@ test.describe('Library: unchecked positions and preparation (F178, F179)', () =>
     await page.getByRole('button', { name: 'Prepare again at depth 14' }).click();
     await expect(page.getByRole('button', { name: 'Preparation depth: 14' })).toBeVisible();
     await expect(page.getByText('Preparing your positions: 0 of 300.')).toBeVisible();
-    await expect(buildButton(page)).toBeDisabled();
+    await expect(buildButton(page)).toBeEnabled();
   });
 });

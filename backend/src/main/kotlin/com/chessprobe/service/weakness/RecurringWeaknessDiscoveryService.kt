@@ -14,8 +14,8 @@ import com.chessprobe.service.ForbiddenAccountException
 import com.chessprobe.service.auth.UnauthenticatedException
 import com.chessprobe.service.clustering.ClusteringInProgressException
 import com.chessprobe.service.clustering.PositionClusteringService
-import com.chessprobe.service.similarity.PreparationState
 import com.chessprobe.service.similarity.SimilarityPreparationService
+import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.security.MessageDigest
@@ -88,7 +88,8 @@ private class BuildOutcome {
  * Runs asynchronous recurring-weakness discovery jobs: generates the account's missing (or, on request, all) cluster
  * snapshots and promotes each type as soon as its generation ends, so a type's previous clusters stay served until
  * its replacement is ready, and after a failure or cancellation before that. Statistics are not computed here; see
- * [RecurringWeaknessQueryService].
+ * [RecurringWeaknessQueryService]. Nothing is generated from unprepared positions: a job that would have to is
+ * accepted and waits for the account's preparation to settle.
  *
  * Jobs and the per-account active-job lock are held in memory only and are lost on restart. Pipelines run on
  * [executor].
@@ -104,6 +105,9 @@ class RecurringWeaknessDiscoveryService(
     private val jobs = ConcurrentHashMap<UUID, DiscoveryJobState>()
     private val activeAccountJobs = ConcurrentHashMap<UUID, UUID>()
     private val accountLocks = ConcurrentHashMap<UUID, Any>()
+
+    /** How often a waiting job reads the preparation; shortened by tests. */
+    internal var preparationPollMs = PREPARATION_POLL_MS
 
     private fun lockFor(accountId: UUID) = accountLocks.computeIfAbsent(accountId) { Any() }
 
@@ -130,9 +134,10 @@ class RecurringWeaknessDiscoveryService(
      * Jobs without [initiatorUserId] (guests) get a fresh access token, returned only in this response. A
      * signed-in caller pre-empts (cancels) an active guest-started job for the same account.
      *
+     * If something must be generated and the account's preparation has not settled, the job waits for it in stage
+     * `PREPARING`, without holding a lock, then builds; preparation is started for every position that lacks it.
+     *
      * @throws DiscoveryJobConflictException if another non-terminal job for the account cannot be pre-empted.
-     * @throws PreparationIncompleteException if something must be generated and the account's preparation has not
-     *   settled; preparation is started when it never was, and nothing else changes.
      */
     fun triggerDiscovery(
         account: ChessAccount,
@@ -149,7 +154,7 @@ class RecurringWeaknessDiscoveryService(
             )
         // Checked and registered together, so the depth cannot change between the two.
         synchronized(lockFor(account.id)) {
-            requirePreparation(account.id, request)
+            if (mustAwaitPreparation(account.id, request)) jobState.stage = DiscoveryStage.PREPARING
             register(jobState)
         }
         val initialResponse = toResponse(jobState, includeGuestAccessToken = true)
@@ -180,16 +185,33 @@ class RecurringWeaknessDiscoveryService(
         }
     }
 
-    private fun requirePreparation(
+    /** Whether generation has to wait for the account's preparation; queues what it still lacks. */
+    private fun mustAwaitPreparation(
         accountId: UUID,
         request: RecurringDiscoveryRequest,
-    ) {
+    ): Boolean {
         val progress = preparationService.progress(accountId)
-        if (progress.isSettled) return
-        if (!request.rebuild && targetTypes(request).all { hasReusableSnapshot(accountId, it) }) return
-        if (progress.state == PreparationState.NOT_STARTED) preparationService.prepare(accountId)
-        throw PreparationIncompleteException("Positions are still being prepared; build again when preparation has finished")
+        if (progress.isSettled) return false
+        if (!request.rebuild && targetTypes(request).all { hasReusableSnapshot(accountId, it) }) return false
+        // Also when it runs already: positions a stopped import left without a row would never settle.
+        preparationService.prepare(accountId)
+        return true
     }
+
+    /** Blocks a `PREPARING` job until the account's preparation settles; false if the job was cancelled first. */
+    private fun awaitPreparation(jobState: DiscoveryJobState): Boolean {
+        if (jobState.stage != DiscoveryStage.PREPARING) return true
+        if (!transition(jobState, DiscoveryJobStatus.PROCESSING, DiscoveryStage.PREPARING, 0)) return false
+        while (!preparationService.progress(jobState.accountId).isSettled) {
+            // The latch is released on cancellation, so a cancel does not wait for the next read.
+            if (jobState.completionLatch.await(preparationPollMs, TimeUnit.MILLISECONDS)) return false
+        }
+        return true
+    }
+
+    /** A job still waiting at shutdown would keep its thread polling a closed context. */
+    @PreDestroy
+    internal fun cancelWaitingJobs() = jobs.values.filter { it.stage == DiscoveryStage.PREPARING }.forEach(::markCancelled)
 
     private fun targetTypes(request: RecurringDiscoveryRequest) = request.clusterType?.let { listOf(it) } ?: ClusterType.entries
 
@@ -293,6 +315,7 @@ class RecurringWeaknessDiscoveryService(
         request: RecurringDiscoveryRequest,
     ) {
         try {
+            if (!awaitPreparation(jobState)) return
             if (!transition(jobState, DiscoveryJobStatus.PROCESSING, DiscoveryStage.INITIALIZING, 10)) return
             val outcome = BuildOutcome()
             for ((index, type) in targetTypes(request).withIndex()) {
@@ -492,12 +515,13 @@ class RecurringWeaknessDiscoveryService(
         return job
     }
 
-    /** Logger, the progress reported while each cluster type is generated and the lock polling interval. */
+    /** Logger, the progress reported while each cluster type is generated and the polling intervals. */
     private companion object {
         val logger = LoggerFactory.getLogger(RecurringWeaknessDiscoveryService::class.java)
         const val FIRST_TYPE_PROGRESS = 15
         const val SECOND_TYPE_PROGRESS = 50
         const val LOCK_RETRY_MS = 200L
+        const val PREPARATION_POLL_MS = 3000L
     }
 }
 
@@ -577,10 +601,5 @@ private fun toResponse(
  * Cancelling a finished job is not a conflict: it is a no-op that reports the terminal state.
  */
 class DiscoveryJobConflictException(
-    message: String,
-) : IllegalStateException(message)
-
-/** A build was asked for before the account's preparation settled; mapped to 409 `PREPARATION_INCOMPLETE`. */
-class PreparationIncompleteException(
     message: String,
 ) : IllegalStateException(message)

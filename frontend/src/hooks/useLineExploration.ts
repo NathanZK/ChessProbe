@@ -14,7 +14,7 @@ import { usePuzzleContinuation } from '@/hooks/usePuzzleContinuation';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
 import { errorMessageOf } from '@/utils/errorMessage';
-import { isSeriousMistake, type MoveVerdict } from '@/utils/moveJudgement';
+import { isSeriousMistake, missesForcedMate, type MoveVerdict } from '@/utils/moveJudgement';
 import type { ExplorationMoveFeedback } from '@/components/ChessBoardArea';
 import { Puzzle } from '@/types/puzzle';
 import type { ChallengeSubmissionResult } from '@/components/PuzzleFeedbackPanel';
@@ -704,7 +704,7 @@ export function useLineExploration({
       } else {
         setCalculationFeedback({
           type: 'error',
-          message: `Not strong enough (loses ${formatPawnLoss(res?.evalLoss)}). Try again.`,
+          message: `Not strong enough (${res && missesForcedMate(res) ? 'misses a forced mate' : `loses ${formatPawnLoss(res?.evalLoss)}`}). Try again.`,
         });
       }
     } catch (err: unknown) {

@@ -16,7 +16,6 @@ import com.chessprobe.service.auth.TooManyAuthAttemptsException
 import com.chessprobe.service.auth.UnauthenticatedException
 import com.chessprobe.service.weakness.ClusterSupersededException
 import com.chessprobe.service.weakness.DiscoveryJobConflictException
-import com.chessprobe.service.weakness.PreparationIncompleteException
 import com.chessprobe.web.CsrfException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
@@ -216,13 +215,6 @@ class GlobalExceptionHandler {
         ResponseEntity
             .status(HttpStatus.CONFLICT)
             .body(ErrorResponse(error = "CONFLICT", details = listOf(ex.message ?: "Active job exists")))
-
-    /** 409 `PREPARATION_INCOMPLETE`: a cluster build was asked for while positions are still being prepared. */
-    @ExceptionHandler(PreparationIncompleteException::class)
-    fun handlePreparationIncomplete(ex: PreparationIncompleteException): ResponseEntity<ErrorResponse> =
-        ResponseEntity
-            .status(HttpStatus.CONFLICT)
-            .body(ErrorResponse(error = "PREPARATION_INCOMPLETE", details = listOf(requireNotNull(ex.message))))
 
     /**
      * 409 `DISCOVERY_JOB_CONFLICT` when a discovery trigger finds another active job for the account that

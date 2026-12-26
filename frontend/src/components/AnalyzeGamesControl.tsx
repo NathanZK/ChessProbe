@@ -1,6 +1,9 @@
 import React from 'react';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
+import { ANALYSIS_MIN_TIMES_REACHED } from '@/utils/practiceConstants';
+
+const COVERS = `This covers positions you have reached ${ANALYSIS_MIN_TIMES_REACHED} times or more. To check a whole game, open it in My Games.`;
 
 /** Whether there is nothing for the page to list yet, so the control stands in for its content. */
 export function replacesContent(analysis: AccountAnalysisControl | undefined): boolean {
@@ -8,7 +11,7 @@ export function replacesContent(analysis: AccountAnalysisControl | undefined): b
   return state === 'NOT_ANALYSED' || state === 'NO_GAMES';
 }
 
-/** What the control says and offers: nothing for an account that is fully analysed. */
+/** What the control says and offers about the analysis; a fully analysed account has nothing to do. */
 function contentOf(analysis: AccountAnalysisControl): { message?: string; button?: string } | null {
   const { status, needsToken } = analysis;
   if (needsToken) return { button: 'Analyze my games' };
@@ -37,9 +40,12 @@ export function AnalyzeGamesControl({ analysis, onNavigateImport }: {
   analysis?: AccountAnalysisControl;
   onNavigateImport?: () => void;
 }) {
-  const content = analysis && contentOf(analysis);
-  if (!analysis || !content) return null;
-  const { message, button } = content;
+  if (!analysis) return null;
+  const state = analysis.status?.state;
+  const covers = analysis.needsToken || state === 'NOT_ANALYSED' || state === 'ANALYSED';
+  const content = contentOf(analysis);
+  if (!content && !covers) return null;
+  const { message, button } = content ?? {};
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-body text-on-surface">
       {message && <p role="status">{message}</p>}
@@ -53,6 +59,7 @@ export function AnalyzeGamesControl({ analysis, onNavigateImport }: {
           Go to Import
         </button>
       )}
+      {covers && <p className="w-full text-caption text-on-surface-variant">{COVERS}</p>}
       {analysis.startError && <p role="alert" className="w-full text-caption text-error">{analysis.startError}</p>}
     </div>
   );

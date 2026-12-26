@@ -42,7 +42,8 @@ export function ClusterStaleness({
   const changed = preparation && outdated(types, preparation.depth);
   const games = built && newGames > 0;
   if (!games && !changed) return null;
-  const offer = games || (built && !preparing);
+  // Offered during preparation too: the build then waits for it.
+  const offer = games || built;
   return (
     <div className="flex flex-wrap items-center gap-3 text-caption text-on-surface">
       {games && <span>{`${plural(newGames, 'new game')} since these clusters were built.`}</span>}
