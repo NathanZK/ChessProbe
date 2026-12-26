@@ -17,7 +17,7 @@ This document formalizes the runtime invariants governing ChessProbe across all 
 ---
 
 ### INV-02: Evaluation Context Attribution
-- **Statement**: Engine evaluations are shared across accounts keyed strictly by position identity (the first four FEN fields, `Position.hash`), but weakness ranking, mistake frequencies, and score rates are computed per account. Guest reads calculate statistics on the shared `ChessAccount` resolved by username.
+- **Statement**: Engine evaluations are shared across accounts keyed strictly by position identity (the first four FEN fields, the en-passant square only where a pawn can capture there, `Position.hash`), but weakness ranking, mistake frequencies, and score rates are computed per account. Guest reads calculate statistics on the shared `ChessAccount` resolved by username.
 - **Scope & Applicability**: J01, J04, J05, J09, `EngineAnalysisOrchestrator`, `ObjectiveWeaknessAnalyzer`.
 - **Failure Mode & Violation Impact**: Inverted mistake calculations or cross-account pollution where one player's blunder profile mutates another player's weakness ranking.
 - **Current Verification Method**:
@@ -139,7 +139,7 @@ This document formalizes the runtime invariants governing ChessProbe across all 
 ---
 
 ### INV-13: Immutable Cluster Snapshot per Build
-- **Statement**: Each Weakness Library build writes a new snapshot per cluster type; once active, a snapshot's clusters and assignments are not changed. Later builds reuse the active snapshot, a rebuild replaces it with a new one, and importing or analysing games neither changes it nor starts a build. Each cluster type is promoted on its own, and is judged by the preparation verdicts of its snapshot's configuration. Progress is computed over the current snapshot's members.
+- **Statement**: Each Weakness Library build writes a new snapshot per cluster type; once active, a snapshot's clusters and assignments are not changed. Later builds reuse the active snapshot, a rebuild replaces it with a new one, and importing or analysing games neither changes it nor starts a build. Each cluster type is promoted on its own, and is judged by the preparation verdicts of its snapshot's configuration, less the mistakes that an analysis deeper than the preparation has looked at and not confirmed (F201). Progress is computed over the current snapshot's members.
 - **Scope & Applicability**: J01, J02, J13, `RecurringWeaknessDiscoveryService`, `PositionClusteringService`.
 - **Failure Mode & Violation Impact**: Weaknesses changing under the user between rebuilds, or practice and Progress pointing at clusters that silently changed.
 - **Current Verification Method**:

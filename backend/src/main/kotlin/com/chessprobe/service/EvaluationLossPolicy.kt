@@ -50,6 +50,15 @@ object EvaluationLossPolicy {
     /** Lowest loss that is an [EvaluationLossSeverity.BLUNDER]. */
     const val THRESHOLD_BLUNDER = 1.50
 
+    /** The most a move costs, in pawns, when the player still wins easily: a much longer mate, or no mate in sight. */
+    private const val LONGEST_MATE_LOSS = 0.50
+
+    /**
+     * From here a lost mate costs no more than a long one. Whether a search sees a far mate or a score this high is
+     * chance, so the two must not be judged apart.
+     */
+    private const val STILL_WINNING_CP = 1000
+
     /**
      * Classifies a pawn evaluation loss. A missing (null), non-finite (NaN, infinite) or negative loss is
      * `UNEVALUATED`.
@@ -109,7 +118,9 @@ object EvaluationLossPolicy {
     ): Double? {
         val bestCp = bestScore.cp ?: return null
         val moveCp = moveScore.cp ?: return null
-        return maxOf(0.0, (bestCp - moveCp) / 100.0)
+        val loss = maxOf(0.0, (bestCp - moveCp) / 100.0)
+        // The same whether the search saw the best move's mate or only a very large score.
+        return if (moveCp >= STILL_WINNING_CP) minOf(LONGEST_MATE_LOSS, loss) else loss
     }
 
     private fun computeWinningMateLoss(
@@ -121,12 +132,16 @@ object EvaluationLossPolicy {
                 if (moveScore.mate <= bestMate) {
                     0.0
                 } else {
-                    minOf(0.50, (moveScore.mate - bestMate) * 0.10)
+                    minOf(LONGEST_MATE_LOSS, (moveScore.mate - bestMate) * 0.10)
                 }
             }
             moveScore.mate == null -> {
                 val moveCp = moveScore.cp ?: return null
-                (8.0 + maxOf(0.0, 5.0 - moveCp / 100.0)).coerceIn(8.0, 15.0)
+                if (moveCp >= STILL_WINNING_CP) {
+                    LONGEST_MATE_LOSS
+                } else {
+                    (8.0 + maxOf(0.0, 5.0 - moveCp / 100.0)).coerceIn(8.0, 15.0)
+                }
             }
             moveScore.mate < 0 -> {
                 val d = abs(moveScore.mate)

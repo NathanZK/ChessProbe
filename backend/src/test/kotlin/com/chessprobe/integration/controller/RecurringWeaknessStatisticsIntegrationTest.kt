@@ -1,6 +1,7 @@
 package com.chessprobe.integration.controller
 
 import com.chessprobe.domain.ChessAccount
+import com.chessprobe.domain.EngineAnalysis
 import com.chessprobe.domain.MoveEvaluation
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.clustering.ClusterType
@@ -103,6 +104,57 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         assertEquals("INSUFFICIENT_EVIDENCE", card.path("classification").asText())
         listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage", "description")
             .forEach { assertTrue(card.path(it).isNull, it) }
+    }
+
+    @Test
+    fun `a mistake the deeper analysis rejects counts nowhere, and one it confirms keeps its loss`() {
+        val owner = owner()
+        val withdrawn = position()
+        val confirmed = position()
+        val incomparable = position()
+        val snapshot = snapshot(owner.account)
+        listOf(withdrawn, confirmed, incomparable).forEach {
+            occurrence(game(owner.account), it)
+            verdicts(it, mapOf("e4" to 2.0))
+        }
+        val cluster = cluster(snapshot, listOf(withdrawn, confirmed, incomparable))
+        assertEquals(3, weaknesses(owner.account).single().path("mistakePositionCount").asInt())
+
+        analysis(withdrawn, mapOf("e4" to 0.1))
+        analysis(confirmed, mapOf("e4" to 0.4))
+        // A move that cannot be compared is stored without a loss.
+        engineAnalysisRepository.save(
+            EngineAnalysis(position = incomparable, depth = 16, bestMove = "d4").apply {
+                moveEvaluations.add(MoveEvaluation(engineAnalysis = this, move = "e4", evalLossFromBest = null))
+            },
+        )
+
+        val card = weaknesses(owner.account).single()
+        assertEquals(1, card.path("mistakePositionCount").asInt())
+        assertEquals(1, card.path("playedWellPositionCount").asInt())
+        assertEquals(1, card.path("unevaluatedPositionCount").asInt())
+        assertEquals(1, card.path("playablePositionCount").asInt())
+        val path = "/api/weaknesses/recurring/${cluster.id}/positions?accountId=${owner.account.id}"
+        val listed = json(exchange(path, owner = owner.session))
+        assertEquals(listOf(confirmed.id.toString()), listed.path("positions").map { it.path("positionId").asText() })
+        assertEquals("BLUNDER", listed.path("positions")[0].path("headlineBand").asText())
+    }
+
+    @Test
+    fun `a shallower analysis does not overrule clusters prepared at a greater depth`() {
+        val owner = owner()
+        val position = position()
+        occurrence(game(owner.account), position)
+        verdicts(position, mapOf("e4" to 2.0))
+        analysis(position, mapOf("e4" to 0.1))
+        val snapshot = snapshot(owner.account, preparationDepth = 20)
+        val cluster = cluster(snapshot, listOf(position))
+
+        val card = weaknesses(owner.account).single()
+        assertEquals(1, card.path("mistakePositionCount").asInt())
+        assertEquals(0, card.path("playablePositionCount").asInt())
+        val path = "/api/weaknesses/recurring/${cluster.id}/positions?accountId=${owner.account.id}"
+        assertEquals(1, json(exchange(path, owner = owner.session)).path("positions").size())
     }
 
     @Test

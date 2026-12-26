@@ -141,6 +141,9 @@ A desktop install holds the user's only copy of their data, so `DesktopMigration
   for dangling references afterwards. With enforcement on, the table rebuild SQLite needs for a constraint
   change would cascade-delete every row referring to the rebuilt table, inside a migration that reports
   success.
+- An upgrade that needs the application's own rules is a Flyway Java migration in `com.chessprobe.desktop`:
+  `OneRowPerPositionMigration` (version 3) recomputes position hashes, merges rows of one position and corrects
+  stored losses.
 - If the upgrade fails or leaves a dangling reference, the database is restored from the copy and start-up
   stops with a message saying so.
 

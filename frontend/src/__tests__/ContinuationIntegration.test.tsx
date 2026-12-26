@@ -457,14 +457,14 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
 
     // Selected candidate Ba4 renders move, eval loss, and plies badge, but conceals continuation moves
     expect(screen.getByText(/Ba4/)).toBeInTheDocument();
-    expect(screen.getByText(/— 0\.00 pawns/)).toBeInTheDocument();
+    expect(screen.getAllByText('(as good as the best)')[0]).toBeInTheDocument();
     expect(screen.getAllByText('+1 move')).toHaveLength(2);
     expect(screen.queryByText(/Nf6/)).not.toBeInTheDocument();
     expect(screen.queryByText(/O-O/)).not.toBeInTheDocument();
 
     // Multi-ply alternative continuation renders candidate move, eval loss, and plies badge, but conceals continuation moves
     expect(screen.getByText(/Bxc6/)).toBeInTheDocument();
-    expect(screen.getByText(/— 0\.15 pawns/)).toBeInTheDocument();
+    expect(screen.getByText('(loses 0.15 pawns)')).toBeInTheDocument();
     expect(screen.getAllByText('+1 move')).toHaveLength(2);
     expect(screen.queryByText(/dxc6/)).not.toBeInTheDocument();
 
@@ -474,7 +474,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
 
     // Quiet candidate renders Quiet badge and eval loss
     expect(screen.getByText(/d3/)).toBeInTheDocument();
-    expect(screen.getByText(/— 0\.35 pawns/)).toBeInTheDocument();
+    expect(screen.getByText('(loses 0.35 pawns)')).toBeInTheDocument();
     expect(screen.getByText(/Quiet/i)).toBeInTheDocument();
 
     // User can select alternative line

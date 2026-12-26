@@ -315,12 +315,30 @@ describe('practising a weakness that has no engine answer yet', () => {
     const opened = await press();
     expect(await screen.findByText('The engine is busy. Try again in a few seconds.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Practice' }));
-    expect(await screen.findByText(/Deeper analysis did not confirm its costliest mistakes/)).toBeInTheDocument();
+    expect(await screen.findByText(/The analysis for practice did not confirm its costliest mistakes/)).toBeInTheDocument();
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('says that the weakness is no longer one when the analysis leaves too few mistakes', async () => {
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([]);
+    vi.mocked(api.analyzePosition).mockImplementation(async () => {
+      vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster({ classification: 'INSUFFICIENT_EVIDENCE', mistakePositionCount: 9 })]);
+    });
+    await press();
+    expect(await screen.findByText(/Too few are left to call it a weakness/)).toBeInTheDocument();
+    expect(screen.queryByText(/did not confirm its costliest mistakes/)).not.toBeInTheDocument();
   });
 });
 
 describe('variations', () => {
+  it('does not call a mistake withdrawn when costlier ones only pushed it past the pages read', async () => {
+    vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row()])).mockResolvedValue({ ...page([row({ positionId: 'p2' })]), totalElements: 30, hasNext: true });
+    const dialog = await variations();
+    fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
+    await waitFor(() => expect(api.fetchRecurringWeaknesses).toHaveBeenCalledTimes(2));
+    expect(dialog.queryByText(/no longer counts/)).not.toBeInTheDocument();
+  });
+
   it('counts mistakes, what is hidden and the near-copies, and analyses before practice', async () => {
     vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row()])).mockResolvedValue(page([row({ practisable: true })]));
     let finish = () => {};
@@ -344,7 +362,17 @@ describe('variations', () => {
     vi.mocked(api.getClusterPositions).mockResolvedValue(page([row()]));
     const dialog = await variations();
     fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
-    expect(await dialog.findByText('Deeper analysis did not confirm a mistake here, so there is nothing to practise.')).toBeInTheDocument();
+    expect(await dialog.findByText('The analysis for practice did not confirm a mistake here, so there is nothing to practise.')).toBeInTheDocument();
+  });
+
+  it('says that a withdrawn mistake no longer counts, and reads the counts again', async () => {
+    vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row(), row({ positionId: 'p2' })])).mockResolvedValue(page([row({ positionId: 'p2' })]));
+    const dialog = await variations();
+    fireEvent.click((await dialog.findAllByRole('button', { name: 'Analyse to practise' }))[0]);
+    const notice = await dialog.findByText('Deeper analysis did not confirm that mistake, so it no longer counts.');
+    expect(notice).toHaveFocus();
+    expect(dialog.getAllByRole('button', { name: 'Analyse to practise' })).toHaveLength(1);
+    await waitFor(() => expect(api.fetchRecurringWeaknesses).toHaveBeenCalledTimes(2));
   });
 
   it('keeps the dialog open on a failed analysis', async () => {
