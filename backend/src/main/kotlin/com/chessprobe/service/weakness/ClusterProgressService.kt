@@ -8,6 +8,7 @@ import com.chessprobe.dto.ClusterProgressPoint
 import com.chessprobe.dto.ClusterProgressResponse
 import com.chessprobe.dto.ClusterProgressRow
 import com.chessprobe.dto.ProgressIntervalState
+import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
 import com.chessprobe.repository.PuzzleSchedulingEventRepository
 import com.chessprobe.repository.SolvedPuzzle
@@ -43,6 +44,7 @@ class ClusterProgressService(
     private val occurrenceRepository: PositionOccurrenceRepository,
     private val eventRepository: PuzzleSchedulingEventRepository,
     private val checkReader: PositionCheckReader,
+    private val analysisRepository: EngineAnalysisRepository,
 ) {
     /**
      * One row per cluster of the active snapshots with a solved member, largest absolute change first, null change
@@ -163,6 +165,7 @@ class ClusterProgressService(
                 Cluster(
                     snapshot.clusterType,
                     checkReader.effectiveHash(snapshot.configHash),
+                    snapshot.preparationDepth,
                     assigned.mapTo(mutableSetOf()) { it.id.positionId },
                 )
             }
@@ -190,11 +193,11 @@ class ClusterProgressService(
         val rows = occurrenceRepository.findProgressRows(account.id, positionIds)
         val playedMoves =
             rows.groupBy { it.positionId }.mapValues { (_, played) -> played.mapTo(mutableSetOf()) { it.movePlayed } }
+        val analyses = analysisRepository.findByPositionIdInWithMoveEvaluations(positionIds).associateBy { it.position.id }
         val checks =
             clusters.values
-                .map { it.configHash }
-                .distinct()
-                .associateWith { checkReader.read(it, playedMoves) }
+                .associate { it.configHash to it.preparationDepth }
+                .mapValues { (hash, depth) -> checkReader.read(hash, depth, playedMoves, analyses) }
         val byPosition = rows.groupBy { it.positionId }
         return clusters.mapValues { (_, cluster) ->
             cluster.positionIds.flatMap { byPosition[it].orEmpty() }.map {
@@ -289,6 +292,7 @@ class ClusterProgressService(
     private class Cluster(
         val type: ClusterType,
         val configHash: String,
+        val preparationDepth: Int?,
         val positionIds: Set<UUID>,
     )
 

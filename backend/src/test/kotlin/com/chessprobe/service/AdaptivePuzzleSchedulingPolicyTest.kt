@@ -196,6 +196,32 @@ class AdaptivePuzzleSchedulingPolicyTest {
     }
 
     @Test
+    fun `a missed puzzle moves up although its retries were solved in the same session`() {
+        val drill = listOf(at(SchedulingEventType.FAILED, 30), at(SchedulingEventType.SOLVED, 29), at(SchedulingEventType.SOLVED, 10))
+
+        assertEquals(10.5, policy.schedule(10.0, position, drill, now), 0.001)
+
+        val missed = Candidate(position, 4.0, drill)
+        val solvedFirstTime =
+            Candidate(UUID.fromString("00000000-0000-0000-0000-000000000004"), 5.0, listOf(at(SchedulingEventType.SOLVED, 20)))
+        assertEquals(listOf(missed, solvedFirstTime), policy.order(listOf(solvedFirstTime, missed), now))
+    }
+
+    @Test
+    fun `a puzzle solved in a later session or before its miss cools down again`() {
+        val laterSession = listOf(at(SchedulingEventType.FAILED, 60 * 24), at(SchedulingEventType.SOLVED, 0))
+        val solvedThenMissed = listOf(at(SchedulingEventType.SOLVED, 30), at(SchedulingEventType.FAILED, 10))
+
+        assertEquals(8.5, policy.schedule(10.0, position, laterSession, now), 0.001)
+        assertEquals(8.5, policy.schedule(10.0, position, solvedThenMissed, now), 0.001)
+    }
+
+    private fun at(
+        type: SchedulingEventType,
+        minutesAgo: Long,
+    ) = event(type, now.minus(Duration.ofMinutes(minutesAgo)))
+
+    @Test
     fun `schedule clamps negative accumulated score to zero floor`() {
         val score =
             policy.schedule(

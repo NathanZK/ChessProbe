@@ -3,7 +3,6 @@ package com.chessprobe.service
 import com.chessprobe.dto.MoveEvaluationResponse
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionRepository
-import com.chessprobe.similarity.PositionDocument
 import com.github.bhlangonijr.chesslib.Board
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -108,7 +107,7 @@ class MoveEvaluationService(
         move: String,
     ): MoveEvaluationResponse? {
         val position =
-            positionRepository.findByHash(GameParserService.generateHash(PositionDocument.canonicalizeFen(fen)))
+            positionRepository.findByHash(GameParserService.generateHash(fen))
                 ?: return null
         val analysis = engineAnalysisRepository.findByPositionIdWithMoveEvaluations(position.id) ?: return null
         val bestMove = analysis.bestMove ?: return null

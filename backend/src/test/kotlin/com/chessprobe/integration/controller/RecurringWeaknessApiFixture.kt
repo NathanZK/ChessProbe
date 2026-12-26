@@ -297,6 +297,7 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
         type: ClusterType = ClusterType.STRUCTURAL,
         completedAt: Instant = Instant.now(),
         configHash: String? = null,
+        preparationDepth: Int? = null,
     ): PositionClusterSnapshot =
         snapshotRepository.save(
             PositionClusterSnapshot(
@@ -307,6 +308,7 @@ abstract class RecurringWeaknessApiFixture : AbstractIntegrationTest() {
                 totalPositions = 10,
                 completedAt = completedAt,
                 configHash = configHash,
+                preparationDepth = preparationDepth,
             ),
         )
 

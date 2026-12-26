@@ -14,6 +14,7 @@ import { usePuzzleContinuation } from '@/hooks/usePuzzleContinuation';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
 import { errorMessageOf } from '@/utils/errorMessage';
+import { gameEndingAt } from '@/utils/gameEnding';
 import { isSeriousMistake, missesForcedMate, type MoveVerdict } from '@/utils/moveJudgement';
 import type { ExplorationMoveFeedback } from '@/components/ChessBoardArea';
 import { Puzzle } from '@/types/puzzle';
@@ -256,10 +257,11 @@ export function useLineExploration({
     }
   }, [evalEntry, onUpdateEval]);
 
-  const isOpponentTurnAt = (fen: string): boolean => {
+  /** Whether ChessProbe has a move to play in `fen`: it is the opponent's turn and the game is not over. */
+  const canReplyAt = (fen: string): boolean => {
     const isWhiteTurn = fen.split(' ')[1] === 'w';
     const isUserWhite = activePuzzle?.playerColor === 'WHITE';
-    return isWhiteTurn !== isUserWhite;
+    return isWhiteTurn !== isUserWhite && !gameEndingAt(fen);
   };
 
   const handleExplorationPlayModeChange = (mode: ExplorationPlayMode) => {
@@ -277,7 +279,7 @@ export function useLineExploration({
       setRequestedContinuationFen(undefined);
     } else if (activePuzzle && currentBoardFen) {
       const isHeld = isSeriousMistake(explorationFeedbackByFen[currentBoardFen]?.type);
-      setRequestedContinuationFen(!isHeld && isOpponentTurnAt(currentBoardFen) ? currentBoardFen : undefined);
+      setRequestedContinuationFen(!isHeld && canReplyAt(currentBoardFen) ? currentBoardFen : undefined);
     }
   };
 
@@ -321,7 +323,7 @@ export function useLineExploration({
   ) => {
     if (explorationPlayMode === 'CHESSPROBE') {
       // Only ask ChessProbe to reply when an accepted move handed the turn to the opponent.
-      const wantsReply = !isSeriousMistake(feedback?.verdict) && isOpponentTurnAt(nextFen);
+      const wantsReply = !isSeriousMistake(feedback?.verdict) && canReplyAt(nextFen);
       setRequestedContinuationFen(wantsReply ? nextFen : undefined);
       setIsReplyHeld(wantsReply);
     } else {
@@ -383,7 +385,7 @@ export function useLineExploration({
     // What an earlier exploration said about a position says nothing about this one.
     setExplorationFeedbackByFen({});
 
-    if (initialMode === 'CHESSPROBE' && baselineFen && isOpponentTurnAt(baselineFen)) {
+    if (initialMode === 'CHESSPROBE' && baselineFen && canReplyAt(baselineFen)) {
       setRequestedContinuationFen(baselineFen);
     } else {
       setRequestedContinuationFen(undefined);

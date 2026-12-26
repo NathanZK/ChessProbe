@@ -6,6 +6,7 @@ import com.chessprobe.domain.Position
 import com.chessprobe.domain.PositionOccurrence
 import com.chessprobe.repository.PositionOccurrenceRepository
 import com.chessprobe.repository.PositionRepository
+import com.chessprobe.similarity.PositionDocument
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.move.MoveList
 import com.github.bhlangonijr.chesslib.pgn.PgnHolder
@@ -543,24 +544,15 @@ class GameParserService(
         private val MOVE_TEXT_SEPARATOR = Regex("""\r?\n[ \t]*\r?\n""")
 
         /**
-         * Extracts the core structural components of a FEN string (piece placement, active color, castling, and en passant)
-         * and computes a SHA-256 hash. This cleanly deduplicates transpositions while retaining strict chess rules.
+         * Computes a SHA-256 hash of what identifies a position ([PositionDocument.canonicalizeFen]: piece placement,
+         * active color, castling, and en passant where it can be played). This cleanly deduplicates transpositions while retaining strict chess rules.
          * Note: Time controls and half-move/full-move clocks are explicitly ignored.
          *
          * @param fen The raw standard FEN string to hash.
          * @return A 64-character hex string representing the SHA-256 hash.
          */
         fun generateHash(fen: String): String {
-            // A FEN string is space-separated:
-            // [piece placement] [active color] [castling] [en passant] [halfmove] [fullmove]
-            // The first 4 parts uniquely identify the legal board state.
-            val parts = fen.split(" ")
-            val cleanedFen =
-                if (parts.size >= 4) {
-                    "${parts[0]} ${parts[1]} ${parts[2]} ${parts[3]}"
-                } else {
-                    fen
-                }
+            val cleanedFen = PositionDocument.canonicalizeFen(fen)
 
             // Apply SHA-256 hashing to ensure a fixed-length, indexed identifier
             val digest = java.security.MessageDigest.getInstance("SHA-256")

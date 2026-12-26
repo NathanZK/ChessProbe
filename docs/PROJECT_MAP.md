@@ -16,6 +16,7 @@ Where things live, so a task can start at the right file. For how they fit toget
 | `.github/workflows/` | `ci.yml` is the main gate |
 | `website/` | Public landing page |
 | `.claude/skills/chessprobe-customer/` | `/chessprobe-customer`: uses the desktop app as a player and reports where it fails them |
+| `.claude/skills/chessprobe-low-bandwidth/`, `.claude/agents/low-bandwidth-learner.md` | `/chessprobe-low-bandwidth`: what the app costs a tired or interrupted player; builds on `chessprobe-customer` |
 
 ## Documents
 

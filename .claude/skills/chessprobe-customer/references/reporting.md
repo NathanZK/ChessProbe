@@ -12,6 +12,15 @@ Ask in this order and stop at the first yes.
 
 A finding needs a second, independent occurrence or an exact repeat. Seen once and not again: list it as "seen once". Your own slip (a misread board, a wrong selector, a press before the page was ready) is not a finding, so rule that out first.
 
+**Rule out the setup as well.** These looked like defects of the app and were not:
+
+| It seemed that | Because | Check |
+|---|---|---|
+| the app forgot the player's place after a restart | another ChessProbe held its port, so it opened without its saved state | `start` printed no WARNING; repeat with one app running |
+| Progress counted practice that never happened | the copy already held practice by its owner | what the copy held before you began |
+| a button did nothing | the code pressed another element, or the board was read from the wrong side | the screenshot after the press |
+| a wait was long | other work on the computer | time it again when it is quiet |
+
 ## Severity
 
 How often a player meets it, how hard it is to get past, and whether it keeps happening.

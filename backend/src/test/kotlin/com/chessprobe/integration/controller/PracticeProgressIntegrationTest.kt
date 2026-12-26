@@ -398,6 +398,20 @@ class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
     }
 
     @Test
+    fun `a mistake the deeper analysis rejects is no mistake in Progress either`() {
+        val owner = owner()
+        val position = position().also { verdicts(it, mapOf("blun" to 2.0)) }
+        cluster(snapshot(owner.account), listOf(position))
+        play(owner.account, position, -1, "blun")
+        solve(owner, position)
+        assertEquals(100.0, clusterRows(owner).single().number("rateBefore"))
+
+        analysis(position, mapOf("blun" to 0.1))
+
+        assertEquals(0.0, clusterRows(owner).single().number("rateBefore"))
+    }
+
+    @Test
     fun `the detail reports the baseline and one point per solve`() {
         val owner = owner()
         val position = analysed()
