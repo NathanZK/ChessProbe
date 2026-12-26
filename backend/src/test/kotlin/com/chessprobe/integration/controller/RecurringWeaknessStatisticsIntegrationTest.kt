@@ -73,6 +73,7 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
                 "criticality",
                 "timeControlDecisionStats",
                 "playablePositionCount",
+                "traits",
                 "results",
                 "formatBreakdown",
             ),

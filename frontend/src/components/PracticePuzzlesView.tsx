@@ -7,6 +7,7 @@ import type { TabType } from '@/components/Header';
 import { TAB_NAMES } from '@/utils/tabNames';
 import type { PositionExplorationStart } from '@/components/ExplorePositionModal';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { DrillResult } from './PracticeResult';
 import { AccountNeeded } from './BoardCardGrid';
 import { NOTICE_PANEL, NOTICE_PRIMARY_BUTTON } from './StatusBanner';
 import { EvalBar } from '@/components/EvalBar';
@@ -65,8 +66,8 @@ export type PracticePuzzlesViewProps = {
   sessionGatePromise: Promise<boolean>;
   sessionGateOpen: boolean;
   onNavigateTab: (tab: TabType) => void;
-  /** Leaves practice for the page that opened it. */
-  onReturnToTab?: (tab: TabType) => void;
+  /** Leaves practice for the page that opened it, with the result when one weakness's queue was finished. */
+  onReturnToTab?: (tab: TabType, result?: DrillResult) => void;
   /** Opens Similar Positions for the position on the board, leaving out the game it came from. */
   onFindSimilar?: (fen: string, excludeGameId?: string) => void;
   /** A linked "Explore a position" to restore once, given only after the account has settled (F151). */
@@ -88,6 +89,8 @@ type OneOff = Opened & {
   opener: TabType | null;
   list: Puzzle[];
   scoped?: boolean;
+  /** Whether each answered puzzle of a scoped queue was solved at its first answer, by puzzle id. */
+  firstAnswers?: Record<string, boolean>;
   /** Restored from the link: history may hold nothing to go back to, so the way back opens the page. */
   restored?: boolean;
 };
@@ -950,7 +953,7 @@ export function PracticePuzzlesView({
   /** The account whose saved place has been restored: only its first queue starts anywhere but the top. */
   const restoredQueueRef = React.useRef<string | null>(null);
   /** When the clusters behind this queue were built; undefined when it could not be read. */
-  const builtAtRef = React.useRef<Promise<string | null | undefined>>(Promise.resolve(undefined));
+  const builtAtRef = React.useRef<Promise<string | undefined>>(Promise.resolve(undefined));
 
   const [isBoardFlipped, setIsBoardFlipped] = useState<boolean>(false);
   const [timerMode, setTimerMode] = useState<TimerMode>('STOPWATCH');
@@ -1256,7 +1259,8 @@ export function PracticePuzzlesView({
   const readBuiltAt = React.useCallback(
     () =>
       fetchClusterFreshness(activeAccountId, activeAccountId ? undefined : activeUsername).then(
-        (freshness) => freshness?.completedAt,
+        // Every type's time: a rebuild cancelled halfway has replaced one type, which the shared time does not show.
+        (freshness) => freshness && [freshness.completedAt, ...Object.values(freshness.types).map((type) => type.completedAt)].join(' '),
         () => undefined
       ),
     [activeAccountId, activeUsername]
@@ -1323,15 +1327,23 @@ export function PracticePuzzlesView({
   }, [activeUsername, activeAccountId, puzzleReloadToken, puzzleContextKey, sessionGatePromise, readBuiltAt, openQueued]);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
-  /** After a move in the queue: clusters rebuilt since it was read restart it. */
-  const checkRebuilt = async () => {
+  /** After a move in the queue, or on coming back to it: clusters rebuilt since it was read restart it. */
+  const checkRebuilt = React.useCallback(async () => {
     const seq = puzzleLoadSeqRef.current;
     const before = await builtAtRef.current;
     const after = await readBuiltAt();
     if (seq !== puzzleLoadSeqRef.current || before === undefined || after === undefined || before === after) return;
     setRebuilt(true);
     startPass();
-  };
+  }, [readBuiltAt, startPass]);
+
+  const wasAwayRef = React.useRef(hidden);
+  React.useEffect(() => {
+    const cameBack = wasAwayRef.current && !hidden;
+    wasAwayRef.current = hidden;
+    // An empty queue is already read again on coming back.
+    if (cameBack && !emptyReason) void checkRebuilt();
+  }, [hidden, emptyReason, checkRebuilt]);
 
   /** A missed puzzle comes back at the end of its weakness, in whichever queue it was answered. */
   const requeueMissed = (puzzle: Puzzle) => {
@@ -1345,6 +1357,16 @@ export function PracticePuzzlesView({
     };
     setOneOff(requeueScoped);
     setParked(requeueScoped);
+  };
+
+  /** Only a puzzle's first answer counts towards the result of its weakness. */
+  const noteFirstAnswer = ({ puzzleId }: Puzzle, solved: boolean) => {
+    const noted = (practice: OneOff | null) =>
+      practice?.scoped && practice.list.some((item) => item.puzzleId === puzzleId)
+        ? { ...practice, firstAnswers: { [puzzleId]: solved, ...practice.firstAnswers } }
+        : practice;
+    setOneOff(noted);
+    setParked(noted);
   };
 
   // Each position is a new set of controls, so focus is put back on the Prev / Next Puzzle button that was used.
@@ -1377,7 +1399,15 @@ export function PracticePuzzlesView({
     const { list, scoped, opener } = oneOff;
     if (scoped && oneOff.index + delta >= list.length) {
       // Done: the same way back as the button.
-      if (opener) onReturnToTab?.(opener);
+      const answers = Object.values(oneOff.firstAnswers ?? {});
+      const solvedCount = answers.filter(Boolean).length;
+      if (opener) {
+        onReturnToTab?.(opener, {
+          solved: solvedCount,
+          missed: answers.length - solvedCount,
+          total: new Set(list.map((item) => item.puzzleId)).size,
+        });
+      }
       return;
     }
     const index = (oneOff.index + delta + list.length) % list.length;
@@ -1398,7 +1428,7 @@ export function PracticePuzzlesView({
   // One list, keyed, so a position keeps its state while it moves between being open and set aside.
   const sessions: Opened[] = [queued, oneOff, parked].filter((item): item is Opened => item !== null);
 
-  const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt.</p>;
+  const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt and renumbered.</p>;
   const toLibrary: [string, () => void] = ['Go to Weakness Library', () => onNavigateTab('weaknesses')];
   const toImport: [string, () => void] = ['Import Your Games Now', () => onNavigateTab('import')];
 
@@ -1505,6 +1535,7 @@ export function PracticePuzzlesView({
               comesBack={inQueue || scoped}
               attempts={attempts}
               onAnswer={(attempt, move) => {
+                noteFirstAnswer(opened.puzzle, attempt.solved);
                 if (!attempt.solved) requeueMissed(opened.puzzle);
                 const context = contextFor(opened.puzzle);
                 if (context) void attempts.submit(attempt, move, context);

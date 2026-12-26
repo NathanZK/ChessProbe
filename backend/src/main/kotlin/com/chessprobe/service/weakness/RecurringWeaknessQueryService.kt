@@ -59,6 +59,7 @@ class RecurringWeaknessQueryService(
     private val gameReviewReader: GameReviewReader,
     private val checkReader: PositionCheckReader,
     private val preparedCorpus: PreparedCorpus,
+    private val traitReader: WeaknessTraitReader,
 ) {
     /**
      * Every cluster of the account's active snapshots the account has played, both types unless [clusterType] is
@@ -72,9 +73,9 @@ class RecurringWeaknessQueryService(
     fun getRecurringWeaknesses(
         account: ChessAccount,
         clusterType: ClusterType? = null,
-    ): List<RecurringWeaknessResponse> = loadRanked(account, clusterType).clusters.map { it.weakness }
+    ): List<RecurringWeaknessResponse> = traitReader.describe(loadRanked(account, clusterType).clusters)
 
-    /** [getRecurringWeaknesses] with the occurrences and analyses behind it; same queries and order. */
+    /** [getRecurringWeaknesses] without traits, with the occurrences and analyses behind it; same order. */
     internal fun loadRanked(
         account: ChessAccount,
         clusterType: ClusterType? = null,
@@ -112,23 +113,24 @@ class RecurringWeaknessQueryService(
             clusters.mapNotNull { cluster ->
                 val occurrences = occurrencesByCluster[cluster.id] ?: return@mapNotNull null
                 val snapshot = snapshotsById.getValue(cluster.snapshotId)
-                val checks = checksByHash.getValue(checkReader.effectiveHash(snapshot.configHash))
+                val configHash = checkReader.effectiveHash(snapshot.configHash)
+                val checks = checksByHash.getValue(configHash)
                 val profile = communityWeaknessService.profileCommunity(cluster, occurrences, checks, account.username)
                 val byPosition = occurrences.groupBy { it.position.id }
                 val practisable =
                     byPosition
                         .filter { (id, played) -> isPractisable(checks.getValue(id), played, analyses[id]) }
                         .keys
+                val mistakes = mistakesInOrder(byPosition, checks).map { (_, played) -> played.first() }
                 val weakness =
                     toWeaknessResponse(
                         profile = profile,
                         snapshot = snapshot,
                         // The first row of the positions list, or the newest position when it lists none.
-                        representativeFen =
-                            (firstMistake(byPosition, checks) ?: occurrences.first()).position.fen,
+                        representativeFen = (mistakes.firstOrNull() ?: occurrences.first()).position.fen,
                         playablePositionCount = practisable.size,
                     )
-                RankedCluster(weakness, occurrences, practisable)
+                RankedCluster(weakness, occurrences, practisable, mistakes, configHash)
             }
         return RankedWeaknesses(ranked.sortedWith(compareBy(RANKING) { it.weakness }), analyses)
     }
@@ -312,11 +314,16 @@ class RecurringWeaknessQueryService(
     }
 }
 
-/** One listed cluster, every occurrence of its member positions (newest first) and its practisable positions. */
+/**
+ * One listed cluster, every occurrence of its member positions (newest first), its practisable positions, the newest
+ * occurrence of each mistake position (most costly first) and the configuration its evidence was judged under.
+ */
 internal class RankedCluster(
     val weakness: RecurringWeaknessResponse,
     val occurrences: List<PositionOccurrence>,
     val practisable: Set<UUID>,
+    val mistakes: List<PositionOccurrence>,
+    val configHash: String,
 )
 
 /** The account's clusters in ranking order, with their member positions' analyses by position id. */
@@ -353,11 +360,6 @@ private fun mistakesInOrder(
                         .game.playedAt ?: Instant.MIN
                 }.thenBy { it.first.toString() },
         )
-
-private fun firstMistake(
-    byPosition: Map<UUID, List<PositionOccurrence>>,
-    checks: Map<UUID, PositionCheck>,
-): PositionOccurrence? = mistakesInOrder(byPosition, checks).firstOrNull()?.second?.first()
 
 private const val NEAR_COPY_PLIES = 4
 
