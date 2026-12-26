@@ -292,6 +292,8 @@ export const DEFAULT_MOCK_PUZZLE_WEAKNESS = {
   criticality: 'MISTAKE',
   puzzleCount: 1,
   indexInWeakness: 1,
+  mistakePositionPercentage: 66.7,
+  checkedPositionCount: 3,
 };
 
 export const WEAKNESS_BACKED_MOCK_PUZZLE = {
@@ -933,12 +935,16 @@ export async function setupJourneyApiMocks(
       });
       return;
     }
+    // Speeds are matched as the backend does: any case, and Classical includes Standard.
+    const speed = new URL(route.request().url()).searchParams.get('timeControl');
+    const speeds = speed === 'CLASSICAL' ? ['CLASSICAL', 'STANDARD'] : [speed];
+    const matching = speed ? games.filter((game) => speeds.includes(String(game.timeControl).toUpperCase())) : games;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        content: games,
-        totalElements: games.length,
+        content: matching,
+        totalElements: matching.length,
         totalPages: 1,
         number: 0,
         size: 20,

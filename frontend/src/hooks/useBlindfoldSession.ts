@@ -11,9 +11,19 @@ import {
   type BlindfoldPlayerColor,
 } from '@/utils/blindfoldGameState';
 import { moveEvaluationService } from '@/services/continuationService';
-import { classifyEvaluationLoss, EVALUATION_LOSS_NAMES, evaluationLossName } from '@/utils/severityNames';
+import { formatPawnLoss } from '@/utils/formatters';
+import { isSeriousMistake, judgeMove, refusedMoveMessage, type MoveVerdict } from '@/utils/moveJudgement';
+import { evaluationLossName, classifyEvaluationLoss } from '@/utils/severityNames';
+import type { MoveEvaluationResponse } from '@/services/api';
 
 export type RequestChessProbeMove = (fen: string) => Promise<string | null>;
+
+function acceptedMoveText(verdict: MoveVerdict, loss: number): string {
+  if (verdict === 'unscored') return 'Evaluation unavailable';
+  if (verdict === 'best') return 'Best move!';
+  if (verdict === 'good') return `Good move! (+${formatPawnLoss(loss)} pawns)`;
+  return `${evaluationLossName(classifyEvaluationLoss(loss))} (+${formatPawnLoss(loss)} pawns)`;
+}
 
 export interface BlindfoldSession {
   state: BlindfoldGameState | null;
@@ -115,55 +125,46 @@ export function useBlindfoldSession(requestChessProbeMove: RequestChessProbeMove
     commit(null);
   }, [commit]);
 
-  const evaluatePlayerMove = useCallback((fromFen: string, san: string, token: number) => {
-    try {
-      const evalPromise = moveEvaluationService.evaluateMove(fromFen, san);
-      if (!evalPromise || typeof evalPromise.then !== 'function') return;
-      evalPromise.then(
-        (res) => {
-          if (sessionTokenRef.current !== token || !stateRef.current) return;
-          let feedbackText = 'Good move!';
-          if (res) {
-            const loss = res.evalLoss ?? 0;
-            if (res.acceptable) {
-              feedbackText = loss === 0 ? 'Best move!' : `Good move! (+${loss.toFixed(2)} pawns)`;
-            } else {
-              feedbackText = `${evaluationLossName(classifyEvaluationLoss(loss)) ?? EVALUATION_LOSS_NAMES.INACCURACY} (+${loss.toFixed(2)} pawns)`;
-            }
-            commit(setPlayerMoveEvaluation(stateRef.current, loss, res.acceptable, feedbackText));
-          } else {
-            commit(setPlayerMoveEvaluation(stateRef.current, undefined, undefined, 'Evaluation unavailable'));
-          }
-        },
-        () => {
-          if (sessionTokenRef.current !== token || !stateRef.current) return;
-          commit(setPlayerMoveEvaluation(stateRef.current, undefined, undefined, 'Evaluation unavailable'));
-        },
-      );
-    } catch {
-      if (sessionTokenRef.current !== token || !stateRef.current) return;
-      commit(setPlayerMoveEvaluation(stateRef.current, undefined, undefined, 'Evaluation unavailable'));
+  /** Plays a judged move and asks for the reply, unless it was too costly to be played at all. */
+  const settlePlayerMove = useCallback((played: BlindfoldGameState, san: string, res: MoveEvaluationResponse | null) => {
+    const current = stateRef.current;
+    if (!current) return;
+    const loss = res?.evalLoss ?? 0;
+    const verdict: MoveVerdict = res
+      ? judgeMove({ evalLoss: res.evalLoss, evalCp: res.evalCp, isBest: san === res.bestMove })
+      : 'unscored';
+    if (isSeriousMistake(verdict)) {
+      commit({ ...current, isEvaluating: false, refusal: refusedMoveMessage(loss) });
+      return;
     }
-  }, [commit]);
+    const unscored = verdict === 'unscored';
+    const next = setPlayerMoveEvaluation(
+      { ...played, isVisible: current.isVisible },
+      unscored ? undefined : loss,
+      unscored ? undefined : verdict !== 'inaccuracy',
+      acceptedMoveText(verdict, loss),
+    );
+    if (next.isTerminal) commit(next);
+    else requestReply(next);
+  }, [commit, requestReply]);
 
   const submitPlayerMove = useCallback((san: string) => {
     const current = stateRef.current;
-    if (!current || current.currentTurn !== 'PLAYER' || current.isTerminal) return;
+    if (!current || current.currentTurn !== 'PLAYER' || current.isTerminal || current.isEvaluating) return;
     const fromFen = current.currentFen;
     const result = applyPlayerMove(current, san, fromFen);
     if ('error' in result) {
-      commit({ ...current, notationError: result.error });
+      commit({ ...current, notationError: result.error, refusal: null });
       return;
     }
     const token = sessionTokenRef.current;
-    if (result.isTerminal) {
-      commit(result);
-      evaluatePlayerMove(fromFen, san, token);
-      return;
-    }
-    requestReply(result);
-    evaluatePlayerMove(fromFen, san, token);
-  }, [commit, evaluatePlayerMove, requestReply]);
+    const played = { ...result, isEvaluating: false, refusal: null };
+    commit({ ...current, notationError: null, refusal: null, isEvaluating: true });
+    const settle = (res: MoveEvaluationResponse | null) => {
+      if (sessionTokenRef.current === token) settlePlayerMove(played, result.lastPlayerMove?.san ?? san, res);
+    };
+    moveEvaluationService.evaluateMove(fromFen, san).then(settle, () => settle(null));
+  }, [commit, settlePlayerMove]);
 
   const reveal = useCallback(() => {
     const current = stateRef.current;

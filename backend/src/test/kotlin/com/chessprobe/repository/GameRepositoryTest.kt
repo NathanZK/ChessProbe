@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.test.context.ActiveProfiles
 import java.time.Instant
 
@@ -61,5 +63,32 @@ class GameRepositoryTest {
         assertEquals(2, existingIds.size)
         assertTrue(existingIds.contains("url1"))
         assertTrue(existingIds.contains("url2"))
+    }
+
+    @Test
+    fun `a speed is filtered before paging, whatever the stored case`() {
+        val account = chessAccountRepository.save(ChessAccount(platform = "CHESS_COM", username = "speeds"))
+        val start = Instant.parse("2026-01-01T00:00:00Z")
+        val classes = listOf("standard", "Rapid", "rapid", "bullet", "bullet", "bullet", null)
+        gameRepository.saveAll(
+            classes.mapIndexed { age, timeClass ->
+                Game(
+                    chessAccount = account,
+                    platformGameId = "speed$age",
+                    pgn = "pgn",
+                    timeControl = timeClass,
+                    // Later entries are newer: every bullet game comes before the first rapid one.
+                    playedAt = start.plusSeconds(age.toLong()),
+                )
+            },
+        )
+        val newestFirst = PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "playedAt"))
+
+        val rapid = gameRepository.findByTimeClasses(account, listOf("RAPID"), newestFirst)
+        val classical = gameRepository.findByTimeClasses(account, listOf("CLASSICAL", "STANDARD"), newestFirst)
+
+        assertEquals(listOf("speed2", "speed1"), rapid.content.map { it.platformGameId })
+        assertEquals(2, rapid.totalElements)
+        assertEquals(listOf("speed0"), classical.content.map { it.platformGameId })
     }
 }

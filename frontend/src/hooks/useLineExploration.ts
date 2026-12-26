@@ -14,6 +14,8 @@ import { usePuzzleContinuation } from '@/hooks/usePuzzleContinuation';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
 import { errorMessageOf } from '@/utils/errorMessage';
+import { isSeriousMistake, type MoveVerdict } from '@/utils/moveJudgement';
+import type { ExplorationMoveFeedback } from '@/components/ChessBoardArea';
 import { Puzzle } from '@/types/puzzle';
 import type { ChallengeSubmissionResult } from '@/components/PuzzleFeedbackPanel';
 
@@ -79,7 +81,7 @@ export function useLineExploration({
   const [isChallengeLoading, setIsChallengeLoading] = useState<boolean>(false);
   const [pendingContinuationCandidate, setPendingContinuationCandidate] = useState<ContinuationCandidate | null>(null);
   const [requestedContinuationFen, setRequestedContinuationFen] = useState<string | undefined>(undefined);
-  // After "Explore this decision" the reply is asked for at once but played a moment later, so the move is seen first.
+  // A reply is asked for at once but played a moment later, so the user's move is seen first.
   const [isReplyHeld, setIsReplyHeld] = useState<boolean>(false);
   useEffect(() => {
     if (!isReplyHeld) return;
@@ -87,7 +89,7 @@ export function useLineExploration({
     return () => clearTimeout(release);
   }, [isReplyHeld]);
 
-  const [explorationFeedbackByFen, setExplorationFeedbackByFen] = useState<Record<string, { message: string; type: 'best' | 'good' } | null>>({});
+  const [explorationFeedbackByFen, setExplorationFeedbackByFen] = useState<Record<string, { message: string; type: MoveVerdict } | null>>({});
   const [lastContinuationCandidates, setLastContinuationCandidates] = useState<{
     parentFen: string;
     candidates: ContinuationCandidate[];
@@ -266,7 +268,8 @@ export function useLineExploration({
     if (mode === 'BOTH_SIDES') {
       setRequestedContinuationFen(undefined);
     } else if (activePuzzle && currentBoardFen) {
-      setRequestedContinuationFen(isOpponentTurnAt(currentBoardFen) ? currentBoardFen : undefined);
+      const isHeld = isSeriousMistake(explorationFeedbackByFen[currentBoardFen]?.type);
+      setRequestedContinuationFen(!isHeld && isOpponentTurnAt(currentBoardFen) ? currentBoardFen : undefined);
     }
   };
 
@@ -306,53 +309,36 @@ export function useLineExploration({
   const handleUserExplorationMove = (
     moveSan: string,
     nextFen: string,
-    feedback?: { isBest: boolean; loss: number; evalCp?: number | null; fromFen?: string; bestMove?: string }
+    feedback?: ExplorationMoveFeedback
   ) => {
     if (explorationPlayMode === 'CHESSPROBE') {
-      // Only ask ChessProbe to reply when the move handed the turn to the opponent.
-      setRequestedContinuationFen(isOpponentTurnAt(nextFen) ? nextFen : undefined);
-      setLastContinuationCandidates(null);
+      // Only ask ChessProbe to reply when an accepted move handed the turn to the opponent.
+      const wantsReply = !isSeriousMistake(feedback?.verdict) && isOpponentTurnAt(nextFen);
+      setRequestedContinuationFen(wantsReply ? nextFen : undefined);
+      setIsReplyHeld(wantsReply);
     } else {
       setRequestedContinuationFen(undefined);
       setPendingContinuationCandidate(null);
-      setLastContinuationCandidates(null);
     }
+    setLastContinuationCandidates(null);
+    setExplorationFeedbackByFen((prev) => ({
+      ...prev,
+      [nextFen]: feedback ? { message: feedback.message, type: feedback.verdict } : null,
+    }));
 
-    if (feedback) {
-      if (explorationPlayMode !== 'CHALLENGE') {
-        if (feedback.isBest) {
-          setExplorationFeedbackByFen((prev) => ({
-            ...prev,
-            [nextFen]: { message: 'Best move. No evaluation loss.', type: 'best' },
-          }));
-        } else {
-          const bestMoveSuffix = feedback.bestMove ? ` (${feedback.bestMove})` : '';
-          setExplorationFeedbackByFen((prev) => ({
-            ...prev,
-            [nextFen]: {
-              message: `Good move. It loses ${feedback.loss.toFixed(2)} pawns compared with the best move${bestMoveSuffix}.`,
-              type: 'good',
-            },
-          }));
-        }
-      }
-
-      if (feedback.evalCp != null && feedback.fromFen) {
-        const whiteEval = toWhitePerspective(feedback.evalCp, feedback.fromFen);
-        onUpdateEval(whiteEval, false);
-        setExplorationEvalMap((prev) => ({
-          ...prev,
-          [nextFen]: { evalCp: whiteEval, isUnknown: false },
-        }));
-      } else if (feedback.evalCp === null) {
-        onUpdateEval(currentEvalCp, true);
-        setExplorationEvalMap((prev) => ({
-          ...prev,
-          [nextFen]: { evalCp: currentEvalCp, isUnknown: true },
-        }));
-      }
-    } else {
-      setExplorationFeedbackByFen((prev) => ({ ...prev, [nextFen]: null }));
+    if (feedback?.evalCp != null && feedback.fromFen) {
+      const whiteEval = toWhitePerspective(feedback.evalCp, feedback.fromFen);
+      onUpdateEval(whiteEval, false);
+      setExplorationEvalMap((prev) => ({
+        ...prev,
+        [nextFen]: { evalCp: whiteEval, isUnknown: false },
+      }));
+    } else if (feedback?.evalCp === null) {
+      onUpdateEval(currentEvalCp, true);
+      setExplorationEvalMap((prev) => ({
+        ...prev,
+        [nextFen]: { evalCp: currentEvalCp, isUnknown: true },
+      }));
     }
   };
 
@@ -383,6 +369,8 @@ export function useLineExploration({
       initialMap[baselineFen] = { evalCp: baselineEval, isUnknown: baselineUnknown };
     }
     setExplorationEvalMap(initialMap);
+    // What an earlier exploration said about a position says nothing about this one.
+    setExplorationFeedbackByFen({});
 
     if (initialMode === 'CHESSPROBE' && baselineFen && isOpponentTurnAt(baselineFen)) {
       setRequestedContinuationFen(baselineFen);
@@ -442,6 +430,7 @@ export function useLineExploration({
   };
 
   const handleUndo = () => {
+    setIsReplyHeld(false);
     setRequestedContinuationFen(undefined);
     setPendingContinuationCandidate(null);
     if (isExplorationActive) {
@@ -450,6 +439,7 @@ export function useLineExploration({
   };
 
   const handleRedo = () => {
+    setIsReplyHeld(false);
     setRequestedContinuationFen(undefined);
     setPendingContinuationCandidate(null);
     if (isExplorationActive) {

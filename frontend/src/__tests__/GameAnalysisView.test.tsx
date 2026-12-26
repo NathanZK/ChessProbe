@@ -141,16 +141,33 @@ describe('My Games list', () => {
     expect(games).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'a1', page: 0, size: 50 }));
   });
 
-  it('filters loaded games by speed and keeps a way out of an empty filter', async () => {
+  it('asks the server for one speed, from page 1, and keeps a way out of an empty one', async () => {
+    games.mockImplementation(async (params) => page(params?.timeControl ? [] : [game()]));
     const onNavigateImport = vi.fn();
     show({ onNavigateImport });
     await screen.findByTestId('game-card');
     fireEvent.click(screen.getByRole('button', { name: 'Rapid' }));
-    expect(screen.getByText('No Rapid games found under active filter.')).toBeInTheDocument();
+    expect(await screen.findByText('No Rapid games yet.')).toBeInTheDocument();
+    expect(games).toHaveBeenLastCalledWith(expect.objectContaining({ timeControl: 'RAPID', page: 0 }));
     fireEvent.click(screen.getByRole('button', { name: 'Import Rapid Games' }));
     expect(onNavigateImport).toHaveBeenLastCalledWith(['RAPID']);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByTestId('game-card')).toBeInTheDocument();
+    expect(await screen.findByTestId('game-card')).toBeInTheDocument();
+  });
+
+  it('drops the late answer of the previous speed', async () => {
+    let answerRapid: (value: ReturnType<typeof page>) => void = () => {};
+    games.mockImplementation((params) => {
+      if (params?.timeControl === 'RAPID') return new Promise((resolve) => { answerRapid = resolve; });
+      return Promise.resolve(page(params?.timeControl ? [] : [game()]));
+    });
+    show();
+    await screen.findByTestId('game-card');
+    fireEvent.click(screen.getByRole('button', { name: 'Rapid' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bullet' }));
+    expect(await screen.findByText('No Bullet games yet.')).toBeInTheDocument();
+    await act(async () => answerRapid(page([game()])));
+    expect(screen.queryByTestId('game-card')).not.toBeInTheDocument();
   });
 
   it('points to Import when there are no games', async () => {

@@ -2,7 +2,6 @@ import React from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChessBoardArea } from '../components/ChessBoardArea';
-import { DEFAULT_QUEUE_FILTERS, queryOf } from '../components/PuzzleFilterBar';
 import { PuzzleFeedbackPanel } from '../components/PuzzleFeedbackPanel';
 import { WeaknessesList } from '../components/WeaknessesList';
 import { RELOAD_WHILE_CHECKING_MS, useReloadOnChecks } from '../hooks/useReloadOnChecks';
@@ -323,10 +322,6 @@ describe('practice', () => {
     );
     expect(screen.getByText(/You have played it before; look for a better one\./)).toBeInTheDocument();
     expect(screen.queryByText('e4')).not.toBeInTheDocument();
-  });
-
-  it('queues only positions with a recorded mistake by default', () => {
-    expect(queryOf(DEFAULT_QUEUE_FILTERS).minMistakeCount).toBe(1);
   });
 });
 

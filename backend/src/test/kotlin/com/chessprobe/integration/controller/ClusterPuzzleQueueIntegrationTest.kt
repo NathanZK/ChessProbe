@@ -166,6 +166,16 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         assertEquals("DYNAMIC", weakness.path("clusterType").asText())
         assertEquals("INACCURACY", weakness.path("criticality").asText())
         listOf("rank", "puzzleCount", "indexInWeakness").forEach { assertEquals(1, weakness.path(it).asInt(), it) }
+        val listed =
+            json(exchange("/api/weaknesses/recurring?username=${account.username}")).single {
+                it.path("clusterId").asText() ==
+                    cluster.id.toString()
+            }
+        assertEquals(listed.path("mistakePositionPercentage"), weakness.path("mistakePositionPercentage"))
+        assertEquals(
+            listed.path("mistakePositionCount").asInt() + listed.path("playedWellPositionCount").asInt(),
+            weakness.path("checkedPositionCount").asInt(),
+        )
         assertEquals(WHITE_FEN, puzzle.path("fen").asText())
         assertEquals("WHITE", puzzle.path("playerColor").asText())
         assertEquals("d4", puzzle.path("targetMove").asText())

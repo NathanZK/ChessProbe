@@ -20,7 +20,7 @@ const COLORS: Array<{ value: ColorFilter; label: string }> = [
   { value: 'BLACK', label: 'Black' },
 ];
 
-export function FilterSelect({ label, value, onChange, children }: { label: string; value: string | number; onChange: (value: string) => void; children: React.ReactNode }) {
+function FilterSelect({ label, value, onChange, children }: { label: string; value: string | number; onChange: (value: string) => void; children: React.ReactNode }) {
   return (
     <div className="relative">
       <select
@@ -36,7 +36,7 @@ export function FilterSelect({ label, value, onChange, children }: { label: stri
   );
 }
 
-export function SideButtons({ value, onChange }: { value: ColorFilter; onChange: (color: ColorFilter) => void }) {
+function SideButtons({ value, onChange }: { value: ColorFilter; onChange: (color: ColorFilter) => void }) {
   return (
     <div className="flex rounded-lg border border-outline-variant bg-surface-container-lowest p-0.5 text-caption">
       {COLORS.map((color) => (

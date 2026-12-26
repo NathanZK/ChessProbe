@@ -379,7 +379,7 @@ describe('Frontend Turn-Based Puzzle Line Exploration Integration', () => {
 
     // The user's own move is played and reported with its loss, not rolled back
     await waitFor(() =>
-      expect(handleUserExplorationMove).toHaveBeenCalledWith('Ba4', expect.any(String), expect.objectContaining({ isBest: false, loss: 1.1 }))
+      expect(handleUserExplorationMove).toHaveBeenCalledWith('Ba4', expect.any(String), expect.objectContaining({ verdict: 'mistake' }))
     );
     expect(handleUnacceptableMove).toHaveBeenLastCalledWith(null);
   });

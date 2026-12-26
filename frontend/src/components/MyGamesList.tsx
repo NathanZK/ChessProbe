@@ -15,7 +15,6 @@ import { gameCardStatus, isGameAnalysisRunning } from '@/utils/gameAnalysisFilte
 import { formatPlayedDate } from '@/utils/formatters';
 import {
   buildExternalGameUrl,
-  filterGamesByTimeControl,
   getImportPresetForCategory,
   resolveGameTimeControl,
   TIME_CONTROL_CHIPS,
@@ -106,18 +105,19 @@ function GameCard({ game, username, onAnalyze, onView }: {
   );
 }
 
-/** The loaded pages of one account's games, newest first, re-read while any analysis in them waits or runs. */
-function useGames(accountId: string | undefined, guestUsername: string | undefined) {
+/** The loaded pages of one account's games of one speed, newest first, re-read while any analysis in them waits or runs. */
+function useGames(accountId: string | undefined, guestUsername: string | undefined, category: GameTimeControlCategory) {
   const fetchPage = useCallback(
     async (page: number) => {
       const response = await fetchGames({
         ...(accountId ? { accountId } : { username: guestUsername, token: readAnalysisToken(guestUsername) }),
         page,
         size: GAMES_PAGE_SIZE,
+        ...(category === 'ALL' ? {} : { timeControl: category }),
       });
       return { rows: response.content, hasMore: response.content.length === GAMES_PAGE_SIZE };
     },
-    [accountId, guestUsername]
+    [accountId, guestUsername, category]
   );
   const pages = usePagedList(accountId || guestUsername ? fetchPage : null, gameId);
   const running = pages.rows.some((game) => isGameAnalysisRunning(game.analysisStatus));
@@ -151,7 +151,7 @@ export interface MyGamesListProps {
 
 export function MyGamesList(props: MyGamesListProps) {
   const { accountId, guestUsername, category, onSelectCategory, onNavigateImport } = props;
-  const pages = useGames(accountId, guestUsername);
+  const pages = useGames(accountId, guestUsername, category);
   const prefs = useSyncExternalStore(similarPrefsStore.subscribe, similarPrefsStore.getSnapshot, similarPrefsStore.getServerSnapshot);
   const [message, setMessage] = useState<string | null>(null);
   // The game the engine was too busy for, and how long the server asked to wait (F172).
@@ -190,7 +190,6 @@ export function MyGamesList(props: MyGamesListProps) {
     }
   };
 
-  const shown = filterGamesByTimeControl(pages.rows, category);
   const label = TIME_CONTROL_CHIPS.find((chip) => chip.category === category)?.label ?? category;
   const filtered = category !== 'ALL';
 
@@ -243,13 +242,13 @@ export function MyGamesList(props: MyGamesListProps) {
         failed={pages.failed}
         failureMessage="We couldn't load your games."
         onRetry={pages.reload}
-        isEmpty={shown.length === 0}
-        emptyMessage={filtered && pages.rows.length > 0 ? `No ${label} games found under active filter.` : 'No games yet.'}
-        onClearFilters={filtered && pages.rows.length > 0 ? () => onSelectCategory('ALL') : undefined}
+        isEmpty={pages.rows.length === 0}
+        emptyMessage={filtered ? `No ${label} games yet.` : 'No games yet.'}
+        onClearFilters={filtered ? () => onSelectCategory('ALL') : undefined}
         emptyAction={
           onNavigateImport && {
-            label: filtered && pages.rows.length > 0 ? `Import ${label} Games` : 'Import Games',
-            onClick: () => onNavigateImport(getImportPresetForCategory(filtered && pages.rows.length > 0 ? category : 'ALL')),
+            label: filtered ? `Import ${label} Games` : 'Import Games',
+            onClick: () => onNavigateImport(getImportPresetForCategory(category)),
           }
         }
         noun="games"
@@ -259,7 +258,7 @@ export function MyGamesList(props: MyGamesListProps) {
         loadMoreFailed={pages.loadMoreFailed}
         onLoadMore={pages.loadMore}
       >
-        {shown.map((game) => (
+        {pages.rows.map((game) => (
           <GameCard
             key={game.id}
             game={queued.includes(game) ? { ...game, analysisStatus: 'WAITING' } : game}

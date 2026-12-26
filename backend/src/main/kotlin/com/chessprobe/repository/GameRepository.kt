@@ -49,6 +49,20 @@ interface GameRepository : JpaRepository<Game, UUID> {
         pageable: Pageable,
     ): Page<Game>
 
+    /**
+     * One [pageable] page of [chessAccount]'s games whose stored time class is one of [timeClasses] (given in upper
+     * case, matched whatever the stored case), most recently played first.
+     */
+    @Query(
+        "SELECT g FROM Game g WHERE g.chessAccount = :chessAccount AND UPPER(g.timeControl) IN :timeClasses " +
+            "ORDER BY g.playedAt DESC",
+    )
+    fun findByTimeClasses(
+        @Param("chessAccount") chessAccount: com.chessprobe.domain.ChessAccount,
+        @Param("timeClasses") timeClasses: Collection<String>,
+        pageable: Pageable,
+    ): Page<Game>
+
     /** All of [chessAccount]'s games, most recently played first, unpaged. */
     fun findAllByChessAccountOrderByPlayedAtDesc(chessAccount: com.chessprobe.domain.ChessAccount): List<Game>
 

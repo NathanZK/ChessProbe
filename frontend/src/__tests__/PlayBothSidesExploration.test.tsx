@@ -287,9 +287,11 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     // User plays inaccurate move h4 for White
     fireEvent.click(screen.getByTestId('play-move-white-h4'));
     await waitFor(() => {
-      // The user's own inaccurate move is played and shows its loss.
-      expect(screen.getByText(/Good move\. It loses 1\.65 pawns compared with the best move \(Ba4\)\./i)).toBeInTheDocument();
+      // The user's own blunder stays on the board, without naming the better move.
+      expect(screen.getByText('Blunder. h4 loses 1.65 pawns compared with the best move.')).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/White to move/i)).toBeInTheDocument();
   });
 
   it('5. Undo and Redo restore positions, side-to-move, and evaluations in Play Both Sides', async () => {
@@ -628,7 +630,7 @@ describe('Play Both Sides Mode in Line Exploration', () => {
     await waitFor(() => {
       // It is accepted because White is the user's side, even though evalLoss > 0.20
       expect(screen.getByText(/Black to move/i)).toBeInTheDocument();
-      expect(screen.getByText(/Good move\. It loses 0\.50 pawns/i)).toBeInTheDocument();
+      expect(screen.getByText(/Inaccuracy\. It loses 0\.50 pawns/i)).toBeInTheDocument();
     });
   });
   it('12. User Black shows Opponent turn for White and Own turn for Black', async () => {

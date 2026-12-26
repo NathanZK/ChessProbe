@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   resolveGameTimeControl,
-  filterGamesByTimeControl,
   getImportPresetForCategory,
   buildExternalGameUrl,
 } from '../utils/timeControl';
-import type { GameSummary } from '../services/api';
 
 describe('timeControl utilities', () => {
   describe('resolveGameTimeControl', () => {
@@ -49,50 +47,6 @@ describe('timeControl utilities', () => {
       expect(resolveGameTimeControl(undefined)).toBe('RAPID');
       expect(resolveGameTimeControl('')).toBe('RAPID');
       expect(resolveGameTimeControl('unknown_format')).toBe('RAPID');
-    });
-  });
-
-  describe('filterGamesByTimeControl', () => {
-    const mockGames: GameSummary[] = [
-      {
-        id: '1',
-        platformGameId: '101',
-        timeControl: 'BULLET',
-        whiteUsername: 'W1',
-        blackUsername: 'B1',
-      },
-      {
-        id: '2',
-        platformGameId: '102',
-        timeControl: '180+2', // Blitz
-        whiteUsername: 'W2',
-        blackUsername: 'B2',
-      },
-      {
-        id: '3',
-        platformGameId: '103',
-        timeControl: '600', // Rapid
-        whiteUsername: 'W3',
-        blackUsername: 'B3',
-      },
-      {
-        id: '4',
-        platformGameId: '104',
-        timeControl: 'CLASSICAL',
-        whiteUsername: 'W4',
-        blackUsername: 'B4',
-      },
-    ];
-
-    it('returns all games when category is ALL', () => {
-      expect(filterGamesByTimeControl(mockGames, 'ALL')).toHaveLength(4);
-    });
-
-    it('filters accurately by category', () => {
-      expect(filterGamesByTimeControl(mockGames, 'BULLET')).toEqual([mockGames[0]]);
-      expect(filterGamesByTimeControl(mockGames, 'BLITZ')).toEqual([mockGames[1]]);
-      expect(filterGamesByTimeControl(mockGames, 'RAPID')).toEqual([mockGames[2]]);
-      expect(filterGamesByTimeControl(mockGames, 'CLASSICAL')).toEqual([mockGames[3]]);
     });
   });
 

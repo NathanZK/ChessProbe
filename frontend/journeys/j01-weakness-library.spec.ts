@@ -320,9 +320,10 @@ test.describe('Journey J01: Weakness Library', () => {
     await expect(page.getByText(/Structural weakness 1 · Mistake/)).toBeVisible();
     // No cluster puzzle list: J02 is the only practice queue.
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // F14: the numbers are the queue's own evidence, never invented ones (a 100% rate over one game).
-    await expect(page.getByText(`${STRUCTURAL_PUZZLE.mistakeRate.toFixed(1)}%`)).toBeVisible();
-    await expect(page.getByText('100.0%')).toHaveCount(0);
+    // The rate is the weakness's own, over its checked positions, and never the position's.
+    const { mistakePositionPercentage, checkedPositionCount } = STRUCTURAL_PUZZLE.weakness;
+    await expect(page.getByText(`${Math.round(mistakePositionPercentage)}% of ${checkedPositionCount} checked positions`)).toBeVisible();
+    await expect(page.getByText(`${STRUCTURAL_PUZZLE.mistakeRate.toFixed(1)}%`)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Back to Weakness Library', exact: true }).click();
     await expect(page).toHaveURL(/#weaknesses/);
@@ -348,22 +349,6 @@ test.describe('Journey J01: Weakness Library', () => {
 test.describe('Journey J01: the queue opened on one weakness (#919)', () => {
   const board = (page: Page) => page.locator('[data-testid="practice-board-area"]');
   const practise = (page: Page) => structuralCard(page).getByRole('button', { name: /^Practice$/ }).click();
-
-  test("step 6: opening a weakness resets the page's filters and does not apply them", async ({ page }) => {
-    await setupJourneyApiMocks(page, libraryMocks());
-    await page.goto('/#puzzles', { waitUntil: 'domcontentloaded' });
-    await page.getByLabel('Filter by Speed').selectOption('RAPID');
-    await page.getByRole('button', { name: 'Weakness Library' }).first().click();
-
-    const scoped = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes('clusterId='));
-    await practise(page);
-    expect(new URL((await scoped).url()).searchParams.has('timeControl')).toBe(false);
-    await expect(board(page)).toHaveAttribute('data-puzzle-id', STRUCTURAL_PUZZLE.puzzleId);
-    await expect(page.getByLabel('Filter by Speed')).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'Practice Puzzles' }).first().click();
-    await expect(page.getByLabel('Filter by Speed')).toHaveValue('');
-  });
 
   test('step 11: after Find similar positions and back, the same puzzle still leads back to the Library', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks());

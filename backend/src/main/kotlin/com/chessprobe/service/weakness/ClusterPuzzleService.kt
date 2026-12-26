@@ -123,6 +123,9 @@ class ClusterPuzzleService(
                         criticality = cluster.weakness.criticality,
                         puzzleCount = drafts.size,
                         indexInWeakness = index + 1,
+                        mistakePositionPercentage = cluster.weakness.mistakePositionPercentage,
+                        checkedPositionCount =
+                            cluster.weakness.mistakePositionCount + cluster.weakness.playedWellPositionCount,
                     ),
                 )
             }

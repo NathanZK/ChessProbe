@@ -39,8 +39,6 @@ const SAMPLE_EMAIL = 'sample@example.com';
 const COLORS = ['BOTH', 'WHITE', 'BLACK'] as const;
 const PHASES = ['', 'OPENING', 'MIDDLEGAME', 'ENDGAME'];
 const SPEEDS = ['', 'BULLET', 'BLITZ', 'RAPID', 'CLASSICAL'];
-const QUEUE_SPEEDS = ['', 'RAPID', 'BLITZ', 'BULLET'];
-const QUEUE_TAGS = [[], ['LOSS'], ['DECISION_TIME'], ['LOSS', 'DECISION_TIME']];
 const THRESHOLDS = Object.values(EVALUATION_LOSS_LOWER_BOUNDS_PAWNS);
 const SEVERITIES = ['SIGNIFICANT', 'MINOR', 'CRITICAL'];
 const PRACTISED_POSITIONS = 3;
@@ -162,15 +160,10 @@ test('record the static demo data', async ({ page }) => {
     for (const puzzle of scoped) openable(puzzle.fen, puzzle.positionId ?? puzzle.puzzleId);
   }
 
-  // J02 queue under every filter the page offers.
-  let queued = 0;
-  for (const playerColor of COLORS) for (const clusterType of ['', 'STRUCTURAL', 'DYNAMIC']) for (const tag of QUEUE_TAGS)
-    for (const timeControl of QUEUE_SPEEDS) for (const minMistakeCount of [0, 1, 3, 5]) {
-      const queue = await get<Puzzle[]>(page, `/puzzles?${own({ playerColor, clusterType, tag, timeControl, minMistakeCount, limit: 1_000_000, page: 0 })}`);
-      for (const puzzle of queue) openable(puzzle.fen, puzzle.positionId ?? puzzle.puzzleId);
-      queued = Math.max(queued, queue.length);
-    }
-  expect(queued, 'practice puzzles').toBeGreaterThan(0);
+  // J02 queue.
+  const queue = await get<Puzzle[]>(page, `/puzzles?${own({ playerColor: 'BOTH', minMistakeCount: 0, limit: 1_000_000, page: 0 })}`);
+  for (const puzzle of queue) openable(puzzle.fen, puzzle.positionId ?? puzzle.puzzleId);
+  expect(queue.length, 'practice puzzles').toBeGreaterThan(0);
 
   // J04: analyse every game, one at a time like the page does, then read the list and each game's analysis.
   const listed = (await api<GamePageResponse>(page, 'GET', `/games?${own({ page: 0, size: 50, sort: 'playedAt,desc' })}`)).data;
@@ -223,8 +216,7 @@ test('record the static demo data', async ({ page }) => {
   expect(timed, 'timing entries').toBeGreaterThan(0);
 
   // J13: practise a few queue positions, date the solves back so later games fall after them, then read Progress.
-  const queue = await get<Puzzle[]>(page, `/puzzles?${own({ playerColor: 'BOTH', minMistakeCount: 0, limit: 1_000_000, page: 0 })}`);
-  for (const puzzle of queue.slice(0, PRACTISED_POSITIONS)) {
+  for (const puzzle of (await get<Puzzle[]>(page, `/puzzles?${own({ playerColor: 'BOTH', minMistakeCount: 0, limit: 1_000_000, page: 0 })}`)).slice(0, PRACTISED_POSITIONS)) {
     const positionId = puzzle.positionId ?? puzzle.puzzleId;
     for (let solve = 0; solve < 2; solve += 1) {
       const attempt = await api(page, 'POST', '/puzzles/attempt', {

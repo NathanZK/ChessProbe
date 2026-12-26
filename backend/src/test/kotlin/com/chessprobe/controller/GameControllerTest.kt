@@ -1,11 +1,13 @@
 package com.chessprobe.controller
 
 import com.chessprobe.domain.Platform
+import com.chessprobe.domain.TimeControl
 import com.chessprobe.dto.GameDto
 import com.chessprobe.service.GameService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -41,7 +43,7 @@ class GameControllerTest {
             )
         val page = PageImpl(listOf(gameDto), PageRequest.of(0, 20), 1)
 
-        whenever(gameService.getGames(eq("user"), eq(Platform.CHESS_COM), any())).thenReturn(page)
+        whenever(gameService.getGames(eq("user"), eq(Platform.CHESS_COM), any(), isNull<TimeControl>())).thenReturn(page)
 
         mockMvc
             .perform(
@@ -54,5 +56,12 @@ class GameControllerTest {
             .andExpect(jsonPath("$.content[0].id").value("123"))
             .andExpect(jsonPath("$.content[0].platformGameId").value("url"))
             .andExpect(jsonPath("$.totalElements").value(1))
+    }
+
+    @Test
+    fun `a speed that is not a time control is rejected`() {
+        mockMvc
+            .perform(get("/api/games").param("username", "user").param("timeControl", "DAILY"))
+            .andExpect(status().isBadRequest)
     }
 }
