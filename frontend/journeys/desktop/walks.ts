@@ -1,7 +1,7 @@
 import { expect, type Page, type Response } from '@playwright/test';
 import { Chess } from 'chess.js';
 import { observe, populated, read } from '../support/journeyEnv';
-import { deriveMoveSquares } from '../support/practiceDom';
+import { board, boardFen, type Candidate, type Continuation, ENGINE_TIMEOUT, engineBest, play, position, solveLine, toSan } from '../support/solveLine';
 
 /*
  * The journeys that have no real-backend walk in journeys/happy (J03, J06 to J09, J13), walked in the desktop
@@ -16,8 +16,6 @@ import { deriveMoveSquares } from '../support/practiceDom';
 
 type Side = 'WHITE' | 'BLACK';
 type Account = { id: string; username: string };
-type Candidate = { move: string; resultingFen: string; evalCp?: number | null; evalLoss?: number | null };
-type Continuation = { fen: string; candidates: Candidate[] };
 type Evaluation = { fen: string; move: string; bestMove: string; evalCp: number | null; evalLoss: number; acceptable: boolean };
 type Attempt = { puzzleId: string; mode: string; elapsedMs?: number; outcome: string; solved: boolean; positionId?: string; fen?: string; playerColor?: Side; accountId?: string };
 type Counts = { solvedCount: number; failedCount: number };
@@ -42,46 +40,17 @@ type PositionRow = Progress & { positionId: string; playerColor: Side; fen: stri
 type PositionRows = { positions: PositionRow[]; hasNext: boolean };
 type ClusterGraph = { clusterId: string; baseline: { games: number } | null; points: unknown[] };
 
-/** The engine works at its real depth here; an answer may take longer than the shared walks allow for. */
-const ENGINE_TIMEOUT = 120_000;
-
-const board = (page: Page) => page.locator('[data-testid="practice-board-area"]');
 // Only the cards on show: a page that practice was opened from stays in the document, hidden, to be returned to.
 const cards = (page: Page) => page.locator('[data-testid="board-card"]').filter({ visible: true });
 const attempts = (page: Page) => page.getByRole('region', { name: 'Your puzzle attempts' });
-/** Placement, side to move, castling and en passant: the position, without the move counters a page may reset. */
-const position = (fen: string) => fen.trim().split(/\s+/).slice(0, 4).join(' ');
-
-async function boardFen(page: Page): Promise<string> {
-  await expect(board(page)).toHaveAttribute('data-board-fen', /\S+ [wb] /);
-  return (await board(page).getAttribute('data-board-fen')) ?? '';
-}
-
 async function expectBoardAt(page: Page, fen: string, what: string): Promise<void> {
   await expect.poll(async () => position(await boardFen(page)), { message: what, timeout: ENGINE_TIMEOUT }).toBe(position(fen));
-}
-
-/** A move as the page writes it. The engine names its moves in coordinates ("g1f3"). */
-function toSan(fen: string, move: string): string {
-  const coordinates = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/.exec(move);
-  return coordinates ? new Chess(fen).move({ from: coordinates[1], to: coordinates[2], promotion: coordinates[3] }).san : move;
 }
 
 function fenAfter(fen: string, san: string): string {
   const game = new Chess(fen);
   game.move(san);
   return game.fen();
-}
-
-/**
- * Plays a move on the practice board by clicking its squares. Scoped to that board: the page a practice view was
- * opened from stays mounted behind it, with boards of its own.
- */
-async function play(page: Page, fen: string, san: string): Promise<void> {
-  const { from, to } = deriveMoveSquares(fen, san);
-  await board(page).locator(`[data-square="${from}"]`).click();
-  await page.waitForTimeout(60);
-  await board(page).locator(`[data-square="${to}"]`).click();
 }
 
 async function openTab(page: Page, name: string): Promise<void> {
@@ -97,14 +66,6 @@ async function connectedAccount(page: Page): Promise<Account> {
   const accounts = await read<Account[]>(page, '/accounts');
   populated(accounts, 'connected accounts');
   return accounts[0];
-}
-
-/** The engine's candidate moves for a position, best first, each with a real evaluation. */
-async function engineCandidates(page: Page, fen: string): Promise<Candidate[]> {
-  const answer = await read<Continuation>(page, `/puzzles/continuation?fen=${encodeURIComponent(fen)}&mode=ENGINE`);
-  populated(answer.candidates, 'engine candidates');
-  for (const candidate of answer.candidates) expect(typeof candidate.evalCp, `an engine evaluation for ${candidate.move}`).toBe('number');
-  return answer.candidates;
 }
 
 /** The engine's verdict on the next move played from `fen`, as the page receives it. Call before playing. */
@@ -147,11 +108,6 @@ async function shownCounts(page: Page): Promise<Counts> {
   return { failedCount: Number(failed), solvedCount: Number(solved) };
 }
 
-/** The engine's best move for a position, in the page's notation. */
-async function engineBest(page: Page, fen: string): Promise<string> {
-  return toSan(fen, (await engineCandidates(page, fen))[0].move);
-}
-
 /**
  * Solves the position on the practice board and checks the answer became practice history: the backend stored it as
  * solved, its own count went up by one, and the page shows that count.
@@ -164,26 +120,7 @@ async function solveAndExpectStored(page: Page, first?: string): Promise<Attempt
   const start = await boardFen(page);
   const before = await shownCounts(page);
   const stored = nextStoredAttempt(page);
-  let move = first;
-  for (let played = 1, solved = false; !solved; played += 1) {
-    expect(played, 'your moves in the forcing line').toBeLessThanOrEqual(8);
-    const fen = await boardFen(page);
-    await play(page, fen, move ?? (await engineBest(page, fen)));
-    move = undefined;
-    // Either the puzzle is solved, or the page has played the forced reply and it is your move again.
-    await expect
-      .poll(
-        async () => {
-          const status = await board(page).getAttribute('data-feedback-status');
-          const now = (await board(page).getAttribute('data-board-fen')) ?? '';
-          if (status === 'IDLE' && (now === fen || now.split(' ')[1] !== start.split(' ')[1])) return 'EVALUATING';
-          return status;
-        },
-        { message: 'the move is accepted', timeout: ENGINE_TIMEOUT }
-      )
-      .toMatch(/^(CORRECT|IDLE)$/);
-    solved = (await board(page).getAttribute('data-feedback-status')) === 'CORRECT';
-  }
+  await solveLine(page, first);
   const attempt = await stored;
   expect(attempt.solved, 'stored as solved').toBe(true);
   const after = await storedCounts(page, attempt, start);
@@ -265,7 +202,7 @@ export async function walkExploration(page: Page): Promise<void> {
     const afterSolve = await storedCounts(page, solved, puzzle.fen);
 
     // 2. vs ChessProbe: the reply is one of the engine's candidates for the position, written in SAN, and is played.
-    const afterTarget = fenAfter(puzzle.fen, puzzle.targetMove);
+    const afterTarget = await boardFen(page); // a puzzle may be a line, so this can be moves after the target move
     await page.getByRole('button', { name: /Continue Exploration →/i }).click();
     await page.getByRole('button', { name: /vs ChessProbe/i }).first().click();
     await expect(board(page)).toHaveAttribute('data-feedback-status', 'EXPLORING');
@@ -322,10 +259,13 @@ export async function walkExploration(page: Page): Promise<void> {
 const bandName = (band: string) => band.charAt(0) + band.slice(1).toLowerCase();
 const TREND_WORDS: Record<string, string> = { IMPROVING: 'Improving', STEADY: 'Steady', WORSE: 'Worse', INSUFFICIENT_DATA: 'Too early to tell' };
 
-/** "Blunder rate 40% → 20%" (flowchart 2.6): whole percent for weaknesses, one decimal for exact positions (PO-DEC-23). */
+/** "Blunder rate 40% → 20%" (flowchart 2.6): whole percent for weaknesses, one decimal for exact positions (PO-DEC-23), and a side without a rate in words. */
 function headline(band: string, row: Progress, decimals: number): string {
-  const rate = (value: number | null) => (value === null ? '—' : `${Number(value.toFixed(decimals))}%`);
-  return `${bandName(band)} rate ${rate(row.rateBefore)} → ${rate(row.rateNow)}`;
+  const rate = (value: number) => `${Number(value.toFixed(decimals))}%`;
+  const name = `${bandName(band)} rate`;
+  if (row.rateBefore === null) return `${name} not measured before you practised, ${rate(row.rateNow ?? 0)} since`;
+  if (row.rateNow === null) return `${name} ${rate(row.rateBefore)} before you practised, not measured since`;
+  return `${name} ${rate(row.rateBefore)} → ${rate(row.rateNow)}`;
 }
 
 /**
@@ -363,7 +303,7 @@ export async function walkProgress(page: Page): Promise<void> {
   await expect(positionRows).toHaveCount(practised.positions.length);
   for (const [index, row] of practised.positions.entries()) {
     await expect(positionRows.nth(index)).toContainText(`As ${row.playerColor === 'WHITE' ? 'White' : 'Black'}`);
-    await expect(positionRows.nth(index)).toContainText(row.fen);
+    await expect(positionRows.nth(index).getByRole('img', { name: `Position ${row.fen}` })).toBeVisible();
     await expect(positionRows.nth(index)).toContainText(headline(row.headlineBand, row, 1));
     const history = await read<Counts>(page, `/puzzles/${row.positionId}/attempt-count?accountId=${account.id}&playerColor=${row.playerColor}`);
     expect(history.solvedCount, `solved answers stored for ${row.fen}`).toBeGreaterThan(0);
@@ -380,7 +320,7 @@ export async function walkProgress(page: Page): Promise<void> {
   await expect(rows).toHaveCount(clusters.length);
 
   // 4. Practise on an exact position opens that position in the practice view, and Back returns (PO-DEC-30).
-  await positionRows.first().getByRole('button', { name: 'Practise' }).click();
+  await positionRows.first().getByRole('button', { name: 'Practise', exact: true }).click();
   await expect(page).toHaveURL(/#puzzles/);
   await expectBoardAt(page, practised.positions[0].fen, 'the practised position on the board');
   await page.getByRole('button', { name: 'Back to Progress' }).click();
@@ -544,7 +484,8 @@ export async function walkSimilarPositions(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Dynamic', exact: true }).click();
   const dynamic = (await dynamicSearch).data;
   expect(dynamic.dynamicSimilarityApplied, 'the dynamic comparison was applied').toBe(true);
-  expect(dynamic.fallbackReason, 'no fallback').toBeNull();
+  // The second ranking is skipped when too few matches have a deep analysis yet (docs/architecture/dynamic-similarity.md).
+  expect([null, 'RERANK_SKIPPED'], 'nothing failed').toContain(dynamic.fallbackReason);
   expect(['STORED', 'ENGINE'], "where the position's tokens came from").toContain(dynamic.queryTokensSource);
   expect(dynamic.preparationState, 'the games were fully prepared').not.toBe('RUNNING');
   populated(dynamic.results, 'dynamic matches');
@@ -636,8 +577,7 @@ export async function walkExplorePosition(page: Page): Promise<void> {
   await expectBoardAt(page, start, 'the position after Try again');
   const best = await engineBest(page, start);
   const afterMiss = nextStoredAttempt(page);
-  await play(page, start, best);
-  await expect(board(page)).toHaveAttribute('data-feedback-status', 'CORRECT', { timeout: ENGINE_TIMEOUT });
+  await solveLine(page, best);
   const late = await afterMiss;
   expect({ solved: late.solved, outcome: late.outcome }, 'a solve after a miss').toEqual({ solved: false, outcome: 'CANCELLED' });
   const missedOnce = { failedCount: before.failedCount + 1, solvedCount: before.solvedCount };

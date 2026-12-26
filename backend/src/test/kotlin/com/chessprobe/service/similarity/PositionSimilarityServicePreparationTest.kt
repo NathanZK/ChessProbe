@@ -1,15 +1,14 @@
 package com.chessprobe.service.similarity
 
 import com.chessprobe.domain.ChessAccount
-import com.chessprobe.domain.EngineAnalysis
-import com.chessprobe.domain.MoveEvaluation
-import com.chessprobe.domain.Position
 import com.chessprobe.domain.SimilarityRetrievalMode
 import com.chessprobe.domain.continuation.ContinuationResult
 import com.chessprobe.domain.continuation.PrincipalVariation
 import com.chessprobe.domain.continuation.SearchStatus
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
+import com.chessprobe.repository.clustering.PlayedMistake
+import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.BatchContinuationResult
 import com.chessprobe.service.GameOutcomeNormalizer
 import com.chessprobe.service.PgnHeaderTagReader
@@ -40,6 +39,7 @@ class PositionSimilarityServicePreparationTest {
     private val occurrenceRepository: PositionOccurrenceRepository = mock()
     private val dynamicScorer = DynamicTacticalScorer()
     private val queryResolver: DynamicQueryResolver = mock()
+    private val verdictRepository: PositionMoveVerdictRepository = mock()
     private val engineAnalysisRepository: EngineAnalysisRepository = mock()
     private val account = ChessAccount(id = UUID.randomUUID(), platform = "CHESS_COM", username = "testplayer")
     private val queryFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -48,6 +48,7 @@ class PositionSimilarityServicePreparationTest {
 
     @BeforeEach
     fun setUp() {
+        whenever(personalDynamicCorpusProvider.configHash(any())).thenReturn("hash")
         val tokens = dynamicScorer.extractDynamicTokens(queryFen, listOf("g1f3"))
         whenever(queryResolver.resolve(queryFen)).thenReturn(QueryTokens(tokens, listOf("g1f3"), 10, QueryTokensSource.STORED))
         service =
@@ -59,13 +60,18 @@ class PositionSimilarityServicePreparationTest {
                 urlBuilder = ChessComUrlBuilder(),
                 validator = FenPositionValidator(),
                 cache = PositionSimilarityCache(),
-                stockfishService = stockfishService,
-                concurrencyManager = concurrencyManager,
-                dynamicScorer = dynamicScorer,
                 gameOutcomeNormalizer = GameOutcomeNormalizer(PgnHeaderTagReader()),
                 dynamicCache = DynamicSimilarityCache(),
                 personalDynamicCorpusProvider = personalDynamicCorpusProvider,
-                engineAnalysisRepository = engineAnalysisRepository,
+                candidateRanking =
+                    DynamicCandidateRanking(
+                        occurrenceRepository,
+                        verdictRepository,
+                        engineAnalysisRepository,
+                        stockfishService,
+                        concurrencyManager,
+                        dynamicScorer,
+                    ),
                 queryResolver = queryResolver,
                 preparationService = preparationService,
             )
@@ -127,9 +133,8 @@ class PositionSimilarityServicePreparationTest {
                 candidates.size,
             )
         }
-        val analysis = EngineAnalysis(position = Position(id = preparedId, fen = candidateFen, hash = "h"), depth = 10, bestMove = null)
-        analysis.moveEvaluations.add(MoveEvaluation(engineAnalysis = analysis, move = "e4", evalLossFromBest = 1.0))
-        whenever(engineAnalysisRepository.findByPositionIdInWithMoveEvaluations(any())).thenReturn(listOf(analysis))
+        whenever(verdictRepository.findPlayedMistakes(eq(account.id), any(), any(), any()))
+            .thenReturn(listOf(PlayedMistake(preparedId, "e4")))
         val running = PreparationProgress(PreparationState.RUNNING, 1, 2)
         whenever(preparationService.progress(account.id)).thenReturn(running)
 

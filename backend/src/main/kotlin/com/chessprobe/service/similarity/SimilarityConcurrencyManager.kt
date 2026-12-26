@@ -3,13 +3,15 @@ package com.chessprobe.service.similarity
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Caps how much engine-heavy work runs at once, without queueing: one shared permit pool gates dynamic
- * position-similarity sessions (including query-time continuation resolution) and each position of an account or
- * game analysis job; analysis jobs retry when no permit is free. Background precompute of stored continuations
- * never holds a permit; it only waits for [isIdle] before starting its next position. Move evaluation and
- * continuation take no permit.
+ * position-similarity sessions (including query-time continuation resolution), each position of an account or
+ * game analysis job, and per-cluster evaluation in recurring weakness discovery (analysis jobs and discovery retry
+ * when no permit is free). Background precompute of stored continuations never holds a permit; it only waits for
+ * [isIdle] before starting its next search. Permits taken as background (account analysis) use capacity like any
+ * other but do not make the pool busy for precompute. Move evaluation and continuation take no permit.
  *
  * This is work admission only. How many Stockfish processes exist is limited separately, at the launch point, by
  * `StockfishService` (`chess.stockfish.max-processes`); a permit is not a process.
@@ -33,8 +35,10 @@ class SimilarityConcurrencyManager(
 
     private val semaphore = Semaphore(maxConcurrentSessions)
 
-    /** True when no permit is held, i.e. no similarity search or game or account analysis is running now. */
-    fun isIdle(): Boolean = semaphore.availablePermits() == maxConcurrentSessions
+    private val backgroundHeld = AtomicInteger()
+
+    /** True when every held permit is a background one, i.e. nothing a user is waiting for is running now. */
+    fun isIdle(): Boolean = maxConcurrentSessions - semaphore.availablePermits() <= backgroundHeld.get()
 
     /** True when at least one permit is free now. */
     fun hasFreePermit(): Boolean = semaphore.availablePermits() > 0
@@ -44,18 +48,21 @@ class SimilarityConcurrencyManager(
      * on the calling thread instead of waiting.
      *
      * The permit is released when [onPermitAcquired] returns or throws; exceptions from either block
-     * propagate.
+     * propagate. A [background] permit does not count against [isIdle].
      */
     fun <T> withPermitOrFallback(
         onPermitAcquired: () -> T,
         onCapacityExceeded: () -> T,
+        background: Boolean = false,
     ): T {
         if (!semaphore.tryAcquire()) {
             return onCapacityExceeded()
         }
+        if (background) backgroundHeld.incrementAndGet()
         return try {
             onPermitAcquired()
         } finally {
+            if (background) backgroundHeld.decrementAndGet()
             semaphore.release()
         }
     }

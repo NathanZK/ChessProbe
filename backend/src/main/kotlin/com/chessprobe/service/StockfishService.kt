@@ -819,6 +819,9 @@ class StockfishService(
      * no subprocess is started; commands go to [sendCommand], output is parsed from [reader] with no timeout, and
      * exceptions propagate. With [engine] the search runs on that kept process instead of a new one: it is not closed
      * afterwards, only killed when the search fails or times out, and its start-up is outside [timeoutMs].
+     *
+     * [searchMove] (UCI) restricts the root to that move; the score stays that of the side to move in [fen]. A failure
+     * before the search was sent to the engine also sets `engineStarted` to false.
      */
     fun analyzeFullPv(
         fen: String,
@@ -827,16 +830,20 @@ class StockfishService(
         reader: BufferedReader? = null,
         sendCommand: (String) -> Unit = {},
         engine: ReusableEngine? = null,
+        searchMove: String? = null,
     ): FullPvAnalysisResult {
         val safeFen = toEngineFen(fen)
+        val go = "go depth $targetDepth" + searchMove?.let { " searchmoves $it" }.orEmpty()
         if (reader != null) {
-            sendCommand("uci\nisready\nposition fen $safeFen\ngo depth $targetDepth")
+            sendCommand("uci\nisready\nposition fen $safeFen\n$go")
             return FullPvParser.parseFullPvOutput(reader)
         }
-        val context = fullPvContext(engine, fen) ?: return FullPvAnalysisResult(0, emptyList())
+        val context = fullPvContext(engine, fen) ?: return FullPvAnalysisResult(0, emptyList(), engineStarted = false)
+        var searching = false
         return try {
             if (engine == null) handshakeOneShot(context)
-            context.send("position fen $safeFen\ngo depth $targetDepth")
+            context.send("position fen $safeFen\n$go")
+            searching = true
             val future =
                 engineExecutor.submit(
                     java.util.concurrent.Callable { FullPvParser.parseFullPvOutput(context.reader!!) },
@@ -849,7 +856,7 @@ class StockfishService(
             if (context.process == null && e !is IOException) throw e
             if (e is InterruptedException) Thread.currentThread().interrupt()
             logger.warn("analyzeFullPv failed for FEN {}", fen, e)
-            FullPvAnalysisResult(0, emptyList())
+            FullPvAnalysisResult(0, emptyList(), engineStarted = searching)
         } finally {
             if (engine == null) context.close()
         }

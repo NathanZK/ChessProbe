@@ -295,13 +295,15 @@ and [`PositionProgressView.test.tsx`](../../frontend/src/__tests__/PositionProgr
 `useClusterLibrary` first follows a running build
 (`GET /api/weaknesses/recurring/jobs/active`), then reads
 `GET /api/weaknesses/recurring` and `.../freshness`; nothing starts a build but
-"Build clusters", or "Rebuild clusters" when there are new games since the
-build (`POST /api/weaknesses/recurring/discover`, polled through
+"Build clusters", or "Rebuild clusters" when there are new games or another
+preparation since the build (`POST /api/weaknesses/recurring/discover`, polled through
 `.../jobs/{id}`, "Cancel Discovery" through `.../jobs/{id}/cancel`). Each
 `WeaknessClusterCard` offers "Practice" (the cluster's queue, see
-[the practice queue](#the-practice-queue)) and "See variations", which opens
-`ClusterVariationsModal`: every page of
-`GET /api/weaknesses/recurring/{clusterId}/positions`, each variation with
+[the practice queue](#the-practice-queue)) and "See variations". With fewer
+than five puzzles, "Practice" first analyses those of its five costliest mistakes
+that lack an engine answer (`POST /api/positions/{id}/analysis`), one at a time. The variations open in
+`ClusterVariationsModal`: 24 at a time (`ShowMoreGrid`) from
+`GET /api/weaknesses/recurring/{clusterId}/positions`, each with
 "Practice position", "Find similar positions" and `OccurrenceList`. Guests are
 asked to sign in to see variations. A rebuild that replaced the list shows
 "These clusters were rebuilt."
@@ -311,10 +313,10 @@ asked to sign in to see variations. A rebuild that replaced the list shows
 The engine analysis of an account's games is started on request, never by an
 import. `app/page.tsx` holds the one `useAccountAnalysis`: it reads
 `GET /api/analysis/status` (account UUID, or a guest's username and the token
-its start returned) whenever the account changes, an import completes or the
-Library or Exact-Position Analysis is opened, and every two seconds while the
-analysis runs. `AnalyzeGamesControl` on those two pages says where it stands
-and offers the one action: "Analyze my games", progress in positions,
+its start returned) whenever the account changes, an import completes or
+Exact-Position Analysis is opened, and every two seconds while the analysis
+runs. The Library needs no such analysis. `AnalyzeGamesControl` on
+Exact-Position Analysis says where it stands and offers the one action: "Analyze my games", progress in positions,
 "Continue" after a stop, or "Analyze new games"; its button calls
 `POST /api/analysis/start` (409: "An analysis is already running for this
 account."). The header's Import Games tab carries a badge (`utils/jobBadge.ts`)
@@ -409,6 +411,9 @@ cluster id. The label is "Puzzle i of n · <Type> weakness <rank> ·
   every move; a new build time restarts the queue and says so.
 - An account's first queue opens the saved item, or the same puzzle under
   another weakness, or the top. Any other new queue starts at the top.
+- When the Library has opened a puzzle the queue does not hold, the queue is read
+  again the next time a header tab is chosen; it keeps its place and the misses
+  still waiting (`carryOver`).
 
 "Practice" on a Library card, or "Practice position" on a variation, reads the
 queue of that `clusterId` and opens it as practice another page started: no

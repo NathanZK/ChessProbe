@@ -156,6 +156,9 @@ class PositionSimilarityController(
             preparedPositions = result.preparation?.preparedPositions,
             totalPositions = result.preparation?.totalPositions,
             queryTokensSource = result.queryTokensSource,
+            checkedPositions = result.preparation?.checkedPositions,
+            corpusSize = result.corpusSize,
+            mistakePositionsInCorpus = result.mistakePositionsInCorpus,
         )
 
     private fun toResult(match: SimilarPositionMatch): SimilarPositionResult =

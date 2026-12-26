@@ -4,6 +4,7 @@ import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.EvaluationLossSeverity
 import com.chessprobe.domain.Game
 import com.chessprobe.domain.Platform
+import com.chessprobe.domain.TimeControl
 import com.chessprobe.dto.GameAnalysisStatus
 import com.chessprobe.dto.GameDto
 import com.chessprobe.repository.ChessAccountRepository
@@ -22,6 +23,9 @@ import java.util.UUID
  * The ownership service is optional (absent in some test slices). Without it the username lookups query
  * the account table directly (an unknown account yields an empty page) and the account-id lookup always
  * returns an empty page.
+ *
+ * A `timeControl` narrows every lookup to games of that speed (`CLASSICAL` includes `STANDARD` and `DAILY`, as the games are labelled) before paging; `null`
+ * lists all games.
  */
 @Service
 class GameService(
@@ -47,6 +51,7 @@ class GameService(
         username: String,
         platform: Platform,
         pageable: Pageable,
+        timeControl: TimeControl? = null,
     ): Page<GameDto> {
         val requestAttributes = RequestContextHolder.getRequestAttributes()
         val ownership = accountOwnershipService
@@ -57,14 +62,14 @@ class GameService(
                     org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST,
                 ) as? AuthenticatedPrincipal
             val account = ownership.resolvePrivateRead(platform, username, principal)
-            return page(account, pageable, canSeeAnalysis = principal != null)
+            return page(account, pageable, timeControl, canSeeAnalysis = principal != null)
         }
 
         val account =
             chessAccountRepository.findByPlatformAndUsernameIgnoreCase(platform.name, username)
                 ?: return Page.empty()
 
-        return page(account, pageable, canSeeAnalysis = false)
+        return page(account, pageable, timeControl, canSeeAnalysis = false)
     }
 
     /**
@@ -77,11 +82,12 @@ class GameService(
         accountId: UUID,
         pageable: Pageable,
         principal: AuthenticatedPrincipal?,
+        timeControl: TimeControl? = null,
     ): Page<GameDto> {
         val account =
             accountOwnershipService?.resolveSharedAccount(accountId, principal)
                 ?: return Page.empty()
-        return page(account, pageable, canSeeAnalysis = true)
+        return page(account, pageable, timeControl, canSeeAnalysis = true)
     }
 
     /**
@@ -96,20 +102,27 @@ class GameService(
         pageable: Pageable,
         principal: AuthenticatedPrincipal?,
         guestToken: String? = null,
+        timeControl: TimeControl? = null,
     ): Page<GameDto> {
         val account =
             accountOwnershipService?.resolvePrivateRead(platform, username, principal)
                 ?: chessAccountRepository.findByPlatformAndUsernameIgnoreCase(platform.name, username)
                 ?: return Page.empty()
-        return page(account, pageable, canSeeAnalysis = guestTokens.matches(account.id, guestToken))
+        return page(account, pageable, timeControl, canSeeAnalysis = guestTokens.matches(account.id, guestToken))
     }
 
     private fun page(
         account: ChessAccount,
         pageable: Pageable,
+        timeControl: TimeControl?,
         canSeeAnalysis: Boolean,
     ): Page<GameDto> {
-        val games = gameRepository.findAllByChessAccountOrderByPlayedAtDesc(account, pageable)
+        val games =
+            if (timeControl == null) {
+                gameRepository.findAllByChessAccountOrderByPlayedAtDesc(account, pageable)
+            } else {
+                gameRepository.findByTimeClasses(account, timeClasses(timeControl), pageable)
+            }
         val reviews =
             queue.read(account.id) { keys ->
                 // Reloaded inside the read, so a request recorded meanwhile is seen with its queue entry.
@@ -120,6 +133,9 @@ class GameService(
             }
         return games.map { it.toDto(reviews.getValue(it.id), account.username, canSeeAnalysis) }
     }
+
+    private fun timeClasses(timeControl: TimeControl): List<String> =
+        if (timeControl == TimeControl.CLASSICAL) listOf(timeControl.name, "STANDARD", "DAILY") else listOf(timeControl.name)
 
     private fun Game.toDto(
         review: GameReview,

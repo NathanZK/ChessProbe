@@ -2,9 +2,13 @@ package com.chessprobe.controller
 
 import com.chessprobe.dto.AccountAssociationRequest
 import com.chessprobe.dto.ChessAccountResponse
+import com.chessprobe.dto.PreparationDepthRequest
+import com.chessprobe.dto.PreparationProgressResponse
 import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.auth.AuthenticatedPrincipal
 import com.chessprobe.service.auth.UnauthenticatedException
+import com.chessprobe.service.similarity.SimilarityPreparationService
+import com.chessprobe.service.weakness.RecurringWeaknessDiscoveryService
 import com.chessprobe.web.SessionAuthenticationFilter
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -13,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -26,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/accounts")
 class AccountController(
     private val accountOwnershipService: AccountOwnershipService,
+    private val preparationService: SimilarityPreparationService,
+    private val discoveryService: RecurringWeaknessDiscoveryService,
 ) {
     /** Returns the chess accounts the user is connected to, oldest connection first. */
     @GetMapping
@@ -65,5 +72,23 @@ class AccountController(
     ): ResponseEntity<Unit> {
         accountOwnershipService.disconnect(accountId, principal ?: throw UnauthenticatedException())
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
+    }
+
+    /**
+     * Sets the depth the positions of [accountId] are prepared at, starts preparing them and returns the progress.
+     * Only the connected owner: 403 `FORBIDDEN` for another user, 404 `ACCOUNT_NOT_FOUND` for an unknown account.
+     * 400 `VALIDATION_ERROR` for an unsupported depth; 409 `DISCOVERY_JOB_CONFLICT` while a cluster build runs.
+     * Requires the CSRF header. Idempotent.
+     */
+    @PutMapping("/{accountId}/preparation-depth")
+    fun setPreparationDepth(
+        @PathVariable accountId: java.util.UUID,
+        @RequestAttribute(name = SessionAuthenticationFilter.PRINCIPAL_ATTRIBUTE, required = false)
+        principal: AuthenticatedPrincipal?,
+        @RequestBody request: PreparationDepthRequest,
+    ): PreparationProgressResponse {
+        accountOwnershipService.requireOwnedAccount(accountId, principal ?: throw UnauthenticatedException())
+        discoveryService.whileNoJobRuns(accountId) { preparationService.changeDepth(accountId, request.depth) }
+        return preparationService.progress(accountId).toResponse()
     }
 }

@@ -27,7 +27,7 @@ class DynamicContinuationCoordinatorYieldTest {
     private val manager = SimilarityConcurrencyManager(maxConcurrentSessions = 2)
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
             on { findById(positionId) } doReturn Optional.empty<Position>()
         }
     private val coordinator =

@@ -20,6 +20,41 @@ function unsupported(method: string, input: string): Response {
   return json({ error: DEMO_MESSAGE, details: [DEMO_MESSAGE] }, 501);
 }
 
+/** Looks a request up in a recorded route, indexing each route once. */
+function createReader() {
+  const indexes = new Map<RecordedRoute<unknown>, Map<string, number>>();
+  return <R extends RecordedRoute<unknown>>(route: R, key: string): { body: R['bodies'][number] } | null => {
+    let index = indexes.get(route);
+    if (!index) {
+      index = new Map(route.keys.map((k, i) => [k, route.at[i]]));
+      indexes.set(route, index);
+    }
+    const at = index.get(key);
+    return at === undefined ? null : { body: route.bodies[at] };
+  };
+}
+
+/** The lists a parameter narrows after recording: the recording holds one answer for every value of it. */
+function listAnswers(data: DemoRecording, recorded: ReturnType<typeof createReader>): Record<'similar' | 'games', Answer> {
+  return {
+    similar: ({ key, params }) => {
+      const found = recorded(data.similar, key);
+      if (!found) return null;
+      const limit = Number(params.get('limit') ?? Infinity);
+      return json({ ...found.body, results: found.body.results.slice(0, limit) });
+    },
+    games: ({ key, params }) => {
+      const found = recorded(data.games, key);
+      if (!found) return null;
+      const speed = params.get('timeControl');
+      if (!speed || !found.body) return json(found.body);
+      const classes = speed === 'CLASSICAL' ? [speed, 'STANDARD', 'DAILY'] : [speed];
+      const content = found.body.content.filter((game) => classes.includes((game.timeControl ?? '').toUpperCase()));
+      return json({ ...found.body, content, totalElements: content.length, totalPages: content.length ? 1 : 0 });
+    },
+  };
+}
+
 /**
  * `fetch` for the static demo (#890): answers each API request from [data] and never touches the network.
  * - A recorded read answers with its body (`204` for a recorded `null`).
@@ -29,18 +64,9 @@ function unsupported(method: string, input: string): Response {
  * - Anything else answers `501` with [DEMO_MESSAGE] as `error` and `details`, and reports it to the demo notice.
  */
 export function createDemoFetch(data: DemoRecording): (input: string, init?: RequestInit) => Promise<Response> {
-  const indexes = new Map<RecordedRoute<unknown>, Map<string, number>>();
   const attempts = new Map<string, Counts>();
 
-  const recorded = <R extends RecordedRoute<unknown>>(route: R, key: string): { body: R['bodies'][number] } | null => {
-    let index = indexes.get(route);
-    if (!index) {
-      index = new Map(route.keys.map((k, i) => [k, route.at[i]]));
-      indexes.set(route, index);
-    }
-    const at = index.get(key);
-    return at === undefined ? null : { body: route.bodies[at] };
-  };
+  const recorded = createReader();
 
   const counts = (key: string, base: Counts | undefined): Counts => {
     const visit = attempts.get(key) ?? { solvedCount: 0, failedCount: 0 };
@@ -57,13 +83,6 @@ export function createDemoFetch(data: DemoRecording): (input: string, init?: Req
     return json({ ...body, recordedAt: new Date().toISOString() });
   };
 
-  const similar: Answer = ({ key, params }) => {
-    const found = recorded(data.similar, key);
-    if (!found) return null;
-    const limit = Number(params.get('limit') ?? Infinity);
-    return json({ ...found.body, results: found.body.results.slice(0, limit) });
-  };
-
   /** The routes answered other than by their recorded body; null means not answerable. */
   const answers: Partial<Record<DemoRouteName, Answer>> = {
     latestImport: () => new Response(null, { status: 204 }),
@@ -73,7 +92,7 @@ export function createDemoFetch(data: DemoRecording): (input: string, init?: Req
     attemptCountById: ({ key }) => json(counts(`id:${key.split('/')[2]}`, recorded(data.attemptCountById, key)?.body)),
     attemptCountByFen: ({ key, params }) =>
       json(counts(`fen:${fenKey(params.get('fen') ?? '')}`, recorded(data.attemptCountByFen, key)?.body)),
-    similar,
+    ...listAnswers(data, recorded),
   };
 
   const recordedBody = (name: DemoRouteName, { key }: Request): Response | null => {

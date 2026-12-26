@@ -113,7 +113,7 @@ describe('Account Context and Import Games MVP Behavior', () => {
       render(<Home />);
 
       await waitFor(() => {
-        expect(api.fetchPuzzles).toHaveBeenCalledWith('magnuscarlsen', expect.objectContaining({ playerColor: 'BOTH' }));
+        expect(api.fetchPuzzles).toHaveBeenCalledWith('magnuscarlsen');
       });
     });
   });

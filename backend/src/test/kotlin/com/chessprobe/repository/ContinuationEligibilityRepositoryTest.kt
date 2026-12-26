@@ -31,7 +31,7 @@ class ContinuationEligibilityRepositoryTest {
 
     private fun eligibleIds() =
         positionRepository
-            .findEligiblePositionsForContinuation(configHash, now, maxRetries = 3, pageable = PageRequest.of(0, 100))
+            .findEligiblePositionsForContinuation(configHash, 10, now, maxRetries = 3, pageable = PageRequest.of(0, 100))
             .map { it.id }
 
     @Test

@@ -58,3 +58,26 @@ export function failureSentence(reason: string | null | undefined, name: string)
       return 'Something went wrong with this import. Try again.';
   }
 }
+
+/** The speeds in the order a sentence names them. */
+const SPEED_WORDS: Record<string, string> = { RAPID: 'Rapid', BLITZ: 'Blitz', CLASSICAL: 'Classical', BULLET: 'Bullet' };
+export const ALL_SPEEDS = Object.keys(SPEED_WORDS);
+
+const listed = (speeds: string[], last: 'or' | 'and') => {
+  const words = ALL_SPEEDS.filter((speed) => speeds.includes(speed)).map((speed) => SPEED_WORDS[speed]);
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`;
+};
+
+/**
+ * What to say when an import found nothing, from the speeds the job searched: the sentence, and the label of the
+ * button that searches the left-out speeds too (`null` when none was left out, or the job does not say).
+ */
+export function nothingFound(name: string, searched: string[] | undefined, period: string) {
+  const left = searched?.length ? ALL_SPEEDS.filter((speed) => !searched.includes(speed)) : [];
+  const games = searched?.length && left.length ? `${listed(searched, 'or')} games` : 'games';
+  const excluded = left.length ? ` ${listed(left, 'and')} ${left.length === 1 ? 'was' : 'were'} not included.` : '';
+  return {
+    message: `No ${games} found for ${name}${period && ` ${period}`}.${excluded} Choose a longer period to widen the search.`,
+    include: left.length ? `Include ${listed(left, 'and')} and import again` : null,
+  };
+}

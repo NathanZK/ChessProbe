@@ -14,6 +14,8 @@ import com.chessprobe.service.ForbiddenAccountException
 import com.chessprobe.service.auth.UnauthenticatedException
 import com.chessprobe.service.clustering.ClusteringInProgressException
 import com.chessprobe.service.clustering.PositionClusteringService
+import com.chessprobe.service.similarity.PreparationState
+import com.chessprobe.service.similarity.SimilarityPreparationService
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.security.MessageDigest
@@ -54,6 +56,10 @@ data class DiscoveryJobState(
     @Volatile var errorMessage: String? = null,
     /** Set on a COMPLETED job where some cluster types failed. */
     @Volatile var warningMessage: String? = null,
+    /** Types whose new or reused clusters are served. */
+    @Volatile var finishedClusterTypes: List<ClusterType> = emptyList(),
+    /** Type being built now. */
+    @Volatile var currentClusterType: ClusterType? = null,
     /** Types whose clusters this job could not replace; set when the job finishes. */
     @Volatile var failedClusterTypes: List<ClusterType> = emptyList(),
     /** Set by cancellation; the pipeline checks it between steps and stops without overwriting the state. */
@@ -80,8 +86,9 @@ private class BuildOutcome {
 
 /**
  * Runs asynchronous recurring-weakness discovery jobs: generates the account's missing (or, on request, all) cluster
- * snapshots and promotes them together when the job completes, so the previous clusters stay served until then.
- * Statistics are not computed here; see [RecurringWeaknessQueryService].
+ * snapshots and promotes each type as soon as its generation ends, so a type's previous clusters stay served until
+ * its replacement is ready, and after a failure or cancellation before that. Statistics are not computed here; see
+ * [RecurringWeaknessQueryService].
  *
  * Jobs and the per-account active-job lock are held in memory only and are lost on restart. Pipelines run on
  * [executor].
@@ -91,10 +98,31 @@ class RecurringWeaknessDiscoveryService(
     private val occurrenceRepository: PositionOccurrenceRepository,
     private val snapshotRepository: PositionClusterSnapshotRepository,
     private val clusteringService: PositionClusteringService,
+    private val preparationService: SimilarityPreparationService,
     private val executor: ExecutorService = Executors.newCachedThreadPool(),
 ) {
     private val jobs = ConcurrentHashMap<UUID, DiscoveryJobState>()
     private val activeAccountJobs = ConcurrentHashMap<UUID, UUID>()
+    private val accountLocks = ConcurrentHashMap<UUID, Any>()
+
+    private fun lockFor(accountId: UUID) = accountLocks.computeIfAbsent(accountId) { Any() }
+
+    /**
+     * Runs [action] while no discovery job of account [accountId] is active; none can start until it returns.
+     *
+     * @throws DiscoveryJobConflictException if a job is active.
+     */
+    fun <T> whileNoJobRuns(
+        accountId: UUID,
+        action: () -> T,
+    ): T =
+        synchronized(lockFor(accountId)) {
+            val active = activeAccountJobs[accountId]?.let { jobs[it] }
+            if (active != null && !active.status.isTerminal()) {
+                throw DiscoveryJobConflictException("An active discovery job is already in progress for account $accountId")
+            }
+            action()
+        }
 
     /**
      * Registers a QUEUED job and starts its pipeline asynchronously; returns immediately.
@@ -103,6 +131,8 @@ class RecurringWeaknessDiscoveryService(
      * signed-in caller pre-empts (cancels) an active guest-started job for the same account.
      *
      * @throws DiscoveryJobConflictException if another non-terminal job for the account cannot be pre-empted.
+     * @throws PreparationIncompleteException if something must be generated and the account's preparation has not
+     *   settled; preparation is started when it never was, and nothing else changes.
      */
     fun triggerDiscovery(
         account: ChessAccount,
@@ -117,29 +147,51 @@ class RecurringWeaknessDiscoveryService(
                 initiatorUserId = initiatorUserId,
                 guestAccessToken = if (initiatorUserId == null) newGuestAccessToken() else null,
             )
-
-        synchronized(activeAccountJobs) {
-            val existingJobId = activeAccountJobs[account.id]
-            if (existingJobId != null) {
-                val existing = jobs[existingJobId]
-                if (existing != null && !existing.status.isTerminal()) {
-                    // A signed-in caller reaching here already owns the account (resolvePrivateRead), so a
-                    // guest-started job must not lock them out (#832): it is pre-empted instead.
-                    if (initiatorUserId != null && existing.initiatorUserId == null) {
-                        markCancelled(existing)
-                    } else {
-                        throw DiscoveryJobConflictException("An active discovery job is already in progress for account ${account.id}")
-                    }
-                }
-            }
-            jobs[jobId] = jobState
-            activeAccountJobs[account.id] = jobId
+        // Checked and registered together, so the depth cannot change between the two.
+        synchronized(lockFor(account.id)) {
+            requirePreparation(account.id, request)
+            register(jobState)
         }
         val initialResponse = toResponse(jobState, includeGuestAccessToken = true)
 
         executor.submit { runPipeline(jobState, account, request) }
         return initialResponse
     }
+
+    private fun register(jobState: DiscoveryJobState) {
+        val accountId = jobState.accountId
+        val jobId = jobState.jobId
+        synchronized(activeAccountJobs) {
+            val existingJobId = activeAccountJobs[accountId]
+            if (existingJobId != null) {
+                val existing = jobs[existingJobId]
+                if (existing != null && !existing.status.isTerminal()) {
+                    // A signed-in caller reaching here already owns the account (resolvePrivateRead), so a
+                    // guest-started job must not lock them out (#832): it is pre-empted instead.
+                    if (jobState.initiatorUserId != null && existing.initiatorUserId == null) {
+                        markCancelled(existing)
+                    } else {
+                        throw DiscoveryJobConflictException("An active discovery job is already in progress for account $accountId")
+                    }
+                }
+            }
+            jobs[jobId] = jobState
+            activeAccountJobs[accountId] = jobId
+        }
+    }
+
+    private fun requirePreparation(
+        accountId: UUID,
+        request: RecurringDiscoveryRequest,
+    ) {
+        val progress = preparationService.progress(accountId)
+        if (progress.isSettled) return
+        if (!request.rebuild && targetTypes(request).all { hasReusableSnapshot(accountId, it) }) return
+        if (progress.state == PreparationState.NOT_STARTED) preparationService.prepare(accountId)
+        throw PreparationIncompleteException("Positions are still being prepared; build again when preparation has finished")
+    }
+
+    private fun targetTypes(request: RecurringDiscoveryRequest) = request.clusterType?.let { listOf(it) } ?: ClusterType.entries
 
     /** Unauthorized read for in-module tests only; HTTP callers go through [getAuthorizedJob]. */
     internal fun getJob(jobId: UUID): RecurringDiscoveryJobResponse? = jobs[jobId]?.let { toResponse(it) }
@@ -242,16 +294,17 @@ class RecurringWeaknessDiscoveryService(
     ) {
         try {
             if (!transition(jobState, DiscoveryJobStatus.PROCESSING, DiscoveryStage.INITIALIZING, 10)) return
-            val targetTypes = request.clusterType?.let { listOf(it) } ?: ClusterType.entries
             val outcome = BuildOutcome()
-            for ((index, type) in targetTypes.withIndex()) {
+            for ((index, type) in targetTypes(request).withIndex()) {
                 if (isCancelled(jobState)) return
                 if (!request.rebuild && hasReusableSnapshot(account.id, type)) {
                     outcome.reused.add(type)
+                    jobState.finishedClusterTypes += type
                     continue
                 }
                 val progress = if (index == 0) FIRST_TYPE_PROGRESS else SECOND_TYPE_PROGRESS
                 if (!transition(jobState, DiscoveryJobStatus.PROCESSING, DiscoveryStage.CLUSTERING, progress)) return
+                jobState.currentClusterType = type
                 generate(jobState, type, outcome)
             }
             completeJob(jobState, outcome)
@@ -278,16 +331,28 @@ class RecurringWeaknessDiscoveryService(
         outcome: BuildOutcome,
     ) {
         try {
-            outcome.generated.add(generateWhenFree(jobState, type))
+            promote(jobState, generateWhenFree(jobState, type), outcome)
         } catch (e: Exception) {
             logger.warn("Snapshot generation failed for account {} and type {}", jobState.accountId, type, e)
             outcome.failed.add(type to e)
         }
     }
 
+    /** Holds the job's monitor while promoting, so a cancel either precedes the promotion or keeps it. */
+    private fun promote(
+        jobState: DiscoveryJobState,
+        snapshot: PositionClusterSnapshot,
+        outcome: BuildOutcome,
+    ) = synchronized(jobState) {
+        if (jobState.status.isTerminal() || isCancelled(jobState)) return@synchronized
+        clusteringService.promoteSnapshots(listOf(snapshot.id))
+        outcome.generated.add(snapshot)
+        jobState.finishedClusterTypes += snapshot.clusterType
+    }
+
     /**
-     * Generates without promoting, so the served clusters change only in [completeJob]. A cancelled or pre-empted job
-     * keeps the type's lock until its generation ends, so this one waits for it, until cancelled itself.
+     * Generates without promoting; see [promote]. A cancelled or pre-empted job keeps the type's lock until its
+     * generation ends, so this one waits for it, until cancelled itself.
      */
     private fun generateWhenFree(
         jobState: DiscoveryJobState,
@@ -303,7 +368,6 @@ class RecurringWeaknessDiscoveryService(
         }
     }
 
-    /** Holds the job's monitor while promoting, so a cancel either precedes the promotion or does nothing. */
     private fun completeJob(
         jobState: DiscoveryJobState,
         outcome: BuildOutcome,
@@ -316,14 +380,6 @@ class RecurringWeaknessDiscoveryService(
         if (outcome.generated.isEmpty() && outcome.reused.isEmpty()) {
             val reasons = outcome.failed.joinToString("; ") { "${it.first}: ${it.second.message ?: "clustering failed"}" }
             failJob(jobState, "Clustering generation failed: $reasons")
-            return@synchronized
-        }
-        try {
-            clusteringService.promoteSnapshots(outcome.generated.map { it.id })
-        } catch (e: Exception) {
-            logger.warn("Promoting snapshots failed for discovery job {}", jobState.jobId, e)
-            jobState.failedClusterTypes = failedTypes + outcome.generated.map { it.clusterType }
-            failJob(jobState, "Promoting clusters failed: ${e.message ?: "unknown error"}")
             return@synchronized
         }
         jobState.status = DiscoveryJobStatus.COMPLETED
@@ -506,6 +562,8 @@ private fun toResponse(
             progressPercent = state.progressPercent,
             stage = state.stage.name,
             errorMessage = state.errorMessage,
+            finishedClusterTypes = state.finishedClusterTypes,
+            currentClusterType = state.currentClusterType.takeUnless { state.status.isTerminal() },
             warningMessage = state.warningMessage,
             failedClusterTypes = state.failedClusterTypes,
             createdAt = state.createdAt,
@@ -519,5 +577,10 @@ private fun toResponse(
  * Cancelling a finished job is not a conflict: it is a no-op that reports the terminal state.
  */
 class DiscoveryJobConflictException(
+    message: String,
+) : IllegalStateException(message)
+
+/** A build was asked for before the account's preparation settled; mapped to 409 `PREPARATION_INCOMPLETE`. */
+class PreparationIncompleteException(
     message: String,
 ) : IllegalStateException(message)

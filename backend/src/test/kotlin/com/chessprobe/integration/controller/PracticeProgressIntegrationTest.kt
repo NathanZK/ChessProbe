@@ -297,7 +297,7 @@ class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
     }
 
     @Test
-    fun `clusters are ranked by cost and ordered by size of change with their games`() {
+    fun `clusters are ranked as the library lists them and ordered by size of change with their games`() {
         val owner = owner()
         val improving = analysed()
         val worse = analysed()
@@ -309,7 +309,10 @@ class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
         play(owner.account, unchangeable, -1, "good", "good")
         play(owner.account, unchangeable, 1, "good")
         val snapshot = snapshot(owner.account)
-        val clusters = listOf(improving, worse, unchangeable).mapIndexed { i, p -> cluster(snapshot, listOf(p), index = i) }
+        // None is a weakness and each pair of mistake clusters ties, so their ids settle the Library's order.
+        val ids = List(3) { UUID.randomUUID() }.sortedBy { it.toString() }
+        val clusters =
+            listOf(improving, worse, unchangeable).mapIndexed { i, p -> cluster(snapshot, listOf(p), index = i, id = ids[i]) }
         listOf(improving, worse, unchangeable).forEach { solve(owner, it) }
 
         val rows = clusterRows(owner)
@@ -469,32 +472,6 @@ class PracticeProgressIntegrationTest : RecurringWeaknessApiFixture() {
         assertEquals(200.0 / 3, row.number("rateBefore"))
         assertEquals(null, row.number("rateNow"))
         assertEquals("INSUFFICIENT_DATA", row.text("trend"))
-    }
-
-    @Test
-    fun `unlisted clusters have rows numbered after the library's ranks`() {
-        val owner = owner()
-        val listed = analysed()
-        val small = analysed()
-        val oneGame = analysed()
-        play(owner.account, listed, -1, "inac", "good")
-        play(owner.account, small, -1, "blun", "blun")
-        val single = game(owner.account, playedAt = SOLVED_AT.minusSeconds(60))
-        occurrence(single, oneGame, ply = 1, move = "mist")
-        occurrence(single, oneGame, ply = 3, move = "mist")
-        val snapshot = snapshot(owner.account)
-        val listedCluster = cluster(snapshot, listOf(listed))
-        val smallCluster = cluster(snapshot, listOf(small), index = 1, size = 3)
-        val oneGameCluster = cluster(snapshot, listOf(oneGame), index = 2)
-        listOf(listed, small, oneGame).forEach { solve(owner, it) }
-
-        val ranks = clusterRows(owner).associate { it.text("clusterId") to it.path("rank").asInt() }
-
-        assertEquals(listOf(listedCluster.id.toString()), weaknesses(owner.account).map { it.text("clusterId") })
-        assertEquals(
-            mapOf(listedCluster.id.toString() to 1, smallCluster.id.toString() to 2, oneGameCluster.id.toString() to 3),
-            ranks,
-        )
     }
 
     @ParameterizedTest

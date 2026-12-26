@@ -1,5 +1,6 @@
 package com.chessprobe.dto
 
+import com.chessprobe.domain.CommunityPatternClassification
 import com.chessprobe.domain.DecisionSeverity
 import com.chessprobe.domain.EvaluationLossSeverity
 import com.chessprobe.domain.TimeControl
@@ -27,6 +28,8 @@ data class RecurringDiscoveryRequest(
  * [status] is a [com.chessprobe.domain.DiscoveryJobStatus] name and [stage] a [com.chessprobe.domain.DiscoveryStage]
  * name; [progressPercent] runs from 0 to 100. [warningMessage] is set when the job completed on partial data.
  * [failedClusterTypes] lists the types whose clusters this job could not replace; they keep their previous ones.
+ * [finishedClusterTypes] lists the types whose new (or reused) clusters are already served, even if the job is later
+ * cancelled or fails; [currentClusterType] is the type being built now, null otherwise.
  */
 data class RecurringDiscoveryJobResponse(
     val jobId: UUID,
@@ -39,6 +42,8 @@ data class RecurringDiscoveryJobResponse(
     val createdAt: Instant,
     val updatedAt: Instant,
     val failedClusterTypes: List<ClusterType> = emptyList(),
+    val finishedClusterTypes: List<ClusterType> = emptyList(),
+    val currentClusterType: ClusterType? = null,
     /**
      * Returned only in the response that starts a guest job. The guest sends it back in the
      * `X-Discovery-Job-Token` header to poll or cancel that job.
@@ -52,15 +57,20 @@ data class RecurringDiscoveryJobResponse(
 }
 
 /**
- * A recurring weakness (a cluster of similar positions where the user errs), as listed by
- * `GET /api/weaknesses/recurring`.
+ * One cluster of the active snapshots, as listed by `GET /api/weaknesses/recurring`, with what its evidence says in
+ * [classification].
  *
- * An error is an evaluated occurrence losing 0.30 pawns or more; [mistakeCount] counts them. The map-valued fields
- * are keyed by [EvaluationLossSeverity] name: [evalLossDistribution] holds occurrence counts, `UNEVALUATED` included,
- * and [evalLossPercentages] the four evaluated bands as percentages (0-100, unrounded) of [evaluatedOccurrences].
- * [meanMistakeLoss] is the mean loss of the errors, in pawns, and [criticality] its band; both are null without an
- * error. [rates] and [evalLossPercentages] are null when nothing is evaluated. [playablePositionCount] counts member
- * positions with an engine best move.
+ * A mistake is a move losing 0.30 pawns or more by the preparation verdicts. A member position is a mistake position
+ * when a played move is one, played well when some move has a loss and none is a mistake, and unevaluated otherwise;
+ * [pendingPositionCount] counts positions still waiting for a verdict. [mistakeGamesCount] counts the games in which a
+ * mistake was played. [mistakeCount], [evaluatedOccurrences] and [unevaluatedOccurrences] count occurrences.
+ *
+ * The map-valued fields are keyed by [EvaluationLossSeverity] name: [evalLossDistribution] counts positions by their
+ * worst move, `UNEVALUATED` included, and [evalLossPercentages] the four evaluated bands as percentages (0-100,
+ * unrounded) of the evaluated positions. [meanMistakeLoss] is the mean of the mistake positions' worst losses, in
+ * pawns, and [criticality] its band. [mistakePositionPercentage], [rates], [evalLossPercentages], [meanMistakeLoss]
+ * and [criticality] are null unless the cluster is a `RECURRING_WEAKNESS`.
+ * [playablePositionCount] counts practisable positions.
  */
 data class RecurringWeaknessResponse(
     val clusterId: UUID,
@@ -69,6 +79,13 @@ data class RecurringWeaknessResponse(
     val memberPositionCount: Int,
     val totalOccurrences: Int,
     val distinctGamesCount: Int,
+    val classification: CommunityPatternClassification,
+    val mistakePositionCount: Int,
+    val playedWellPositionCount: Int,
+    val unevaluatedPositionCount: Int,
+    val pendingPositionCount: Int,
+    val mistakeGamesCount: Int,
+    val mistakePositionPercentage: Double?,
     val mistakeCount: Int,
     val rates: ErrorRates?,
     val evaluatedOccurrences: Int,
@@ -84,7 +101,7 @@ data class RecurringWeaknessResponse(
 )
 
 /**
- * Share of evaluated occurrences in each error band, as percentages from 0 to 100, unrounded: [inaccuracy] loses 0.30
+ * Share of evaluated positions in each error band, as percentages from 0 to 100, unrounded: [inaccuracy] loses 0.30
  * to under 0.80 pawns, [mistake] 0.80 to under 1.50 and [blunder] 1.50 or more.
  */
 data class ErrorRates(
@@ -117,24 +134,29 @@ data class ClusterResults(
 )
 
 /**
- * Whether one cluster type has an active snapshot ([built], even with no cluster of the minimum size) and when it
- * completed.
+ * Whether one cluster type has an active snapshot ([built], even with no cluster) and when it completed.
+ * [preparationDepth] is the depth it was built at, null when not built or built before that was recorded. [current] is
+ * true when it was built under the configuration the account's positions are prepared with now; nothing goes on judging
+ * the moves of one that was not.
  */
 data class ClusterTypeFreshness(
     val built: Boolean,
     val completedAt: Instant?,
+    val preparationDepth: Int?,
+    val current: Boolean,
 )
 
 /**
  * How current an account's clusters are. [built] is true only when every type is built; [completedAt] is then the
- * older completion time and [newAnalyzedGames] the analysed games not included in that older snapshot. Both are null
- * otherwise.
+ * older completion time and [newGames] the imported games not included in that older snapshot. Both are null
+ * otherwise. [interrupted] is true when the newest build of some type was cut off by a restart.
  */
 data class ClusterFreshnessResponse(
     val types: Map<ClusterType, ClusterTypeFreshness>,
     val built: Boolean,
     val completedAt: Instant?,
-    val newAnalyzedGames: Int?,
+    val newGames: Int?,
+    val interrupted: Boolean,
 )
 
 /**
@@ -142,7 +164,10 @@ data class ClusterFreshnessResponse(
  *
  * [occurrences] is newest first, undated last, and holds [occurrenceCount] entries. [headlineBand] is the most severe
  * band among the evaluated ones (null when none is evaluated). [movePlayed], [evalLoss], [mistakeSeverity],
- * [decisionTimeMs], [gameId] and the other per-game fields describe the newest occurrence. Losses are in pawns,
+ * [decisionTimeMs], [gameId] and the other per-game fields describe the newest occurrence. Losses and severities come
+ * from the preparation verdicts; [targetMove] and [acceptableMoves] from the depth-16 analysis. [practisable] is true
+ * when that analysis has a best move and finds an error in a move played here. [representedPositionCount] counts this
+ * row and the near-copies from the same games folded into it. Losses are in pawns,
  * [decisionTimeMs] in milliseconds, and [moveNumber] is the full-move number derived from [plyNumber].
  */
 data class ClusterMemberPositionDto(
@@ -165,6 +190,10 @@ data class ClusterMemberPositionDto(
     val lastPlayedAt: Instant? = null,
     val headlineBand: EvaluationLossSeverity? = null,
     val occurrences: List<ClusterOccurrenceDto> = emptyList(),
+    val evaluatedOccurrenceCount: Int = 0,
+    val mistakeOccurrenceCount: Int = 0,
+    val representedPositionCount: Int = 1,
+    val practisable: Boolean = false,
 )
 
 /**
@@ -185,7 +214,8 @@ data class ClusterOccurrenceDto(
 
 /**
  * One page of a cluster's member positions, from `GET /api/weaknesses/recurring/{clusterId}/positions`; [page] is
- * zero-based and [totalElements] counts positions.
+ * zero-based. Only mistake positions are listed and [totalElements] counts the rows after near-copies are folded;
+ * the three position counts cover the whole cluster.
  */
 data class ClusterMemberPositionsResponse(
     val page: Int,
@@ -194,4 +224,7 @@ data class ClusterMemberPositionsResponse(
     val totalPages: Int,
     val hasNext: Boolean,
     val positions: List<ClusterMemberPositionDto>,
+    val mistakePositionCount: Int = 0,
+    val playedWellPositionCount: Int = 0,
+    val unevaluatedPositionCount: Int = 0,
 )

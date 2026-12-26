@@ -269,6 +269,10 @@ test.describe.serial('ChessProbe desktop', () => {
     // The same through the pages. The library opens on the clusters, with nothing to build.
     await reopened.goto('/#weaknesses', { waitUntil: 'domcontentloaded' });
     const clusterCards = reopened.locator('[data-testid="weakness-cluster-card"]');
+    // The patterns that are not confirmed weaknesses open on request.
+    const others = reopened.getByRole('button', { name: /^Show \d+ patterns?$/ });
+    await expect(clusterCards.first().or(others).first()).toBeVisible();
+    if (await others.isVisible()) await others.click();
     await expect(clusterCards).toHaveCount(beforeStop.clusters.length);
     expect(await clusterCards.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-cluster-id')))).toEqual(beforeStop.clusters);
     await expect(reopened.getByRole('button', { name: /^(Build clusters|Analyze my games)$/ })).toHaveCount(0);

@@ -62,6 +62,7 @@ class PositionClusteringServiceLockTest {
                 properties = properties,
                 objectMapper = objectMapper,
                 transactionManager = transactionManager,
+                preparedCorpus = everythingPrepared(),
             )
     }
 

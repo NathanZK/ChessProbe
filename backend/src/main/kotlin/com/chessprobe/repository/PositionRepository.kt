@@ -105,13 +105,35 @@ interface PositionRepository : JpaRepository<Position, UUID> {
                 OR a.retryCount >= :maxRetries
               )
         )
+        AND (
+            EXISTS (
+                SELECT 1 FROM PositionOccurrence w
+                WHERE w.position.id = p.id AND w.chessAccount.preparationDepth = :depth
+            )
+            OR NOT EXISTS (SELECT 1 FROM PositionOccurrence o WHERE o.position.id = p.id)
+        )
         ORDER BY p.createdAt ASC
         """,
     )
     fun findEligiblePositionsForContinuation(
         @Param("configHash") configHash: String,
+        @Param("depth") depth: Int,
         @Param("now") now: Instant,
         @Param("maxRetries") maxRetries: Int,
         pageable: Pageable,
     ): List<Position>
+
+    /** The preparation depths some account has selected. */
+    @Query("SELECT DISTINCT a.preparationDepth FROM ChessAccount a")
+    fun findSelectedPreparationDepths(): List<Int>
+
+    /** True when position [positionId] was played, and by no account whose preparation depth is [depth]. */
+    @Query(
+        "SELECT CASE WHEN COUNT(po) > 0 AND COUNT(CASE WHEN po.chessAccount.preparationDepth = :depth THEN 1 END) = 0 " +
+            "THEN true ELSE false END FROM PositionOccurrence po WHERE po.position.id = :positionId",
+    )
+    fun isWantedOnlyAtOtherDepths(
+        @Param("positionId") positionId: UUID,
+        @Param("depth") depth: Int,
+    ): Boolean
 }

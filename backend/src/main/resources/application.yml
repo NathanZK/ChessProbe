@@ -44,9 +44,6 @@ chessprobe:
     top1-threshold: ${CHESSPROBE_CLUSTERING_TOP1_THRESHOLD:0.65}
     rb-resolution: ${CHESSPROBE_CLUSTERING_RB_RESOLUTION:1.25}
     centroid-threshold: ${CHESSPROBE_CLUSTERING_CENTROID_THRESHOLD:0.38}
-  weakness:
-    community:
-      min-size: ${CHESSPROBE_WEAKNESS_COMMUNITY_MIN_SIZE:10}
 
 chess:
   stockfish:

@@ -258,7 +258,7 @@ class DesktopProfileIntegrationTest {
         assertTrue(Files.isDirectory(dataDirectory.resolve("backups")))
         assertEquals("127.0.0.1", environment.getProperty("server.address"))
         assertEquals("SQLite", jdbcTemplate.dataSource!!.connection.use { it.metaData.databaseProductName })
-        assertEquals(1, jdbcTemplate.queryForObject("SELECT count(*) FROM flyway_schema_history", Int::class.java))
+        assertEquals(2, jdbcTemplate.queryForObject("SELECT count(*) FROM flyway_schema_history", Int::class.java))
         assertEquals(404, request("/v3/api-docs").status)
     }
 

@@ -1,5 +1,6 @@
 package com.chessprobe.dto
 
+import com.chessprobe.domain.CommunityPatternClassification
 import com.chessprobe.domain.DecisionSeverity
 import com.chessprobe.domain.DiscoveryJobStatus
 import com.chessprobe.domain.DiscoveryStage
@@ -75,6 +76,13 @@ class RecurringWeaknessDtosTest {
                 memberPositionCount = 12,
                 totalOccurrences = 15,
                 distinctGamesCount = 4,
+                classification = CommunityPatternClassification.INSUFFICIENT_EVIDENCE,
+                mistakePositionCount = 0,
+                playedWellPositionCount = 0,
+                unevaluatedPositionCount = 0,
+                pendingPositionCount = 0,
+                mistakeGamesCount = 0,
+                mistakePositionPercentage = null,
                 mistakeCount = 10,
                 rates = ErrorRates(inaccuracy = 50.0, mistake = 33.3, blunder = 16.7),
                 evaluatedOccurrences = 12,

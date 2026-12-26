@@ -6,8 +6,11 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.ColumnDefault
 import java.time.Instant
 import java.util.UUID
+
+private const val DEFAULT_PREPARATION_DEPTH = 10
 
 /**
  * A username on an external chess platform (`chess_account` table); games, imports and statistics are scoped to it.
@@ -26,4 +29,8 @@ class ChessAccount(
     val username: String,
     @Column(name = "created_at")
     val createdAt: Instant = Instant.now(),
+    /** Search depth this account's positions are prepared at. */
+    @Column(name = "preparation_depth", nullable = false)
+    @ColumnDefault("$DEFAULT_PREPARATION_DEPTH")
+    var preparationDepth: Int = DEFAULT_PREPARATION_DEPTH,
 )

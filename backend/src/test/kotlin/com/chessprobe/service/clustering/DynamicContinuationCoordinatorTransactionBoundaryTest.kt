@@ -44,7 +44,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
     private val knownPositions = ConcurrentHashMap<UUID, Position>()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
             on { findById(any()) } doAnswer { Optional.ofNullable(knownPositions[it.getArgument<UUID>(0)]) }
         }
     private val stockfishService: StockfishService = mock()
@@ -85,7 +85,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
             observed["claim"] = transactionManager.isActive()
             1
         }
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull())).thenAnswer {
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull())).thenAnswer {
             observed["nominal"] = transactionManager.isActive()
             FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6"))
         }
@@ -106,6 +106,8 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
                 anyOrNull(),
                 anyOrNull(),
                 any(),
+                anyOrNull(),
+                anyOrNull(),
             ),
         ).thenAnswer {
             observed["complete"] = transactionManager.isActive()
@@ -138,7 +140,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
             observedDepth["claim"] = transactionManager.depth()
             1
         }
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6")))
         whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()))
             .thenReturn(quietQuiescenceResult(listOf("d2d4")))
@@ -155,6 +157,8 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
                 anyOrNull(),
                 anyOrNull(),
                 any(),
+                anyOrNull(),
+                anyOrNull(),
             ),
         ).thenAnswer {
             observedDepth["complete"] = transactionManager.depth()
@@ -186,7 +190,7 @@ class DynamicContinuationCoordinatorTransactionBoundaryTest {
                 ),
             )
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull())).thenAnswer {
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull())).thenAnswer {
             engineInTx = transactionManager.isActive()
             throw IllegalStateException("engine crashed")
         }

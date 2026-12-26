@@ -31,7 +31,7 @@ class DynamicContinuationCoordinatorRefillTest {
         val byId = batches.flatten().associateBy { it.id }
         val positions: PositionRepository =
             mock {
-                on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doAnswer {
+                on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doAnswer {
                     batches.getOrElse(queries.getAndIncrement()) { emptyList() }
                 }
                 on { findById(any()) } doAnswer {
@@ -55,7 +55,7 @@ class DynamicContinuationCoordinatorRefillTest {
         val queries = AtomicInteger()
         val positions: PositionRepository =
             mock {
-                on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doAnswer {
+                on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doAnswer {
                     queries.incrementAndGet()
                     stuck
                 }
@@ -75,7 +75,7 @@ class DynamicContinuationCoordinatorRefillTest {
         val queries = AtomicInteger()
         val positions: PositionRepository =
             mock {
-                on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doAnswer {
+                on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doAnswer {
                     queries.incrementAndGet()
                     emptyList<Position>()
                 }

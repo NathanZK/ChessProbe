@@ -7,7 +7,7 @@ ChessProbe provides account-scoped offline position clustering to identify cohes
 The subsystem operates through three primary components:
 1. **`PositionClusteringService`**: Decoupled graph construction, CWTS Leiden community detection, and centroid cohesion pruning supporting both `ClusterType.STRUCTURAL` and `ClusterType.DYNAMIC` clustering pipelines.
 2. **`RecurringWeaknessDiscoveryService`**: An asynchronous job coordinator that generates cluster snapshots in the background, with cooperative cancellation, and promotes them.
-3. **`RecurringWeaknessQueryService`**: Reads listed weaknesses, member positions and freshness from the `ACTIVE` snapshots and the account's current occurrences. Nothing is cached, so results survive restarts and imports.
+3. **`RecurringWeaknessQueryService`**: Reads clusters, member positions and freshness from the `ACTIVE` snapshots and the account's current occurrences. Nothing is cached, so results survive restarts and imports.
 
 ---
 
@@ -40,13 +40,13 @@ flowchart TD
     OutlierEviction --> Snapshot
 ```
 
-The candidate corpus is the account's personal positions (`PersonalPositionCorpusProvider` for structural, `PersonalDynamicCorpusProvider` for dynamic), minus Black to move after 1. e4 or 1. d4: book replies that would otherwise pile up as an opening "weakness" (`OPENING_REPLY_PLACEMENTS` in `PositionClusteringService`).
+The candidate corpus is the account's personal positions (`PersonalPositionCorpusProvider` for structural, `PersonalDynamicCorpusProvider` for dynamic), minus Black to move after 1. e4 or 1. d4: book replies that would otherwise pile up as an opening "weakness" (`OPENING_REPLY_PLACEMENTS` in `PositionClusteringService`). Both types also leave out every position without a `COMPLETED` line under the build's configuration (`PreparedCorpus`), which is that of the account's preparation depth, read once per snapshot. Mistakes are not a filter here: the whole prepared corpus is clustered.
 
 ### 2.1 Decoupled Clustering Modes (`ClusterType`)
 - **`ClusterType.STRUCTURAL`**: Uses static relational BM25 token representation partitioned into pawn-structure and piece-placement subvectors. A configurable internal weighting parameter $\alpha \in [0.0, 1.0]$ (default $\alpha = 0.60$) balances structural pawn tokens ($v_P$) and piece placement tokens ($v_{Pc}$):
   $$v(p) = [\sqrt{\alpha}\hat{v}_{\text{pawn}}, \sqrt{1-\alpha}\hat{v}_{\text{piece}}]$$
   Vectors use true cosine similarity with explicit zero-norm guards for boundary states.
-- **`ClusterType.DYNAMIC`**: Uses precomputed quiescence-extended tactical continuations stored in `position_continuation_artifact`. The engine contract enforces a nominal depth-10 search (single-threaded, 16MB Hash, `Ponder=false`) preserving all MultiPV-1 moves, followed by a bounded quiescence extension (depth 8, at most 10 plies, 5,000 node cap, 5,000 ms timeout). `SimilarityPreparationService` seeds a `PENDING` artifact for each of the account's positions after every completed import, and `DynamicContinuationCoordinator` resolves them in the background; a build starts none of this. Only positions resolving cleanly (`RESOLVED_QUIET` via `QUIET_STOP` or `RESOLVED_TERMINAL` via checkmate/stalemate) are eligible for clustering tokens. Incomplete lines (`INCOMPLETE_LIMIT` from `PLY_LIMIT`, `NODE_LIMIT`, or `PV_EXHAUSTED`) and unanalyzed positions are excluded from vector generation and assigned `ISOLATE` with explicit `isolation_reason` metadata, tracked alongside `analyzed_position_count` and `eligible_position_count` on `PositionClusterSnapshot`.
+- **`ClusterType.DYNAMIC`**: Uses precomputed quiescence-extended tactical continuations stored in `position_continuation_artifact`. The engine contract enforces a nominal search at the account's preparation depth (default 10; see Dynamic Similarity, Background Preparation) (single-threaded, 16MB Hash, `Ponder=false`) preserving all MultiPV-1 moves, followed by a bounded quiescence extension (depth 8, at most 10 plies, 5,000 node cap, 5,000 ms timeout). `SimilarityPreparationService` seeds a `PENDING` artifact for each of the account's positions after every completed import, and `DynamicContinuationCoordinator` resolves them in the background; a build starts none of this. Only positions resolving cleanly (`RESOLVED_QUIET` via `QUIET_STOP` or `RESOLVED_TERMINAL` via checkmate/stalemate) are eligible for clustering tokens. Incomplete lines (`INCOMPLETE_LIMIT` from `PLY_LIMIT`, `NODE_LIMIT`, or `PV_EXHAUSTED`) and unanalyzed positions are excluded from vector generation and assigned `ISOLATE` with explicit `isolation_reason` metadata, tracked alongside `analyzed_position_count` and `eligible_position_count` on `PositionClusterSnapshot`.
 
 ### 2.2 Relaxed Mutual Nearest Neighbors (MNN) Graph Construction
 To construct robust thematic similarity graphs while avoiding disconnected components:
@@ -80,11 +80,11 @@ To prevent loose cluster sprawl:
 stateDiagram-v2
     [*] --> QUEUED: POST /api/weaknesses/recurring/discover
     QUEUED --> PROCESSING: Executor thread starts
-    PROCESSING --> COMPLETED: Snapshots promoted
+    PROCESSING --> COMPLETED: Each type promoted as it ends
 
     QUEUED --> CANCELLED: POST .../cancel
     PROCESSING --> CANCELLED: POST .../cancel (cooperative)
-    PROCESSING --> FAILED: No type generated or reused, or promotion failed
+    PROCESSING --> FAILED: No type generated and promoted, or reused
 
     COMPLETED --> [*]
     CANCELLED --> [*]
@@ -95,26 +95,37 @@ stateDiagram-v2
 - `RecurringWeaknessDiscoveryService` maintains jobs in memory via `ConcurrentHashMap<UUID, DiscoveryJobState>`; after a restart no job is reported running.
 - Only one active job is permitted per `ChessAccount` at a time. A concurrent duplicate request returns `409 DISCOVERY_JOB_CONFLICT`. `GET /jobs/active` returns the running job to a caller allowed to see it.
 - One job builds both cluster types unless `clusterType` is given. It reuses an `ACTIVE` snapshot unless `rebuild` is true, except an empty one (`totalPositions == 0`) once the account has occurrences.
-- Snapshots are generated unpromoted (`EXPERIMENTAL`) and promoted together, in one transaction, when the job completes. Until then, and after a failed or cancelled job, the previous snapshots stay served. A type whose generation fails is listed in `failedClusterTypes` and keeps its previous clusters.
+- A job that would generate anything is refused with `409 PREPARATION_INCOMPLETE` until the account's preparation is `READY` or `PARTLY_FAILED`; if it never started, it is started. Reusing active snapshots needs no preparation.
+- Snapshots are generated unpromoted (`EXPERIMENTAL`) and each type is promoted as soon as its generation ends. A type's previous snapshot stays served until then, and after its generation fails or the job is cancelled or fails first. Later cancellation or failure keeps what was promoted. The job reports `finishedClusterTypes`, `currentClusterType` and `failedClusterTypes`.
+- At start-up, snapshots left `GENERATING` by a previous process are marked `FAILED` as interrupted.
 - Cancelling a job that has already finished is a no-op success: it returns `200` with the job's unchanged terminal state.
 - A cancelled or pre-empted job's generation runs to its end holding the per-account, per-type lock. A job started meanwhile waits for that lock, and stops waiting if it is cancelled. Unpromoted snapshots are not pruned.
 
 ### 3.2 Freshness
-Each snapshot records the games that were analysed when its generation started (`position_cluster_snapshot_game`). A game is analysed when it has an occurrence and every position of it that qualifies for the engine (`chess.analysis.min-occurrences`) has an engine analysis. `GET /freshness` reports per type whether an `ACTIVE` snapshot exists and when it completed; once both exist, `newAnalyzedGames` counts analysed games the older one did not record. Imports and analyses never start clustering.
+Each snapshot records every imported game with at least one position when its generation started (`position_cluster_snapshot_game`). `GET /freshness` reports per type whether an `ACTIVE` snapshot exists, when it completed, its preparation depth, and whether it is `current` (built under the configuration hash the account's positions are prepared with now; the worker judges moves only for hashes in use, so the pending counts of any other snapshot stop moving); once both exist, `newGames` counts games the older one did not record. `interrupted` is true when the newest build of some type was cut off by a restart. Imports and analyses never start clustering.
 
-### 3.3 Community Weakness Profiling (`CommunityWeaknessService`)
-Clusters of at least 10 positions seen in two or more games are listed. An **error** is an evaluated occurrence losing 0.30 pawns or more. Per cluster:
-1. **Rates**: inaccuracy, mistake and blunder shares of evaluated occurrences, and the four-band shares including good moves; both null when nothing is evaluated.
-2. **Cost**: `meanMistakeLoss` over errors and its band, `criticality`. Both types are ranked in one list by that loss (clusters without an error last), then total occurrences, then cluster id.
+### 3.3 Verdicts and card states
+Mistakes are judged by `position_move_verdict`: each played move's loss at preparation depth (default 10), under the snapshot's `config_hash` (the default depth's for snapshots without it). **These verdicts are a provisional basis: the evidence for their accuracy is limited**, and so is the 0.30-pawn threshold. Depth-16 analysis never changes a card's state; it only enables practice.
+
+A position is a **mistake** position when a played move loses 0.30 pawns or more, **played well** when some move has a loss and none does, and otherwise **unevaluated**. A move is **pending** until it has a final verdict (a failed search is retried up to three times). Every cluster of the active snapshots is returned, whatever its size, as:
+- `RECURRING_WEAKNESS`: at least 10 mistake positions, with the mistakes in at least 2 distinct games, even while checks are pending;
+- `EVALUATION_INCOMPLETE`: not that, and something is pending;
+- `INSUFFICIENT_EVIDENCE`: not that, and nothing is pending.
+
+`PositionCheckReader` is the one source of these judgements for the list, positions, practice queue and Progress.
+
+### 3.4 Community Weakness Profiling (`CommunityWeaknessService`)
+1. **Shares** count positions by their worst evaluated move, over mistake and played-well positions; unevaluated ones are counted apart.
+2. **Cost**: `meanMistakeLoss` is the mean of the mistake positions' worst losses and `criticality` its band. Weakness statistics are null unless the cluster is a `RECURRING_WEAKNESS`. Weaknesses come first (both types in one ranking by that loss, then occurrences, then cluster id), then incomplete, then insufficient clusters, each by mistake positions, member positions and id.
 3. **Decision time**: average per time control, classified by `DecisionTimingPolicy`.
 4. **Results**: wins, draws, losses and score rate over the distinct games, from the account's side (`GameOutcomeNormalizer`).
-5. **Positions**: how many member positions have an engine best move; the positions endpoint returns one row per position with every occurrence. A superseded cluster returns `404 CLUSTER_SUPERSEDED`.
+5. **Positions**: the positions endpoint lists mistake positions, worst loss first then newest, folding (presentation only) a position reached within four plies of an earlier row in the same game. A position is **practisable** when depth-16 analysis has a best move and also finds an error in a move played there; only practisable positions of weaknesses enter the practice queue. A superseded cluster returns `404 CLUSTER_SUPERSEDED`.
 
 ---
 
 ## 4. Persistence Model
 
-The clustering subsystem persists entities to PostgreSQL across five tables in `V1__baseline.sql`:
+The clustering subsystem persists entities to PostgreSQL across six tables in `V1__baseline.sql`:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "erDiagram": {"htmlLabels": false}}}%%
@@ -125,6 +136,7 @@ erDiagram
     POSITION_CLUSTER ||--o{ POSITION_CLUSTER_ASSIGNMENT : assigns
     POSITION ||--o{ POSITION_CLUSTER_ASSIGNMENT : references
     POSITION ||--o{ POSITION_CONTINUATION_ARTIFACT : generates
+    POSITION ||--o{ POSITION_MOVE_VERDICT : judged
 
     POSITION_CLUSTER_SNAPSHOT {
         uuid id PK
@@ -138,6 +150,8 @@ erDiagram
         int unassigned_count
         int analyzed_position_count
         int eligible_position_count
+        string config_hash
+        int preparation_depth
         timestamp created_at
         timestamp completed_at
     }
@@ -165,6 +179,19 @@ erDiagram
         double centroid_similarity
     }
 
+    POSITION_MOVE_VERDICT {
+        uuid id PK
+        uuid position_id FK
+        string config_hash
+        string move
+        string status
+        int eval_cp
+        int eval_mate
+        double eval_loss
+        string reason
+        int attempts
+    }
+
     POSITION_CONTINUATION_ARTIFACT {
         uuid id PK
         uuid position_id FK
@@ -176,6 +203,8 @@ erDiagram
         string continuation_moves
         string resolved_moves
         string terminal_fen
+        int best_eval_cp
+        int best_eval_mate
         string termination_reason
         string lease_token
         timestamp lease_expires_at
@@ -185,11 +214,12 @@ erDiagram
     }
 ```
 
-- **`position_cluster_snapshot`**: Holds the versioned snapshot metadata, status (`GENERATING`, `ACTIVE`, `SUPERSEDED`, `EXPERIMENTAL`, `FAILED`), coverage telemetry (`analyzed_position_count`, `eligible_position_count`, `total_positions`), and configuration parameters.
-- **`position_cluster_snapshot_game`**: The games analysed when the snapshot's generation started; the baseline for freshness.
+- **`position_cluster_snapshot`**: Holds the versioned snapshot metadata, status (`GENERATING`, `ACTIVE`, `SUPERSEDED`, `EXPERIMENTAL`, `FAILED`), coverage telemetry (`analyzed_position_count`, `eligible_position_count`, `total_positions`), and configuration parameters, plus the preparation's `config_hash` and `preparation_depth`.
+- **`position_cluster_snapshot_game`**: The imported games with a position when the snapshot's generation started; the baseline for freshness.
 - **`position_cluster`**: Represents an individual cohesive cluster with its JSON centroid vector and size metrics.
 - **`position_cluster_assignment`**: Maps individual `Position` records to clusters, recording centroid similarity, assignment status (`ASSIGNED`, `OUTLIER_EVICTED`, `ISOLATE`), and explicit `isolation_reason` (`ZERO_TOKENS`, `OUTLIER_EVICTION`, `INCOMPLETE_RESOLUTION`, `UNANALYZED`, `PENDING`, `FAILED`, `GRAPH_ISOLATE`).
-- **`position_continuation_artifact`**: Persists decoupled, precomputed nominal depth-10 MultiPV-1 principal variations and quiescence extensions. It supports atomic claiming, lease renewal, fenced completion, and bounded retries. Multiple configurations coexist safely under compound unique key `(position_id, config_hash)`.
+- **`position_move_verdict`**: One verdict per (position, configuration, played move); see 3.3.
+- **`position_continuation_artifact`**: Persists decoupled, precomputed nominal (preparation depth) MultiPV-1 principal variations and quiescence extensions. It supports atomic claiming, lease renewal, fenced completion, and bounded retries. Multiple configurations coexist safely under compound unique key `(position_id, config_hash)`.
 
 ---
 

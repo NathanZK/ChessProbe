@@ -24,6 +24,7 @@ class RecurringWeaknessDiscoveryJobAccessTest {
             occurrenceRepository = mock(PositionOccurrenceRepository::class.java),
             snapshotRepository = mock(PositionClusterSnapshotRepository::class.java),
             clusteringService = mock(PositionClusteringService::class.java),
+            preparationService = settledPreparation(),
         )
 
     private val testAccount = ChessAccount(id = UUID.randomUUID(), platform = "CHESS_COM", username = "grandmaster")

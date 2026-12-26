@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Puzzle, PuzzleWeakness } from '@/types/puzzle';
-import { nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
+import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
 
 const weakness = (clusterId: string, extra: Partial<PuzzleWeakness> = {}): PuzzleWeakness => ({
-  clusterId, clusterType: 'DYNAMIC', rank: 1, criticality: 'BLUNDER', puzzleCount: 2, indexInWeakness: 1, ...extra,
+  clusterId, clusterType: 'DYNAMIC', rank: 1, criticality: 'BLUNDER', puzzleCount: 2, indexInWeakness: 1, mistakePositionPercentage: 62, checkedPositionCount: 31, ...extra,
 });
 const puzzle = (puzzleId: string, clusterId?: string): Puzzle => ({
   puzzleId, fen: '', playerColor: 'WHITE', targetMove: '', openingTitle: '', acceptableMoves: [], movesPlayed: [],
@@ -57,6 +57,21 @@ describe('label and resume', () => {
     expect(queueLabel(QUEUE, 0)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder');
     const noBand = [{ ...QUEUE[0], weakness: weakness('one', { clusterType: 'STRUCTURAL', criticality: null }) }];
     expect(queueLabel(noBand, 0)).toBe('Puzzle 1 of 2 · Structural weakness 1');
+  });
+
+  it('keeps the place and the waiting misses when the queue is read again', () => {
+    const missed = requeue(QUEUE, QUEUE[0], 0)!.items; // a b a c d
+    const fresh = [puzzle('new', 'zero'), ...QUEUE.map((item) => ({ ...item }))];
+    const kept = carryOver(fresh, missed, 1);
+    expect(ids(kept.items)).toBe('newabacd');
+    expect(kept.items[kept.index].puzzleId).toBe('b');
+    expect(ids(carryOver(fresh, missed, 3).items)).toBe('newabcd'); // the copy was already practised
+    expect(carryOver(fresh, [], -1)).toEqual({ items: fresh, index: 0 });
+  });
+
+  it('says that a puzzle is back because it was missed', () => {
+    const { items } = requeue(QUEUE, QUEUE[0], 0)!;
+    expect(queueLabel(items, 2)).toBe('Puzzle 1 of 2 · Dynamic weakness 1 · Blunder · Again: you missed it');
   });
 
   it('counts a position in the list when there is no weakness', () => {

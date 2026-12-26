@@ -3,7 +3,7 @@
 import React from 'react';
 import { PREPARATION_PARTLY_FAILED } from '@/hooks/useSimilarityPreparation';
 import { BoardCard, CARD_BUTTON, CARD_LEAD, CARD_LINK, CARD_PRIMARY_BUTTON } from './BoardCard';
-import { CalendarDays, Hourglass, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Hourglass, Info, SearchX, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { BoardCardGrid } from './BoardCardGrid';
 import { DEMO_MESSAGE, isDemo } from '@/demo/demoMode';
 import { OccurrenceList } from './OccurrenceList';
@@ -85,19 +85,9 @@ function Notice({ message, icon: Icon, children }: { message: string; icon: Luci
   );
 }
 
-export interface SimilarResultsProps {
-  response: SimilarPositionsResponse | null;
-  loading: boolean;
-  failed: boolean;
-  /** Preparation of the games, read only for a Dynamic search. */
-  preparation: SimilarityPreparation | null;
-  selector: string;
-  onRetry: () => void;
-  onSearchByStructure: () => void;
-  onPractice: (result: SimilarPositionResult) => void;
-}
+type PreparationCounts = Pick<SimilarityPreparation, 'state' | 'preparedPositions' | 'totalPositions'>;
 
-function PreparationNotice({ preparation }: { preparation: SimilarityPreparation | null }) {
+function PreparationNotice({ preparation }: { preparation: PreparationCounts | null }) {
   if (preparation?.state === 'RUNNING') {
     return <Notice icon={Hourglass} message={`Dynamic search is still getting your games ready: ${preparation.preparedPositions} of ${preparation.totalPositions} positions.`} />;
   }
@@ -116,28 +106,101 @@ function EngineNotice({ hasResults, onRetry, onSearchByStructure }: { hasResults
 
 /**
  * Whether the answer on screen is partial (read while the games were still being prepared, and not yet searched again),
- * and the progress to say so with.
+ * and the progress to say so with: the one read live, else what the answer itself carries.
  */
 function preparationOf(response: SimilarPositionsResponse | null, read: SimilarityPreparation | null) {
-  const partial = response?.preparationState === 'RUNNING';
-  const progress: SimilarityPreparation | null =
-    partial && read?.state !== 'RUNNING'
-      ? { state: 'RUNNING', preparedPositions: response?.preparedPositions ?? 0, totalPositions: response?.totalPositions ?? 0 }
-      : read;
+  const state = response?.preparationState;
+  const partial = state === 'RUNNING';
+  const carried: PreparationCounts | null =
+    state === 'RUNNING' || state === 'PARTLY_FAILED'
+      ? { state, preparedPositions: response?.preparedPositions ?? 0, totalPositions: response?.totalPositions ?? 0 }
+      : null;
+  const progress: PreparationCounts | null = partial && read?.state !== 'RUNNING' ? carried : (read ?? carried);
   return { progress, preparing: partial || read?.state === 'RUNNING' };
+}
+
+const number = (value: number) => value.toLocaleString('en-US');
+
+/** What a Dynamic search looked through. */
+function searchedText({ corpusSize, mistakePositionsInCorpus: mistakes }: SimilarPositionsResponse) {
+  if (!corpusSize || !mistakes) return null;
+  const positions = `${number(corpusSize)} of your positions ${corpusSize === 1 ? 'has' : 'have'} a similar line`;
+  return `${positions}; ${number(mistakes)} ${mistakes === 1 ? 'holds' : 'hold'} a mistake.`;
+}
+
+/** Why an answer is empty, when neither the engine nor the preparation explains it. */
+function emptyReason({ preparationState, preparedPositions, checkedPositions, corpusSize, mistakePositionsInCorpus }: SimilarPositionsResponse) {
+  if (preparationState === 'NOT_STARTED') return 'Your games are not ready for Dynamic search yet.';
+  if (checkedPositions != null && preparedPositions != null && checkedPositions < preparedPositions) {
+    return `Nothing found yet: the moves you played are still being checked (${number(checkedPositions)} of ${number(preparedPositions)} positions).`;
+  }
+  if (corpusSize === 0) return 'None of your positions has a similar line.';
+  if (mistakePositionsInCorpus === 0) return 'None of your positions with a similar line holds a mistake.';
+  // Mistakes were counted but none listed: only leaving out the source game does that.
+  if (mistakePositionsInCorpus) return 'The only similar positions with a mistake are in the game you are searching from.';
+  return 'No similar positions found for this position.';
+}
+
+/**
+ * What a search says about itself, worded the same wherever it is shown: why Dynamic could not do its part, what it
+ * looked through, and why it found nothing.
+ */
+export function SearchExplanation({ response, preparation, onRetry, onSearchByStructure }: {
+  response: SimilarPositionsResponse | null;
+  /** The preparation read live, where the page reads it. */
+  preparation: SimilarityPreparation | null;
+  onRetry: () => void;
+  onSearchByStructure: () => void;
+}) {
+  const hasResults = Boolean(response?.results.length);
+  const reason = response?.fallbackReason;
+  // A line that gives nothing to search with, or a skipped rerank, is an answer and not a failure (F127).
+  const degraded = Boolean(reason) && reason !== 'NO_DYNAMIC_TOKENS' && reason !== 'RERANK_SKIPPED';
+  const { progress, preparing } = preparationOf(response, preparation);
+  const searched = response && searchedText(response);
+
+  /** Not said while the engine or the preparation explains the empty answer. */
+  const nothing = () => {
+    if (!response || hasResults || degraded || preparing) return null;
+    if (reason !== 'NO_DYNAMIC_TOKENS') return <Notice icon={SearchX} message={emptyReason(response)} />;
+    return (
+      <Notice icon={SearchX} message="The engine's line for this position gives nothing to compare, so there is nothing to search with.">
+        <button type="button" className={CARD_BUTTON} onClick={onSearchByStructure}>Search by structure</button>
+      </Notice>
+    );
+  };
+
+  return (
+    <>
+      <PreparationNotice preparation={progress} />
+      {degraded && <EngineNotice hasResults={hasResults} onRetry={onRetry} onSearchByStructure={onSearchByStructure} />}
+      {reason === 'RERANK_SKIPPED' && hasResults && (
+        <Notice icon={Info} message="Ordered by similarity only: the engine has not checked these positions in depth." />
+      )}
+      {searched && <p className="text-caption text-on-surface-variant">{searched}</p>}
+      {nothing()}
+    </>
+  );
+}
+
+export interface SimilarResultsProps {
+  response: SimilarPositionsResponse | null;
+  loading: boolean;
+  failed: boolean;
+  /** Preparation of the games, read only for a Dynamic search. */
+  preparation: SimilarityPreparation | null;
+  selector: string;
+  onRetry: () => void;
+  onSearchByStructure: () => void;
+  onPractice: (result: SimilarPositionResult) => void;
 }
 
 /** Everything a search can end in: results, nothing found, a failed search, or why Dynamic could not do its part. */
 export function SimilarResults({ response, loading, failed, preparation, selector, onRetry, onSearchByStructure, onPractice }: SimilarResultsProps) {
   const results = response?.results ?? [];
-  // The engine answered when its line simply gave nothing to search with: that is "nothing found", not a failure (F127).
-  const degraded = Boolean(response?.fallbackReason) && response?.fallbackReason !== 'NO_DYNAMIC_TOKENS';
   const searched = response ? placementToEnPassant(response.queryFen) : '';
   const isSame = (result: SimilarPositionResult) => placementToEnPassant(result.canonicalFen) === searched;
   const ordered = [...results].sort((a, b) => Number(isSame(b)) - Number(isSame(a)));
-  const { progress, preparing } = preparationOf(response, preparation);
-  // "Nothing found" is not said while the engine or the preparation explains the empty answer.
-  const nothingToExplain = !degraded && !preparing;
 
   return (
     <div className="space-y-4">
@@ -147,9 +210,8 @@ export function SimilarResults({ response, loading, failed, preparation, selecto
           Searching…
         </p>
       )}
-      <PreparationNotice preparation={progress} />
-      {degraded && <EngineNotice hasResults={results.length > 0} onRetry={onRetry} onSearchByStructure={onSearchByStructure} />}
-      {(failed || (response && (results.length > 0 || nothingToExplain))) && (
+      <SearchExplanation response={response} preparation={preparation} onRetry={onRetry} onSearchByStructure={onSearchByStructure} />
+      {(failed || results.length > 0) && (
         <div aria-busy={loading} className={loading ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
           <BoardCardGrid
             loadingMessage="Searching…"
@@ -157,8 +219,8 @@ export function SimilarResults({ response, loading, failed, preparation, selecto
             failed={failed}
             failureMessage={FAILURE_MESSAGE}
             onRetry={retryable(onRetry)}
-            isEmpty={results.length === 0}
-            emptyMessage="No similar positions found for this position."
+            isEmpty={false}
+            emptyMessage=""
             hasMore={false}
             isLoadingMore={false}
             loadMoreFailed={false}

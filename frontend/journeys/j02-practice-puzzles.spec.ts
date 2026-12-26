@@ -382,7 +382,7 @@ async function openQueue(page: Page, puzzles = QUEUE, extra: MockOptions = {}) {
   // Whether clusters have been built, and when.
   await page.route(/\/api\/weaknesses\/recurring\/freshness(\?|$)/, async (route) => {
     const built = puzzles.length > 0;
-    await route.fulfill({ json: { built, completedAt: built ? freshness.completedAt : null, newAnalyzedGames: 0 } });
+    await route.fulfill({ json: { built, completedAt: built ? freshness.completedAt : null, newGames: 0, types: {}, interrupted: false } });
   });
   await page.goto('/#puzzles', { waitUntil: 'domcontentloaded' });
 }
@@ -424,29 +424,6 @@ test.describe('Journey J02: weakness queue', () => {
     await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake')).toBeVisible();
     await page.getByRole('button', { name: /^Prev Weakness/i }).click();
     await expect(board).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
-  });
-
-  test('step 4: the practice page filters by type, weakness tag, speed, side and minimum mistakes, with no threshold', async ({ page }) => {
-    await openQueue(page);
-    await expect(page.locator('[data-testid="practice-board-area"]')).toBeVisible();
-
-    for (const label of ['Filter by Type', 'Filter by Weakness', 'Filter by Speed', 'Filter by Min Mistakes']) {
-      await expect(page.getByLabel(label)).toBeVisible();
-    }
-    for (const side of ['Both Sides', 'White', 'Black']) {
-      await expect(page.getByRole('button', { name: side, exact: true })).toBeVisible();
-    }
-    await expect(page.getByLabel('Filter by Threshold')).toHaveCount(0);
-
-    const structuralOnly = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes('clusterType=STRUCTURAL'));
-    await page.getByLabel('Filter by Type').selectOption('STRUCTURAL');
-    await structuralOnly;
-    const tagged = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes('tag=DECISION_TIME'));
-    await page.getByLabel('Filter by Weakness').selectOption('DECISION_TIME');
-    await tagged;
-    const rapid = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes('timeControl=RAPID'));
-    await page.getByLabel('Filter by Speed').selectOption('RAPID');
-    await rapid;
   });
 });
 
@@ -512,26 +489,6 @@ test.describe('Journey J02: moving through the queue', () => {
     await page.getByRole('button', { name: /^Next Weakness/i }).click();
     await expect(board(page)).toHaveAttribute('data-puzzle-id', 'puzzle-shared');
     await expect(page.getByText('Puzzle 1 of 1 · Structural weakness 1 · Mistake')).toBeVisible();
-  });
-
-  test('step 5: filters that match nothing offer Clear filters; filters survive a tab switch but not a reload', async ({ page }) => {
-    await openQueue(page);
-    await page.route(/\/api\/puzzles\?/, async (route) => {
-      const bullet = route.request().url().includes('timeControl=BULLET');
-      await route.fulfill({ json: bullet ? [] : QUEUE });
-    });
-    await page.getByLabel('Filter by Speed').selectOption('BULLET');
-    await expect(page.getByText('No puzzles match these filters.')).toBeVisible();
-
-    await page.getByRole('button', { name: /My Games/i }).first().click();
-    await page.getByRole('button', { name: /Practice Puzzles/i }).first().click();
-    await expect(page.getByLabel('Filter by Speed')).toHaveValue('BULLET');
-
-    await page.getByRole('button', { name: /^Clear filters$/ }).click();
-    await expect(board(page)).toHaveAttribute('data-puzzle-id', DYNAMIC_PUZZLE.puzzleId);
-    await page.getByLabel('Filter by Speed').selectOption('BULLET');
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByLabel('Filter by Speed')).not.toHaveValue('BULLET');
   });
 
   test('reload returns to the puzzle you were on, unsolved', async ({ page }) => {

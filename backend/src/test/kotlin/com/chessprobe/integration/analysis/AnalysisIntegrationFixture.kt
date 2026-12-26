@@ -70,7 +70,7 @@ abstract class AnalysisIntegrationFixture : AbstractIntegrationTest() {
     protected lateinit var queue: AccountAnalysisQueue
 
     @Autowired
-    private lateinit var permits: SimilarityConcurrencyManager
+    protected lateinit var permits: SimilarityConcurrencyManager
 
     @MockBean
     protected lateinit var stockfishService: StockfishService

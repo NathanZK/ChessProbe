@@ -234,6 +234,7 @@ test.describe('Practice is the same from every entry point', () => {
       expect.soft(after, 'Continue Exploration after solving').toContain('Continue Exploration →');
       expect.soft(after, 'Find similar positions after solving').toContain('Find similar positions');
       expect.soft(after, 'Train Blindfold after solving').toContain('Train Blindfold');
+      expect.soft(after, 'Play again after solving').toContain('Play again');
       expect.soft(text, 'Failed and Solved counts, for every position, a typed-in one too').toMatch(/Failed:\s*\d+\s*Solved:\s*\d+/);
       // Practice Puzzles has no settings section (F22) and no catalog (J02 "No catalog").
       for (const gone of ['Puzzle Settings', 'Browse Puzzles']) {

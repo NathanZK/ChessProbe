@@ -1,6 +1,7 @@
 package com.chessprobe.service.weakness
 
 import com.chessprobe.domain.ChessAccount
+import com.chessprobe.domain.CommunityPatternClassification
 import com.chessprobe.domain.DecisionSeverity
 import com.chessprobe.domain.EngineAnalysis
 import com.chessprobe.domain.EvaluationLossSeverity
@@ -57,8 +58,8 @@ data class PuzzleFilter(
 )
 
 /**
- * Builds the practice queue from the member positions of the account's active clusters: the weaknesses and their
- * order are the recurring-weakness list's, and within one the user's practice history schedules the positions.
+ * Builds the practice queue from the practisable positions of the account's recurring weaknesses: the weaknesses and
+ * their order are the recurring-weakness list's, and within one the user's practice history schedules the positions.
  */
 @Service
 class ClusterPuzzleService(
@@ -95,14 +96,16 @@ class ClusterPuzzleService(
 
         val ranked = queryService.loadRanked(account)
         // Numbered before filtering, so a rank means the same here as in the Weakness Library.
+        val confirmed =
+            ranked.clusters.filter { it.weakness.classification == CommunityPatternClassification.RECURRING_WEAKNESS }
         val ranks =
-            ranked.clusters
+            confirmed
                 .groupBy { it.weakness.clusterType }
                 .values
                 .flatMap { sameType -> sameType.mapIndexed { index, it -> it.weakness.clusterId to index + 1 } }
                 .toMap()
         val weaknesses =
-            ranked.clusters
+            confirmed
                 .filter { filter.clusterId == null || it.weakness.clusterId == filter.clusterId }
                 .filter { filter.clusterType == null || it.weakness.clusterType == filter.clusterType }
                 .map { cluster -> cluster to puzzlesOf(cluster, ranked.analyses, account).filter { it.matches(filter) } }
@@ -120,24 +123,25 @@ class ClusterPuzzleService(
                         criticality = cluster.weakness.criticality,
                         puzzleCount = drafts.size,
                         indexInWeakness = index + 1,
+                        mistakePositionPercentage = cluster.weakness.mistakePositionPercentage,
+                        checkedPositionCount =
+                            cluster.weakness.mistakePositionCount + cluster.weakness.playedWellPositionCount,
                     ),
                 )
             }
         }
     }
 
-    /** One draft per member position the engine has a best move for. */
+    /** One draft per practisable position. */
     private fun puzzlesOf(
         cluster: RankedCluster,
         analyses: Map<UUID, EngineAnalysis>,
         account: ChessAccount,
     ): List<Draft> =
         cluster.occurrences
+            .filter { it.position.id in cluster.practisable }
             .groupBy { it.position.id }
-            .mapNotNull { (positionId, occurrences) ->
-                val analysis = analyses[positionId]?.takeUnless { it.bestMove.isNullOrBlank() } ?: return@mapNotNull null
-                draft(occurrences, analysis, account.platform)
-            }
+            .map { (positionId, occurrences) -> draft(occurrences, analyses.getValue(positionId), account.platform) }
 
     /** [occurrences] are one position's, newest first. */
     private fun draft(

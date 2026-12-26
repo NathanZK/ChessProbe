@@ -38,6 +38,14 @@ describe('useSimilarPositions', () => {
     expect(fetchSimilar).toHaveBeenCalledTimes(4);
   });
 
+  it('does not present the count of an unfinished search as final', async () => {
+    fetchSimilar.mockResolvedValue({ ...answer(0), preparationState: 'READY', preparedPositions: 40, checkedPositions: 12 });
+    const { result } = render(createSimilarMemory());
+    act(() => result.current.search(['fen-1']));
+    await flush();
+    expect(result.current.countsFor('fen-1')).toBe('Structural 0 · Dynamic 0 so far');
+  });
+
   it('does not search a found or failed position again, and counts nothing for a failed one', async () => {
     fetchSimilar.mockImplementation(({ mode }) => (mode === 'DYNAMIC' ? Promise.reject(new Error('busy')) : Promise.resolve(answer(1))));
     const { result } = render(createSimilarMemory());

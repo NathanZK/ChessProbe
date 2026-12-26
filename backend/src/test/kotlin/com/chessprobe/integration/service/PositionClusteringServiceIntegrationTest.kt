@@ -10,6 +10,8 @@ import com.chessprobe.repository.clustering.PositionClusterAssignmentRepository
 import com.chessprobe.repository.clustering.PositionClusterRepository
 import com.chessprobe.repository.clustering.PositionClusterSnapshotRepository
 import com.chessprobe.service.clustering.PositionClusteringService
+import com.chessprobe.service.clustering.PreparationConfig
+import com.chessprobe.service.clustering.PreparedCorpus
 import com.chessprobe.service.similarity.PersonalDynamicCorpusProvider
 import com.chessprobe.service.similarity.PersonalPositionCorpusProvider
 import com.chessprobe.similarity.PositionDocument
@@ -17,13 +19,17 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertFailsWith
@@ -49,6 +55,8 @@ class PositionClusteringServiceIntegrationTest {
     }
 
     class StubPersonalDynamicCorpusProvider : PersonalDynamicCorpusProvider {
+        override fun configHash(depth: Int) = "stub"
+
         val accountDynamicPositions = ConcurrentHashMap<UUID, List<PositionDocument>>()
 
         override fun loadPersonalDynamicPositions(account: ChessAccount): List<PositionDocument> =
@@ -56,6 +64,16 @@ class PositionClusteringServiceIntegrationTest {
 
         private fun accountDynamicDynamicPositions(accountId: UUID): List<PositionDocument> =
             accountDynamicPositions[accountId] ?: emptyList()
+    }
+
+    /** The stub positions exist in no table, so preparation is stubbed with them. */
+    @MockitoBean
+    private lateinit var preparedCorpus: PreparedCorpus
+
+    @BeforeEach
+    fun prepareEverything() {
+        whenever(preparedCorpus.config(any())).thenReturn(PreparationConfig(10, "test-hash", 1000))
+        whenever(preparedCorpus.preparedOf(any(), any())).thenAnswer { it.getArgument<Collection<UUID>>(0).toSet() }
     }
 
     @Autowired

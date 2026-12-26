@@ -177,6 +177,44 @@ class DesktopMigrationTest {
     }
 
     @Test
+    fun `the released schema is upgraded to hold weakness evidence and keeps its rows`() {
+        val released = Flyway.configure().dataSource(dataSource()).locations("classpath:db/sqlite")
+        DesktopMigration(database, backups).migrate(released.target("1").load())
+        val account = "00000000-0000-4000-8000-000000000001"
+        val position = "00000000-0000-4000-8000-000000000002"
+        dataSource().connection.use { connection ->
+            connection.createStatement().use {
+                it.executeUpdate("INSERT INTO chess_account (id, platform, username) VALUES ('$account', 'CHESS_COM', 'someone')")
+                it.executeUpdate("INSERT INTO position (id, hash, fen) VALUES ('$position', 'h', 'fen')")
+                it.executeUpdate(
+                    "INSERT INTO position_cluster_snapshot (id, account_id, snapshot_version, status, top_k, floor_threshold," +
+                        " top1_threshold, resolution, centroid_threshold)" +
+                        " VALUES ('00000000-0000-4000-8000-000000000003', '$account', 1, 'ACTIVE', 1, 0, 0, 1, 0)",
+                )
+                it.executeUpdate(
+                    "INSERT INTO position_continuation_artifact (position_id, config_hash, status)" +
+                        " VALUES ('$position', 'old', 'COMPLETED')",
+                )
+            }
+        }
+
+        DesktopMigration(database, backups).migrate(
+            Flyway
+                .configure()
+                .dataSource(dataSource())
+                .locations("classpath:db/sqlite")
+                .load(),
+        )
+
+        assertEquals(10, query("SELECT preparation_depth FROM chess_account") { it.getInt(1) })
+        assertEquals(1, query("SELECT count(*) FROM position_cluster_snapshot WHERE config_hash IS NULL") { it.getInt(1) })
+        assertEquals(1, query("SELECT count(*) FROM position_continuation_artifact WHERE best_eval_cp IS NULL") { it.getInt(1) })
+        assertEquals(0, query("SELECT count(*) FROM position_move_verdict") { it.getInt(1) })
+        assertEquals(0, query("SELECT count(*) FROM pragma_foreign_key_check") { it.getInt(1) })
+        assertContains(backupFiles().single().fileName.toString(), "before-v2")
+    }
+
+    @Test
     fun `only the newest backups are kept`() {
         installVersionOne()
         Files.createDirectories(backups)

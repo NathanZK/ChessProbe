@@ -38,7 +38,7 @@ export function FilterSelect({ label, value, onChange, children }: { label: stri
   );
 }
 
-export function SideButtons({ value, onChange }: { value: ColorFilter; onChange: (color: ColorFilter) => void }) {
+function SideButtons({ value, onChange }: { value: ColorFilter; onChange: (color: ColorFilter) => void }) {
   return <SegmentedControl label="Side" options={COLORS} value={value} onChange={onChange} />;
 }
 

@@ -12,7 +12,6 @@ import com.chessprobe.dto.TimeControlDecisionStats
 import com.chessprobe.service.DecisionTimingPolicy
 import com.chessprobe.service.EvaluationLossPolicy
 import com.chessprobe.service.GameOutcomeNormalizer
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.math.MathContext
@@ -20,9 +19,10 @@ import java.util.UUID
 import kotlin.math.roundToLong
 
 /**
- * Mistake, timing, result and format statistics over all occurrences of a cluster's member positions.
+ * State, mistake, timing, result and format statistics of a cluster's member positions and all their occurrences.
  *
- * An error is an evaluated occurrence losing 0.30 pawns or more.
+ * A mistake is a move losing 0.30 pawns or more by the preparation verdicts. A position is judged by its worst
+ * evaluated move, so shares count positions; the `Occurrences` fields and [mistakeCount] count moves.
  */
 data class CommunityWeaknessProfile(
     /** Profiled [PositionCluster]. */
@@ -33,21 +33,33 @@ data class CommunityWeaknessProfile(
     val totalOccurrences: Int,
     /** Distinct games the occurrences come from. */
     val distinctGamesCount: Int,
-    /** RECURRING_WEAKNESS when the occurrences span at least two games, otherwise SINGLE_GAME_PATTERN. */
+    /** See [CommunityPatternClassification]. */
     val classification: CommunityPatternClassification,
-    /** Number of errors. */
+    /** Positions with a mistake. */
+    val mistakePositionCount: Int,
+    /** Positions with an evaluated move and no mistake. */
+    val playedWellPositionCount: Int,
+    /** Positions with no evaluated move. */
+    val unevaluatedPositionCount: Int,
+    /** Positions with a played move still waiting for its verdict, whatever their result so far. */
+    val pendingPositionCount: Int,
+    /** Distinct games in which a mistake move was played. */
+    val mistakeGamesCount: Int,
+    /** Mistake positions as a percentage of mistake and played-well ones; null unless a weakness. */
+    val mistakePositionPercentage: Double?,
+    /** Number of occurrences that are mistakes. */
     val mistakeCount: Int,
-    /** Error band shares of [evaluatedOccurrences]; null if none is evaluated. */
+    /** Error band shares of the evaluated positions; null unless a weakness. */
     val rates: ErrorRates?,
-    /** Occurrences with a usable eval loss (not UNEVALUATED). */
+    /** Occurrences whose move has a loss. */
     val evaluatedOccurrences: Int,
-    /** Occurrences whose eval loss is missing, negative or non-finite. */
+    /** Occurrences whose move has none. */
     val unevaluatedOccurrences: Int,
-    /** Occurrence count per severity, with every [EvaluationLossSeverity] present (including UNEVALUATED). */
+    /** Position count per severity of the worst move, with every [EvaluationLossSeverity] present. */
     val evalLossDistribution: Map<EvaluationLossSeverity, Int>,
-    /** The four evaluated severities as percentages (0-100, unrounded) of [evaluatedOccurrences]; null if none. */
+    /** The four evaluated severities as percentages (0-100, unrounded) of evaluated positions; null unless a weakness. */
     val evalLossPercentages: Map<EvaluationLossSeverity, Double>?,
-    /** Mean loss of the errors, in pawns; null without an error. */
+    /** Mean of the mistake positions' worst losses, in pawns; null unless a weakness. */
     val meanMistakeLoss: Double?,
     /** Band of [meanMistakeLoss]. */
     val criticality: EvaluationLossSeverity?,
@@ -59,64 +71,55 @@ data class CommunityWeaknessProfile(
     val formatBreakdown: Map<String, Int>,
 )
 
-/**
- * Turns a cluster's member occurrences into a [CommunityWeaknessProfile]. Pure computation; no persistence.
- *
- * Clusters smaller than `chessprobe.weakness.community.min-size` (default 10) are not profiled.
- */
+/** Turns a cluster's member occurrences into a [CommunityWeaknessProfile]. Pure computation; no persistence. */
 @Service
 class CommunityWeaknessService(
     private val decisionTimingPolicy: DecisionTimingPolicy,
     private val gameOutcomeNormalizer: GameOutcomeNormalizer,
-    @Value("\${chessprobe.weakness.community.min-size:10}")
-    private val minCommunitySize: Int = 10,
 ) {
     /**
-     * Profiles [cluster] from [memberOccurrences], classifying each occurrence's eval loss (pawns, keyed by
-     * occurrence id in [occurrenceEvaluations]; missing or null means unevaluated) with `EvaluationLossPolicy`.
-     * [accountUsername] is the player whose side game results are read from.
-     *
-     * Returns null when the cluster is below the minimum size or has no occurrences.
+     * Profiles [cluster] from [memberOccurrences], judging each position by its entry in [checks], which must hold
+     * one for every occurring position. [accountUsername] is the player whose side game results are read from.
      */
     fun profileCommunity(
         cluster: PositionCluster,
         memberOccurrences: List<PositionOccurrence>,
-        occurrenceEvaluations: Map<UUID, Double?>,
+        checks: Map<UUID, PositionCheck>,
         accountUsername: String,
-    ): CommunityWeaknessProfile? {
-        if (cluster.size < minCommunitySize || memberOccurrences.isEmpty()) {
-            return null
-        }
+    ): CommunityWeaknessProfile {
+        val positions = memberOccurrences.map { it.position.id }.distinct().map { checks.getValue(it) }
+        val losses = memberOccurrences.map { it to checks.getValue(it.position.id).losses[it.movePlayed] }
+        val mistakes = losses.filter { (_, loss) -> loss != null && loss >= EvaluationLossPolicy.THRESHOLD_INACCURACY }
+        val mistakePositions = positions.filter { it.result == PositionCheckResult.MISTAKE }
+        val playedWell = positions.count { it.result == PositionCheckResult.PLAYED_WELL }
+        val pending = positions.count { it.pending }
+        val mistakeGames = mistakes.distinctBy { it.first.game.id }.size
+        val classification = classify(mistakePositions.size, mistakeGames, pending)
+        val confirmed = classification == CommunityPatternClassification.RECURRING_WEAKNESS
 
-        val distinctGamesCount = memberOccurrences.map { it.game.id }.distinct().size
-        val classification =
-            if (distinctGamesCount >= 2) {
-                CommunityPatternClassification.RECURRING_WEAKNESS
-            } else {
-                CommunityPatternClassification.SINGLE_GAME_PATTERN
-            }
-
-        val severities = memberOccurrences.map { EvaluationLossPolicy.classify(occurrenceEvaluations[it.id]) }
+        val severities = positions.map { EvaluationLossPolicy.classify(it.worstLoss) }
         val distribution = EvaluationLossSeverity.entries.associateWith { s -> severities.count { it == s } }
-        val unevaluated = distribution.getValue(EvaluationLossSeverity.UNEVALUATED)
-        val evaluated = memberOccurrences.size - unevaluated
+        val judged = mistakePositions.size + playedWell
         val percentages =
-            if (evaluated == 0) {
-                null
-            } else {
-                distribution
-                    .filterKeys { it != EvaluationLossSeverity.UNEVALUATED }
-                    .mapValues { (_, count) -> count * PERCENT / evaluated }
-            }
-        val meanMistakeLoss = meanErrorLoss(memberOccurrences.mapNotNull { occurrenceEvaluations[it.id] })
+            distribution
+                .filterKeys { it != EvaluationLossSeverity.UNEVALUATED }
+                .mapValues { (_, count) -> count * PERCENT / judged }
+                .takeIf { confirmed }
+        val meanMistakeLoss = if (confirmed) meanErrorLoss(mistakePositions.mapNotNull { it.worstLoss }) else null
 
         return CommunityWeaknessProfile(
             clusterId = cluster.id,
             memberPositionCount = cluster.size,
             totalOccurrences = memberOccurrences.size,
-            distinctGamesCount = distinctGamesCount,
+            distinctGamesCount = memberOccurrences.distinctBy { it.game.id }.size,
             classification = classification,
-            mistakeCount = evaluated - distribution.getValue(EvaluationLossSeverity.NO_CONCERN),
+            mistakePositionCount = mistakePositions.size,
+            playedWellPositionCount = playedWell,
+            unevaluatedPositionCount = positions.size - judged,
+            pendingPositionCount = pending,
+            mistakeGamesCount = mistakeGames,
+            mistakePositionPercentage = if (confirmed) mistakePositions.size * PERCENT / judged else null,
+            mistakeCount = mistakes.size,
             rates =
                 percentages?.let {
                     ErrorRates(
@@ -125,8 +128,8 @@ class CommunityWeaknessService(
                         blunder = it.getValue(EvaluationLossSeverity.BLUNDER),
                     )
                 },
-            evaluatedOccurrences = evaluated,
-            unevaluatedOccurrences = unevaluated,
+            evaluatedOccurrences = losses.count { it.second != null },
+            unevaluatedOccurrences = losses.count { it.second == null },
             evalLossDistribution = distribution,
             evalLossPercentages = percentages,
             meanMistakeLoss = meanMistakeLoss,
@@ -136,6 +139,18 @@ class CommunityWeaknessService(
             formatBreakdown = formatBreakdown(memberOccurrences),
         )
     }
+
+    private fun classify(
+        mistakePositions: Int,
+        mistakeGames: Int,
+        pendingPositions: Int,
+    ): CommunityPatternClassification =
+        when {
+            mistakePositions >= MIN_MISTAKE_POSITIONS && mistakeGames >= MIN_MISTAKE_GAMES ->
+                CommunityPatternClassification.RECURRING_WEAKNESS
+            pendingPositions > 0 -> CommunityPatternClassification.EVALUATION_INCOMPLETE
+            else -> CommunityPatternClassification.INSUFFICIENT_EVIDENCE
+        }
 
     private fun decisionStats(occurrences: List<PositionOccurrence>): List<TimeControlDecisionStats> =
         occurrences
@@ -170,8 +185,10 @@ class CommunityWeaknessService(
     private fun formatBreakdown(occurrences: List<PositionOccurrence>): Map<String, Int> =
         occurrences.groupingBy { TimeControl.fromExternal(it.game.timeControl)?.name ?: "UNKNOWN" }.eachCount()
 
-    /** Unit constant for percentage fields. */
+    /** What confirms a weakness, and the unit constant for percentage fields. */
     private companion object {
+        const val MIN_MISTAKE_POSITIONS = 10
+        const val MIN_MISTAKE_GAMES = 2
         const val PERCENT = 100.0
     }
 }

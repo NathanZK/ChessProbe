@@ -138,7 +138,7 @@ class AccountAnalysisService(
         val outOfCapacity =
             positionIds.any { id ->
                 val ran =
-                    queue.withPermit {
+                    queue.withPermit(background = true) {
                         try {
                             engineAnalysisOrchestrator.analyzeAffectedPositions(setOf(id))
                         } catch (_: EngineCapacityException) {

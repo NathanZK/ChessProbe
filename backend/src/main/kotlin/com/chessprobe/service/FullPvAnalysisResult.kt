@@ -13,6 +13,7 @@ import java.io.BufferedReader
  * @property isMate true when the engine reported a forced mate.
  * @property mateDepth signed mate distance in moves from the side to move's perspective (positive: it
  * mates); null unless [isMate].
+ * @property engineStarted false when the engine failed before the search was sent to it.
  */
 data class FullPvAnalysisResult(
     val achievedDepth: Int,
@@ -20,6 +21,7 @@ data class FullPvAnalysisResult(
     val evalCentipawns: Int? = null,
     val isMate: Boolean = false,
     val mateDepth: Int? = null,
+    val engineStarted: Boolean = true,
 )
 
 /**

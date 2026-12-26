@@ -72,7 +72,7 @@ describe('useBlindfoldSession', () => {
     const request = vi.fn().mockResolvedValue('e5');
     const { result } = renderHook(() => useBlindfoldSession(request));
     act(() => result.current.start(WHITE_TO_MOVE, 'WHITE'));
-    act(() => result.current.submitPlayerMove('e4'));
+    await act(async () => result.current.submitPlayerMove('e4'));
     expect(request).toHaveBeenCalledWith(AFTER_E4);
     await waitFor(() => expect(result.current.state?.lastChessProbeMove?.san).toBe('e5'));
   });
@@ -180,13 +180,13 @@ describe('useBlindfoldSession', () => {
   });
 
   describe('Terminal state handling', () => {
-    it('suppresses ChessProbe continuation request when player delivers checkmate', () => {
+    it('suppresses ChessProbe continuation request when player delivers checkmate', async () => {
       const request = vi.fn();
       const foolsMateFen = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2';
       const { result } = renderHook(() => useBlindfoldSession(request));
 
       act(() => result.current.start(foolsMateFen, 'BLACK'));
-      act(() => result.current.submitPlayerMove('Qh4#'));
+      await act(async () => result.current.submitPlayerMove('Qh4#'));
 
       expect(request).not.toHaveBeenCalled();
       expect(result.current.state?.isTerminal).toBe(true);
@@ -276,6 +276,75 @@ describe('useBlindfoldSession', () => {
         expect(result.current.state?.lastChessProbeMove?.san).toBe('e5');
         expect(result.current.state?.lastPlayerMove?.feedbackText).toBe('Best move!');
       });
+    });
+  });
+
+  describe('Judging a move before playing it', () => {
+    const answer = (evalLoss: number, evalCp: number | null = 20) => ({
+      fen: WHITE_TO_MOVE, move: 'e4', bestMove: 'd4', bestEvalCp: 20, evalCp, evalLoss,
+      maxEvalLoss: 0.8, threshold: 0.8, acceptable: evalLoss <= 0.8,
+    });
+    const begin = () => {
+      const request = vi.fn().mockReturnValue(new Promise(() => {}));
+      const view = renderHook(() => useBlindfoldSession(request));
+      act(() => view.result.current.start(WHITE_TO_MOVE, 'WHITE'));
+      return { request, result: view.result };
+    };
+    beforeEach(() => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockReset();
+    });
+
+    it('takes no input and asks for no reply while judging', async () => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockReturnValue(new Promise(() => {}));
+      const { request, result } = begin();
+      act(() => result.current.submitPlayerMove('e4'));
+      act(() => result.current.submitPlayerMove('d4'));
+      expect(result.current.state?.isEvaluating).toBe(true);
+      expect(result.current.state?.moveCount).toBe(0);
+      expect(moveEvaluationService.evaluateMove).toHaveBeenCalledTimes(1);
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('refuses a blunder: not played and no reply asked', async () => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(answer(2.42));
+      const { request, result } = begin();
+      await act(async () => result.current.submitPlayerMove('e4'));
+      expect(result.current.state?.refusal).toBe('Blunder. That loses 2.42 pawns. Try another move.');
+      expect(result.current.state?.moveHistory).toEqual([]);
+      expect(result.current.state?.currentFen).toBe(WHITE_TO_MOVE);
+      expect(result.current.state?.isEvaluating).toBe(false);
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [0.29, 'Good move! It loses 0.29 pawns.'],
+      [0.3, 'Inaccuracy. It loses 0.30 pawns.'],
+      [0.79, 'Inaccuracy. It loses 0.79 pawns.'],
+    ])('plays a move losing %s', async (loss, text) => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(answer(loss));
+      const { request, result } = begin();
+      await act(async () => result.current.submitPlayerMove('e4'));
+      expect(result.current.state?.lastPlayerMove?.feedbackText).toBe(text);
+      expect(request).toHaveBeenCalledWith(AFTER_E4);
+    });
+
+    it('plays a move the engine cannot compare without judging it', async () => {
+      vi.mocked(moveEvaluationService.evaluateMove).mockResolvedValue(answer(0, null));
+      const { request, result } = begin();
+      await act(async () => result.current.submitPlayerMove('e4'));
+      expect(result.current.state?.lastPlayerMove?.feedbackText).toBe('Evaluation unavailable');
+      expect(request).toHaveBeenCalled();
+    });
+
+    it('ignores a verdict that arrives after the session ended', async () => {
+      const pending = deferred<ReturnType<typeof answer>>();
+      vi.mocked(moveEvaluationService.evaluateMove).mockReturnValue(pending.promise);
+      const { request, result } = begin();
+      act(() => result.current.submitPlayerMove('e4'));
+      act(() => result.current.exit());
+      await act(async () => pending.resolve(answer(0)));
+      expect(result.current.state).toBeNull();
+      expect(request).not.toHaveBeenCalled();
     });
   });
 });

@@ -4,6 +4,7 @@ import com.chessprobe.domain.AppUser
 import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.Game
 import com.chessprobe.domain.Platform
+import com.chessprobe.domain.TimeControl
 import com.chessprobe.dto.GameAnalysisStatus
 import com.chessprobe.repository.ChessAccountRepository
 import com.chessprobe.repository.GameRepository
@@ -17,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
@@ -85,5 +87,17 @@ class GameServiceTest {
 
         assertEquals(1, page.totalElements)
         assertEquals("url", page.content[0].platformGameId)
+    }
+
+    @Test
+    fun `Classical lists every game labelled Classical, daily games too`() {
+        val account = ChessAccount(platform = "CHESS_COM", username = "user")
+        val pageable = PageRequest.of(0, 20)
+        whenever(chessAccountRepository.findByPlatformAndUsernameIgnoreCase("CHESS_COM", "user")).thenReturn(account)
+        whenever(gameRepository.findByTimeClasses(any(), any(), any())).thenReturn(PageImpl(emptyList()))
+
+        gameService.getGames("user", Platform.CHESS_COM, pageable, TimeControl.CLASSICAL)
+
+        verify(gameRepository).findByTimeClasses(account, listOf("CLASSICAL", "STANDARD", "DAILY"), pageable)
     }
 }

@@ -15,6 +15,7 @@ Where things live, so a task can start at the right file. For how they fit toget
 | `scripts/` | `verify.sh`, docs generation, CI gate, mutation tooling; workflow tests in `scripts/tests` |
 | `.github/workflows/` | `ci.yml` is the main gate |
 | `website/` | Public landing page |
+| `.claude/skills/chessprobe-customer/` | `/chessprobe-customer`: uses the desktop app as a player and reports where it fails them |
 
 ## Documents
 

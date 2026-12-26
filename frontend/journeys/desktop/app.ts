@@ -116,6 +116,11 @@ export class Desktop {
    */
   readonly dataDir = process.env.CHESSPROBE_DESKTOP_E2E_DATA_DIR ?? mkdtempSync(join(realpathSync(tmpdir()), 'chessprobe-desktop-e2e-'));
   readonly root = installRoot(APP_EXECUTABLE);
+
+  constructor() {
+    process.env.JOURNEY_DATABASE = join(this.dataDir, 'chessprobe.db'); // read by support/journeyEnv.ts
+  }
+
   /** Requests the window made to anywhere but the application itself, over the whole run. */
   readonly foreignRequests: string[] = [];
   /** Timings and sizes of the run, printed when it ends; recorded, never asserted. */

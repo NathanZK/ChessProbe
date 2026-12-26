@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 
 /** Issue #886: cluster statistics read from the active snapshot at a fixed error threshold. */
 class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture() {
-    /** One occurrence per loss, each in its own game; a null loss is an unevaluated occurrence. */
+    /** One position per loss, each played once in its own game; a null loss is a move settled without one. */
     private fun clusterWithLosses(
         account: ChessAccount,
         snapshot: PositionClusterSnapshot,
@@ -27,12 +27,14 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         index: Int = 0,
         id: UUID = UUID.randomUUID(),
     ): PositionCluster {
-        val position = position()
-        val moves = losses.indices.map { "m$it" }
-        losses.forEachIndexed { i, _ -> occurrence(game(account), position, move = moves[i]) }
-        val evaluated = losses.mapIndexedNotNull { i, loss -> loss?.let { moves[i] to it } }.toMap()
-        if (evaluated.isNotEmpty()) analysis(position, evaluated)
-        return cluster(snapshot, listOf(position), index, id)
+        val positions =
+            losses.map { loss ->
+                position().also {
+                    occurrence(game(account), it)
+                    verdicts(it, mapOf("e4" to loss))
+                }
+            }
+        return cluster(snapshot, positions, index, id, size = positions.size)
     }
 
     private fun JsonNode.fieldSet(): Set<String> = fieldNames().asSequence().toSet()
@@ -40,9 +42,9 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
     private fun JsonNode.ids(): List<UUID> = map { UUID.fromString(it.path("clusterId").asText()) }
 
     @Test
-    fun `each cluster exposes the agreed statistics with 3 of 12 occurrences evaluated`() {
+    fun `each cluster exposes the agreed statistics`() {
         val owner = owner()
-        clusterWithLosses(owner.account, snapshot(owner.account), listOf(0.30, 0.80, 1.50) + List(9) { null })
+        clusterWithLosses(owner.account, snapshot(owner.account), List(4) { 0.30 } + List(4) { 0.80 } + List(4) { 1.50 } + null)
 
         val card = weaknesses(owner.account).single()
 
@@ -54,6 +56,13 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
                 "memberPositionCount",
                 "totalOccurrences",
                 "distinctGamesCount",
+                "classification",
+                "mistakePositionCount",
+                "playedWellPositionCount",
+                "unevaluatedPositionCount",
+                "pendingPositionCount",
+                "mistakeGamesCount",
+                "mistakePositionPercentage",
                 "mistakeCount",
                 "rates",
                 "evaluatedOccurrences",
@@ -69,28 +78,27 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
             ),
             card.fieldSet(),
         )
-        assertEquals(3, card.path("evaluatedOccurrences").asInt())
-        assertEquals(9, card.path("unevaluatedOccurrences").asInt())
-        assertEquals(setOf("inaccuracy", "mistake", "blunder"), card.path("rates").fieldSet())
+        assertEquals("RECURRING_WEAKNESS", card.path("classification").asText())
+        assertEquals(12, card.path("evaluatedOccurrences").asInt())
+        assertEquals(1, card.path("unevaluatedOccurrences").asInt())
+        assertEquals(100.0, card.path("mistakePositionPercentage").asDouble())
         listOf("inaccuracy", "mistake", "blunder").forEach {
             assertEquals(100.0 / 3, card.path("rates").path(it).asDouble(), 1e-9)
         }
         assertEquals(setOf("NO_CONCERN", "INACCURACY", "MISTAKE", "BLUNDER"), card.path("evalLossPercentages").fieldSet())
-        assertEquals(100.0, card.path("evalLossPercentages").sumOf { it.asDouble() }, 1e-9)
         assertEquals("MISTAKE", card.path("criticality").asText())
     }
 
     @Test
-    fun `a cluster with no evaluated occurrence reports null rates and shares`() {
+    fun `a cluster that is not a weakness reports no weakness statistics`() {
         val owner = owner()
-        clusterWithLosses(owner.account, snapshot(owner.account), listOf(null, null))
+        clusterWithLosses(owner.account, snapshot(owner.account), listOf(2.0, 2.0))
 
         val card = weaknesses(owner.account).single()
 
-        assertTrue(card.path("rates").isNull)
-        assertTrue(card.path("evalLossPercentages").isNull)
-        assertTrue(card.path("meanMistakeLoss").isNull)
-        assertTrue(card.path("criticality").isNull)
+        assertEquals("INSUFFICIENT_EVIDENCE", card.path("classification").asText())
+        listOf("rates", "evalLossPercentages", "meanMistakeLoss", "criticality", "mistakePositionPercentage")
+            .forEach { assertTrue(card.path(it).isNull, it) }
     }
 
     @Test
@@ -128,32 +136,30 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
     }
 
     @Test
-    fun `both types are listed together by mean mistake loss with ties and error-free clusters`() {
+    fun `weaknesses lead by mean loss, then incomplete, then insufficient clusters by mistake positions`() {
         val owner = owner()
         val structural = snapshot(owner.account)
         val dynamic = snapshot(owner.account, ClusterType.DYNAMIC)
         val tieIds = listOf(UUID.randomUUID(), UUID.randomUUID()).sortedBy { it.toString() }
-        val errorFree = clusterWithLosses(owner.account, structural, listOf(0.0, 0.1, 0.2), index = 0)
-        val inaccuracy = clusterWithLosses(owner.account, structural, listOf(0.5, 0.0), index = 1)
-        // 0.7 and 0.9 average exactly 0.80, the Mistake boundary.
-        val mistake = clusterWithLosses(owner.account, dynamic, listOf(0.7, 0.9), index = 0)
-        val blunder = clusterWithLosses(owner.account, structural, listOf(1.4, 1.6), index = 2)
-        val tieSecond = clusterWithLosses(owner.account, structural, listOf(0.4, 0.4), index = 3, id = tieIds[1])
-        val tieFirst = clusterWithLosses(owner.account, dynamic, listOf(0.4, 0.4), index = 1, id = tieIds[0])
-        val tieMoreOccurrences = clusterWithLosses(owner.account, dynamic, listOf(0.4, 0.4, 0.0), index = 2)
+        val none = clusterWithLosses(owner.account, structural, listOf(0.0), index = 0)
+        val small = clusterWithLosses(owner.account, structural, listOf(2.0), index = 1, id = tieIds[1])
+        val smallTwin = clusterWithLosses(owner.account, dynamic, listOf(2.0), index = 0, id = tieIds[0])
+        val larger = clusterWithLosses(owner.account, structural, listOf(0.5, 0.0), index = 2)
+        val two = clusterWithLosses(owner.account, dynamic, listOf(0.5, 0.5), index = 1)
+        val pending = position().also { occurrence(game(owner.account), it) }
+        val incomplete = cluster(structural, listOf(pending), index = 3, size = 1)
+        val mild = clusterWithLosses(owner.account, structural, List(10) { 0.5 }, index = 4)
+        val severe = clusterWithLosses(owner.account, dynamic, List(10) { 2.0 }, index = 2)
 
         val list = weaknesses(owner.account)
 
         assertEquals(
-            listOf(blunder.id, mistake.id, inaccuracy.id, tieMoreOccurrences.id, tieFirst.id, tieSecond.id, errorFree.id),
+            listOf(severe.id, mild.id, incomplete.id, two.id, larger.id, smallTwin.id, small.id, none.id),
             list.ids(),
         )
-        assertEquals(listOf("BLUNDER", "MISTAKE", "INACCURACY"), list.toList().take(3).map { it.path("criticality").asText() })
-        assertEquals(1.50, list[0].path("meanMistakeLoss").asDouble())
-        assertEquals(0.80, list[1].path("meanMistakeLoss").asDouble())
-        assertTrue(list.last().path("criticality").isNull)
+        assertEquals("EVALUATION_INCOMPLETE", list[2].path("classification").asText())
         val dynamicOnly = json(exchange("/api/weaknesses/recurring?username=${owner.account.username}&clusterType=DYNAMIC"))
-        assertEquals(listOf(mistake.id, tieMoreOccurrences.id, tieFirst.id), dynamicOnly.ids())
+        assertEquals(listOf(severe.id, two.id, smallTwin.id), dynamicOnly.ids())
     }
 
     @Test
@@ -167,8 +173,9 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
             occurrence(game(owner.account), it)
             occurrence(game(owner.account), it)
         }
-        analysis(noBestMove, bestMove = null)
-        analysis(playable)
+        analysis(noBestMove, mapOf("e4" to 0.5), bestMove = null)
+        verdicts(unanalysed, mapOf("e4" to 0.5))
+        analysis(playable, mapOf("e4" to 0.5))
         val none = cluster(snapshot, listOf(noBestMove, unanalysed), index = 0)
         val one = cluster(snapshot, listOf(playable), index = 1)
 
@@ -200,6 +207,8 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         assertEquals(3, row.path("occurrenceCount").asInt())
         assertEquals("2026-04-01T00:00:00Z", row.path("lastPlayedAt").asText())
         assertEquals("BLUNDER", row.path("headlineBand").asText())
+        assertEquals(2, row.path("evaluatedOccurrenceCount").asInt())
+        assertEquals(1, row.path("mistakeOccurrenceCount").asInt())
         assertEquals("Nf6", row.path("movePlayed").asText())
         val occurrences = row.path("occurrences").toList()
         assertEquals(listOf("Nf6", "h6", "a3"), occurrences.map { it.path("movePlayed").asText() })
@@ -230,32 +239,34 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
     }
 
     @Test
-    fun `pages count member positions and headline band is null when none is evaluated`() {
+    fun `pages count the listed mistake positions and the response counts every position`() {
         val owner = owner()
-        val first = position()
-        val second = position()
-        repeat(3) { occurrence(game(owner.account), first) }
-        occurrence(game(owner.account, playedAt = Instant.parse("2026-01-01T00:00:00Z")), second)
-        val cluster = cluster(snapshot(owner.account), listOf(first, second))
+        val worse = position()
+        val milder = position()
+        val good = position()
+        val unevaluated = position()
+        listOf(worse, milder, good, unevaluated).forEach { occurrence(game(owner.account), it) }
+        verdicts(worse, mapOf("e4" to 2.0))
+        verdicts(milder, mapOf("e4" to 0.5))
+        verdicts(good, mapOf("e4" to 0.0))
+        verdicts(unevaluated, mapOf("e4" to null))
+        val cluster = cluster(snapshot(owner.account), listOf(milder, worse, good, unevaluated))
 
         val page = positions(owner, cluster.id, "?page=1&size=1")
 
         assertEquals(2, page.path("totalElements").asInt())
         assertEquals(2, page.path("totalPages").asInt())
         assertEquals(
-            second.id.toString(),
+            listOf(2, 1, 1),
+            listOf("mistakePositionCount", "playedWellPositionCount", "unevaluatedPositionCount").map { page.path(it).asInt() },
+        )
+        assertEquals(
+            milder.id.toString(),
             page
                 .path("positions")
                 .single()
                 .path("positionId")
                 .asText(),
-        )
-        assertTrue(
-            page
-                .path("positions")
-                .single()
-                .path("headlineBand")
-                .isNull,
         )
     }
 
@@ -266,7 +277,8 @@ class RecurringWeaknessStatisticsIntegrationTest : RecurringWeaknessApiFixture()
         val newest = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
         occurrence(game(owner.account, playedAt = Instant.parse("2026-01-01T00:00:00Z")), older)
         occurrence(game(owner.account, playedAt = Instant.parse("2026-02-01T00:00:00Z")), newest)
-        analysis(older)
+        analysis(older, mapOf("e4" to 0.5))
+        verdicts(newest, mapOf("e4" to 2.0))
         val snapshot = snapshot(owner.account)
         val cluster = cluster(snapshot, listOf(older, newest))
 

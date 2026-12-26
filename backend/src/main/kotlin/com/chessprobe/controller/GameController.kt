@@ -1,6 +1,7 @@
 package com.chessprobe.controller
 
 import com.chessprobe.domain.Platform
+import com.chessprobe.domain.TimeControl
 import com.chessprobe.dto.GameDto
 import com.chessprobe.service.AccountOwnershipService
 import com.chessprobe.service.GameService
@@ -39,12 +40,15 @@ class GameController(
      * are shared data), guests get 401, and an unknown id gives 404. Otherwise the account is looked up by
      * [username] on [platform] (defaults: empty username, `CHESS_COM`), which is guest-only: a signed-in
      * caller gets 400 `ACCOUNT_SELECTION_REQUIRED`, and an unknown account gives 404.
+     *
+     * [timeControl] lists only games of that speed, paged after filtering; any other value gives 400.
      */
     @GetMapping
     fun getGames(
         @RequestParam(required = false) username: String?,
         @RequestParam(required = false) platform: Platform?,
         @RequestParam(required = false) accountId: java.util.UUID?,
+        @RequestParam(required = false) timeControl: TimeControl?,
         @PageableDefault(size = DEFAULT_PAGE_SIZE) @ParameterObject pageable: Pageable,
         @RequestHeader(name = "X-Analysis-Token", required = false) accessToken: String?,
         @OptionalAuthenticatedPrincipal
@@ -52,11 +56,11 @@ class GameController(
         principal: AuthenticatedPrincipal?,
     ): Page<GameDto> =
         if (accountId != null) {
-            gameService.getGames(accountId, pageable, principal)
+            gameService.getGames(accountId, pageable, principal, timeControl)
         } else if (accountOwnershipService == null) {
-            gameService.getGames(username ?: "", platform ?: Platform.CHESS_COM, pageable)
+            gameService.getGames(username ?: "", platform ?: Platform.CHESS_COM, pageable, timeControl)
         } else {
-            gameService.getGames(username ?: "", platform ?: Platform.CHESS_COM, pageable, principal, accessToken)
+            gameService.getGames(username ?: "", platform ?: Platform.CHESS_COM, pageable, principal, accessToken, timeControl)
         }
 
     private companion object {
