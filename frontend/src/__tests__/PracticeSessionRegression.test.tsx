@@ -134,9 +134,9 @@ describe('practice session regressions', () => {
     vi.mocked(api.fetchPuzzles).mockResolvedValue([added, puzzle]);
     await act(async () => { actionsRef.current?.selectPracticeFromLibrary(added, [added], 'weaknesses', true); });
     await act(async () => { actionsRef.current?.showQueue(); });
-    // The new puzzle is in, and the one that was open still is.
-    expect(await screen.findByText('Puzzle 2 of 2')).toBeInTheDocument();
-    expect(screen.getByText('Line puzzle')).toBeInTheDocument();
+    // The new puzzle is in, and the drill left on it is the place in the queue.
+    expect(await screen.findByText('Puzzle 1 of 2')).toBeInTheDocument();
+    expect(screen.getByText('Analysed since')).toBeInTheDocument();
   });
 
   it('does not score a move the engine cannot compare, even on a position with a stored target (PO-DEC-05, #956)', async () => {

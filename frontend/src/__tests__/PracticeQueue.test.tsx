@@ -290,4 +290,43 @@ describe('the practice queue', () => {
     expect(localStorage.getItem('chessecho_puzzle_id')).toBe('lib c1');
   });
 
+  describe('after a Library drill', () => {
+    const actionsRef = React.createRef<PracticePuzzlesViewHandle | null>();
+    const app = (hidden = false) => (
+      <PracticePuzzlesView
+        hidden={hidden} actionsRef={actionsRef} sessionStatus="authenticated" sessionUserId="user-1"
+        activeAccountId="acc-1" activeUsername="player" sessionGatePromise={sessionGate} sessionGateOpen onNavigateTab={vi.fn()}
+      />
+    );
+    const other = (id: string, index: number) => {
+      const item = puzzle(id, index);
+      return { ...item, weakness: { ...item.weakness!, clusterId: 'c2', rank: 2 } };
+    };
+    const drill = [other('third', 1), other('fourth', 2)];
+    /** Practises the drill's first puzzle, then leaves the tab and comes back through the header. */
+    const drillThenReturn = async (during: () => Promise<void>) => {
+      vi.mocked(api.fetchPuzzles).mockResolvedValue([...QUEUE, other('third', 1), other('fourth', 2)]);
+      const { rerender } = render(app());
+      await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'first'));
+      await act(async () => actionsRef.current!.selectPracticeFromLibrary(drill[0], drill, 'weaknesses', true));
+      await during();
+      await act(async () => rerender(app(true)));
+      await act(async () => actionsRef.current!.showQueue());
+      await act(async () => rerender(app()));
+    };
+
+    it('goes on from the drill that was left in the middle', async () => {
+      await drillThenReturn(next);
+      expect(board()).toHaveAttribute('data-puzzle-id', 'fourth');
+      expect(screen.getByText(/^Puzzle 2 of 2 · Structural weakness 2/)).toBeInTheDocument();
+    });
+
+    it('keeps its own place once the drill is done', async () => {
+      await drillThenReturn(async () => {
+        await next();
+        await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
+      });
+      expect(board()).toHaveAttribute('data-puzzle-id', 'first');
+    });
+  });
 });

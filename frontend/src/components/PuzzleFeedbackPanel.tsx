@@ -91,6 +91,8 @@ interface PuzzleFeedbackPanelProps {
   // Continuation & Exploration props
   isExplorationActive?: boolean;
   explorationDecisionMove?: string | null;
+  /** How the game has ended on the board, such as "Checkmate"; null while there is something to play. */
+  gameEnding?: string | null;
   onEnterExploration?: (initialMode?: ExplorationPlayMode, decisionMove?: string) => void;
   onExitExploration?: () => void;
   /** Returns a wrong attempt to the decision position; offered the same way for every source. */
@@ -169,6 +171,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   nextLabel,
   isExplorationActive = false,
   explorationDecisionMove,
+  gameEnding = null,
   onEnterExploration,
   onExitExploration,
   onRetryPuzzle,
@@ -542,7 +545,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
             data-testid="puzzle-locked-notice"
             className="text-caption text-emerald-200/80 bg-slate-950/50 border border-emerald-500/20 rounded-xl px-3 py-2"
           >
-            Puzzle complete, so the board is locked.
+            {gameEnding ? `${gameEnding}. The game is over, so there is nothing left to play.` : 'Puzzle complete, so the board is locked.'}
             {onEnterExploration
               ? ' Choose Continue Exploration to play out the line from here.'
               : ''}
@@ -752,6 +755,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           onRetryContinuation={onRetryContinuation}
           explorationPlayMode={explorationPlayMode}
           onExplorationPlayModeChange={onExplorationPlayModeChange}
+          gameEnding={gameEnding}
           activeColorToMove={activeColorToMove}
           playerColor={puzzle.playerColor}
           unacceptableMoveMessage={unacceptableMoveMessage}
