@@ -26,22 +26,6 @@ const val PENDING_POSITION_IDS = """
 """
 
 /**
- * SQL behind [GameRepository.findAnalyzedGameIds], shared with the statement that records them on a snapshot. The
- * games still waiting for analysis are computed once and anti-joined, so the cost does not multiply per game.
- */
-const val ANALYZED_GAME_IDS = """
-    SELECT g.id FROM game g
-    LEFT JOIN (
-        SELECT DISTINCT po.game_id FROM position_occurrence po
-        WHERE po.chess_account_id = :chessAccountId
-          AND po.position_id IN ($PENDING_POSITION_IDS)
-    ) pending ON pending.game_id = g.id
-    WHERE g.chess_account_id = :chessAccountId
-      AND pending.game_id IS NULL
-      AND EXISTS (SELECT 1 FROM position_occurrence o WHERE o.game_id = g.id)
-"""
-
-/**
  * Persistence for imported [Game]s, scoped by chess account; used to skip games already imported and to list
  * games by play date.
  */
@@ -62,6 +46,20 @@ interface GameRepository : JpaRepository<Game, UUID> {
     /** One [pageable] page of [chessAccount]'s games, most recently played first. */
     fun findAllByChessAccountOrderByPlayedAtDesc(
         chessAccount: com.chessprobe.domain.ChessAccount,
+        pageable: Pageable,
+    ): Page<Game>
+
+    /**
+     * One [pageable] page of [chessAccount]'s games whose stored time class is one of [timeClasses] (given in upper
+     * case, matched whatever the stored case), most recently played first.
+     */
+    @Query(
+        "SELECT g FROM Game g WHERE g.chessAccount = :chessAccount AND UPPER(g.timeControl) IN :timeClasses " +
+            "ORDER BY g.playedAt DESC",
+    )
+    fun findByTimeClasses(
+        @Param("chessAccount") chessAccount: com.chessprobe.domain.ChessAccount,
+        @Param("timeClasses") timeClasses: Collection<String>,
         pageable: Pageable,
     ): Page<Game>
 
@@ -120,16 +118,21 @@ interface GameRepository : JpaRepository<Game, UUID> {
     fun findAllByImportedArchiveIdOrderByPlayedAtAsc(id: UUID): List<Game>
 
     /**
-     * Account [chessAccountId]'s analysed games: those with at least one occurrence whose every qualifying position has
-     * an engine analysis. A position qualifies as it does for the engine: some account reached it with one colour at
-     * least [minOccurrences] times. That is counted from the occurrences themselves, because import writes
-     * `user_position_stats` afterwards and a game must not read as analysed in between.
+     * How many of account [chessAccountId]'s games with at least one position are not recorded on snapshot
+     * [snapshotId].
      */
-    @Query(value = ANALYZED_GAME_IDS, nativeQuery = true)
-    fun findAnalyzedGameIds(
+    @Query(
+        value =
+            "SELECT COUNT(*) FROM game g WHERE g.chess_account_id = :chessAccountId " +
+                "AND EXISTS (SELECT 1 FROM position_occurrence o WHERE o.game_id = g.id) " +
+                "AND NOT EXISTS (SELECT 1 FROM position_cluster_snapshot_game s " +
+                "WHERE s.snapshot_id = :snapshotId AND s.game_id = g.id)",
+        nativeQuery = true,
+    )
+    fun countGamesNotInSnapshot(
         @Param("chessAccountId") chessAccountId: UUID,
-        @Param("minOccurrences") minOccurrences: Long,
-    ): List<UUID>
+        @Param("snapshotId") snapshotId: UUID,
+    ): Int
 
     /**
      * The games holding account [chessAccountId]'s occurrences of any position clustered in [snapshotIds], each once.

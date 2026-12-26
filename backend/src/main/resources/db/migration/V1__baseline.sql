@@ -52,6 +52,8 @@ CREATE TABLE chess_account
     platform   VARCHAR(20)  NOT NULL,
     username   VARCHAR(255) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    preparation_depth INT NOT NULL DEFAULT 10,
+    CONSTRAINT ck_chess_account_preparation_depth CHECK (preparation_depth IN (10, 12, 14, 16, 18, 20)),
     CONSTRAINT ck_chess_account_platform CHECK (platform = btrim(platform) AND platform IN ('CHESS_COM')),
     CONSTRAINT ck_chess_account_username CHECK (username = btrim(username) AND btrim(username) <> '')
 );
@@ -454,6 +456,8 @@ CREATE TABLE position_cluster_snapshot (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at        TIMESTAMPTZ,
     error_message       TEXT,
+    config_hash         VARCHAR(64),
+    preparation_depth   INT,
     CONSTRAINT uk_position_cluster_snapshot_account_type_version UNIQUE (account_id, cluster_type, snapshot_version)
 );
 
@@ -507,9 +511,9 @@ CREATE TABLE position_continuation_artifact (
         resolution_status IN ('RESOLVED_QUIET', 'RESOLVED_TERMINAL', 'INCOMPLETE_LIMIT', 'OPERATIONAL_FAILURE')
     ),
     achieved_depth      INT,
-    nominal_moves       VARCHAR(255),
-    continuation_moves  VARCHAR(255),
-    resolved_moves      VARCHAR(512),
+    nominal_moves       TEXT,
+    continuation_moves  TEXT,
+    resolved_moves      TEXT,
     terminal_fen        TEXT,
     termination_reason  VARCHAR(30) CHECK (
         termination_reason IS NULL OR
@@ -521,8 +525,32 @@ CREATE TABLE position_continuation_artifact (
     error_message       VARCHAR(500),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    best_eval_cp        INT,
+    best_eval_mate      INT,
     CONSTRAINT uk_position_continuation_config UNIQUE (position_id, config_hash)
 );
 
 CREATE INDEX idx_pos_cont_artifact_claim ON position_continuation_artifact (status, lease_expires_at);
 CREATE INDEX idx_pos_cont_artifact_lookup ON position_continuation_artifact (position_id, config_hash);
+
+-- How good each played move is, judged at preparation depth. Kept apart from engine_analysis (depth 16), so preparing
+-- a position never makes it "analysed".
+CREATE TABLE position_move_verdict (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    position_id         UUID NOT NULL REFERENCES position(id) ON DELETE CASCADE,
+    config_hash         VARCHAR(64) NOT NULL,
+    move                VARCHAR(20) NOT NULL,
+    status              VARCHAR(20) NOT NULL CHECK (status IN ('EVALUATED', 'NO_VERDICT', 'FAILED')),
+    eval_cp             INT,
+    eval_mate           INT,
+    eval_loss           DOUBLE PRECISION,
+    reason              VARCHAR(30) CHECK (
+        reason IS NULL OR
+        reason IN ('NO_COMPARABLE_SCORE', 'ILLEGAL_MOVE', 'TIMEOUT', 'ENGINE_ERROR')
+    ),
+    attempts            INT NOT NULL DEFAULT 1,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_position_move_verdict_loss CHECK ((status = 'EVALUATED') = (eval_loss IS NOT NULL)),
+    CONSTRAINT uk_position_move_verdict_move UNIQUE (position_id, config_hash, move)
+);

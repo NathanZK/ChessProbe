@@ -29,7 +29,7 @@ class JpaPersonalDynamicCorpusProviderTest {
             occurrenceRepository = occurrenceRepository,
             artifactRepository = artifactRepository,
             dynamicTacticalScorer = dynamicTacticalScorer,
-            configHash = configHash,
+            configHashOf = { configHash },
         )
 
     @Test

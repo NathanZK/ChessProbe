@@ -1,13 +1,13 @@
 package com.chessprobe.integration.controller
 
-import com.chessprobe.domain.AnalysisRunState
 import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.Position
-import com.chessprobe.domain.UserPositionStats
 import com.chessprobe.domain.clustering.ClusterType
 import com.chessprobe.domain.clustering.PositionClusterSnapshot
 import com.chessprobe.domain.clustering.PositionClusterSnapshotStatus
-import com.chessprobe.repository.AccountAnalysisRepository
+import com.chessprobe.domain.clustering.PositionContinuationArtifact
+import com.chessprobe.domain.clustering.PositionContinuationStatus
+import com.chessprobe.service.clustering.DynamicContinuationCoordinator
 import com.chessprobe.service.clustering.PositionClusteringService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -32,9 +32,6 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     @Autowired
     private lateinit var clusteringService: PositionClusteringService
 
-    @Autowired
-    private lateinit var accountAnalysisRepository: AccountAnalysisRepository
-
     private fun freshness(account: ChessAccount) = json(exchange("/api/weaknesses/recurring/freshness?username=${account.username}"))
 
     private fun activeSnapshotId(
@@ -58,6 +55,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     private fun builtOwner(): Pair<Owner, UUID> {
         val owner = owner()
         val position = position()
+        prepared(position)
         gamesOnQualifyingPosition(owner.account, 2, position)
         val cluster = cluster(snapshot(owner.account), listOf(position))
         snapshot(owner.account, ClusterType.DYNAMIC)
@@ -70,7 +68,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         val never = freshness(owner.account)
         assertEquals(false, never.path("built").asBoolean())
         assertTrue(never.path("completedAt").isNull)
-        assertTrue(never.path("newAnalyzedGames").isNull)
+        assertTrue(never.path("newGames").isNull)
         assertEquals(
             false,
             never
@@ -84,7 +82,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         val partial = freshness(owner.account)
         assertEquals(false, partial.path("built").asBoolean())
         assertTrue(partial.path("completedAt").isNull)
-        assertTrue(partial.path("newAnalyzedGames").isNull)
+        assertTrue(partial.path("newGames").isNull)
         assertEquals(
             true,
             partial
@@ -113,57 +111,118 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         val current = freshness(owner.account)
         assertEquals(true, current.path("built").asBoolean())
         assertEquals("2026-05-01T00:00:00Z", current.path("completedAt").asText())
-        assertEquals(0, current.path("newAnalyzedGames").asInt())
-    }
-
-    /** Records [account]'s stats as import would, so the engine's own query sees [position] as qualifying. */
-    private fun reached(
-        account: ChessAccount,
-        position: Position,
-        times: Int,
-    ) {
-        userPositionStatsRepository.save(
-            UserPositionStats(chessAccount = account, position = position, playerColor = "WHITE", timesReached = times),
-        )
-    }
-
-    /** Runs the real account analysis (`POST /api/analysis/start`) with the engine call replaced. */
-    private fun analyseAccount(account: ChessAccount) {
-        val started = exchange("/api/analysis/start", HttpMethod.POST, body = """{"username":"${account.username}"}""")
-        assertEquals(HttpStatus.ACCEPTED, started.statusCode, started.body)
-        repeat(200) {
-            if (accountAnalysisRepository.findById(account.id).orElse(null)?.runState == AnalysisRunState.COMPLETED) return
-            Thread.sleep(100)
-        }
-        error("analysis did not complete")
+        assertEquals(0, current.path("newGames").asInt())
     }
 
     @Test
-    fun `new analyzed games are counted after account analysis and return to zero after a rebuild`() {
-        doAnswer { invocation ->
-            val position = invocation.getArgument<Position>(0)
-            if (engineAnalysisRepository.findByPositionId(position.id) == null) analysis(position)
-            null
-        }.whenever(engineAnalysisService).analyzePosition(any())
+    fun `a build from another preparation is not current, even with no cluster to show`() {
+        val owner = owner()
+        snapshot(owner.account, ClusterType.STRUCTURAL)
+        snapshot(owner.account, ClusterType.DYNAMIC, configHash = "earlier-engine")
+
+        val types = freshness(owner.account).path("types")
+
+        assertTrue(types.path("STRUCTURAL").path("current").asBoolean(), "an unrecorded configuration is the default one")
+        assertTrue(types.path("STRUCTURAL").path("preparationDepth").isNull)
+        assertFalse(types.path("DYNAMIC").path("current").asBoolean())
+    }
+
+    @Test
+    fun `new games are counted as soon as they are imported and return to zero after a rebuild`() {
         val owner = owner()
         discover(owner.account)
-        assertEquals(0, freshness(owner.account).path("newAnalyzedGames").asInt())
+        assertEquals(0, freshness(owner.account).path("newGames").asInt())
 
-        val shared = position(REAL_FEN)
-        gamesOnQualifyingPosition(owner.account, 5, shared)
-        reached(owner.account, shared, 5)
-        assertEquals(0, freshness(owner.account).path("newAnalyzedGames").asInt(), "imported but not analysed")
-        analyseAccount(owner.account)
-        assertEquals(5, freshness(owner.account).path("newAnalyzedGames").asInt())
-
-        // A later import reaching a new qualifying position, not analysed yet.
-        val unanalysed = position()
-        gamesOnQualifyingPosition(createTestAccount(), 5, unanalysed)
-        occurrence(game(owner.account), unanalysed)
-        assertEquals(5, freshness(owner.account).path("newAnalyzedGames").asInt())
+        val later = position()
+        prepared(later)
+        gamesOnQualifyingPosition(owner.account, 2, later)
+        game(owner.account)
+        assertEquals(2, freshness(owner.account).path("newGames").asInt(), "a game without positions is not counted")
 
         discover(owner.account, ""","rebuild":true""")
-        assertEquals(0, freshness(owner.account).path("newAnalyzedGames").asInt())
+        assertEquals(0, freshness(owner.account).path("newGames").asInt())
+    }
+
+    @Test
+    fun `a build cut off by a restart is reported and its snapshot failed`() {
+        val (owner, _) = builtOwner()
+        assertFalse(freshness(owner.account).path("interrupted").asBoolean())
+        val leftover =
+            snapshotRepository.save(
+                PositionClusterSnapshot(
+                    accountId = owner.account.id,
+                    snapshotVersion = 2,
+                    createdAt = Instant.now().minusSeconds(3600),
+                ),
+            )
+
+        clusteringService.failInterruptedSnapshots()
+
+        assertEquals(PositionClusterSnapshotStatus.FAILED, snapshotRepository.findById(leftover.id).orElseThrow().status)
+        assertTrue(freshness(owner.account).path("interrupted").asBoolean())
+        assertEquals(1, weaknesses(owner.account).size(), "the previous clusters are still served")
+    }
+
+    @Test
+    fun `a build is refused while preparation is unsettled, and preparation is started`() {
+        val (owner, clusterId) = builtOwner()
+        occurrence(game(owner.account), position(REAL_FEN))
+        // No position has a preparation row at all, as before the account was ever prepared.
+        jdbcTemplate.update(
+            "DELETE FROM position_continuation_artifact WHERE position_id IN " +
+                "(SELECT position_id FROM position_occurrence WHERE chess_account_id = ?)",
+            owner.account.id,
+        )
+        val before = snapshotCount(owner.account)
+
+        val refused =
+            exchange(
+                "/api/weaknesses/recurring/discover",
+                HttpMethod.POST,
+                body = """{"username":"${owner.account.username}","rebuild":true}""",
+            )
+
+        assertEquals(HttpStatus.CONFLICT, refused.statusCode, refused.body)
+        assertEquals("PREPARATION_INCOMPLETE", objectMapper.readTree(refused.body).path("error").asText())
+        assertEquals(before, snapshotCount(owner.account))
+        assertEquals(clusterId.toString(), weaknesses(owner.account).single().path("clusterId").asText())
+        val seeded =
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM position_continuation_artifact WHERE config_hash = ? AND position_id IN " +
+                    "(SELECT position_id FROM position_occurrence WHERE chess_account_id = ?)",
+                Int::class.java,
+                coordinator.defaultConfigHash,
+                owner.account.id,
+            )
+        assertEquals(2, seeded)
+        // Nothing needs generating, so reusing the built clusters does not wait for preparation.
+        assertEquals("COMPLETED", discover(owner.account).path("status").asText())
+    }
+
+    @Test
+    fun `positions whose line finally failed are left out of both types`() {
+        val owner = owner()
+        val ready = position(REAL_FEN)
+        val failed = position()
+        listOf(ready, failed).forEach { occurrence(game(owner.account), it) }
+        prepared(ready)
+        artifactRepository.save(
+            PositionContinuationArtifact(
+                positionId = failed.id,
+                configHash = coordinator.defaultConfigHash,
+                status = PositionContinuationStatus.FAILED,
+                retryCount = DynamicContinuationCoordinator.MAX_RETRIES,
+            ),
+        )
+
+        discover(owner.account)
+
+        ClusterType.entries.forEach { type ->
+            val snapshot = snapshotRepository.findById(activeSnapshotId(owner.account, type)!!).orElseThrow()
+            assertEquals(listOf(ready.id), assignmentRepository.findByIdSnapshotId(snapshot.id).map { it.positionId }, "$type")
+            assertEquals(coordinator.defaultConfigHash, snapshot.configHash)
+            assertEquals(10, snapshot.preparationDepth)
+        }
     }
 
     @Test
@@ -189,7 +248,9 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     @Test
     fun `discovery builds both types, reuses active snapshots and replaces them only on rebuild`() {
         val owner = owner()
-        occurrence(game(owner.account), position(REAL_FEN))
+        val played = position(REAL_FEN)
+        prepared(played)
+        occurrence(game(owner.account), played)
 
         assertEquals("COMPLETED", discover(owner.account).path("status").asText())
         val first = ClusterType.entries.map { activeSnapshotId(owner.account, it) }
@@ -207,7 +268,9 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     @Test
     fun `a build that finds no community of ten is reported as built with an empty list`() {
         val owner = owner()
-        occurrence(game(owner.account), position(REAL_FEN))
+        val played = position(REAL_FEN)
+        prepared(played)
+        occurrence(game(owner.account), played)
 
         discover(owner.account)
 
@@ -247,7 +310,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         assertEquals("FAILED", job.path("status").asText())
         assertEquals(listOf("DYNAMIC"), job.path("failedClusterTypes").map { it.asText() })
         assertEquals(oldDynamic, activeSnapshotId(owner.account, ClusterType.DYNAMIC))
-        assertEquals(1, positions(owner, clusterId).path("totalElements").asInt())
+        assertEquals(0, positions(owner, clusterId).path("totalElements").asInt())
     }
 
     @Test
@@ -268,15 +331,16 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         val jobId = UUID.fromString(started.path("jobId").asText())
         try {
             assertTrue(reached.await(20, TimeUnit.SECONDS))
-            // STRUCTURAL has been generated by now; neither type is promoted until the job completes.
-            assertEquals(oldIds, ClusterType.entries.map { activeSnapshotId(owner.account, it) })
-            assertEquals(clusterId.toString(), weaknesses(owner.account).single().path("clusterId").asText())
-            assertEquals(1, positions(owner, clusterId).path("totalElements").asInt())
+            // STRUCTURAL has been promoted by now; DYNAMIC still serves its previous clusters.
+            assertTrue(activeSnapshotId(owner.account, ClusterType.STRUCTURAL) != oldIds[0])
+            assertEquals(oldIds[1], activeSnapshotId(owner.account, ClusterType.DYNAMIC))
 
             val running = json(exchange(activePath, guestToken = token))
             assertEquals(jobId.toString(), running.path("jobId").asText())
             assertEquals("PROCESSING", running.path("status").asText())
             assertEquals("CLUSTERING", running.path("stage").asText())
+            assertEquals(listOf("STRUCTURAL"), running.path("finishedClusterTypes").map { it.asText() })
+            assertEquals("DYNAMIC", running.path("currentClusterType").asText())
             assertTrue(running.path("progressPercent").asInt() > 0)
             assertTrue(running.path("guestAccessToken").isMissingNode)
             assertEquals(HttpStatus.NO_CONTENT, exchange(activePath).statusCode)
@@ -293,8 +357,8 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
         }
         awaitNoGeneratingSnapshot(owner.account)
 
-        assertEquals(oldIds, ClusterType.entries.map { activeSnapshotId(owner.account, it) })
-        assertEquals(1, positions(owner, clusterId).path("totalElements").asInt())
+        assertEquals(oldIds[1], activeSnapshotId(owner.account, ClusterType.DYNAMIC))
+        assertTrue(activeSnapshotId(owner.account, ClusterType.STRUCTURAL) != oldIds[0])
     }
 
     @Test

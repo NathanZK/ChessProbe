@@ -52,6 +52,8 @@ const VARIATION_B = {
   acceptableMoves: [{ move: 'Nf6', evalLoss: 0.0 }],
   plyNumber: 6,
   occurrenceCount: 3,
+  evaluatedOccurrenceCount: 3,
+  mistakeOccurrenceCount: 2,
   // PROVISIONAL (#886): every time the position was played, good moves included, with date, move played, loss and
   // its band (INACCURACY / MISTAKE / BLUNDER, or NO_CONCERN for a good move).
   occurrences: [
@@ -193,7 +195,7 @@ test.describe('Journey J01: Weakness Library', () => {
     const card = structuralCard(page);
 
     await expect(card.getByText('Representative position')).toBeVisible();
-    await expect(card.getByText(/3 variations/i)).toBeVisible();
+    await expect(card.getByText('12 mistake positions')).toBeVisible();
     await expect(card.getByText('Mistake', { exact: true })).toBeVisible();
     await expect(card.getByText(/Rapid:\s*125\s*s,\s*Critical/i)).toBeVisible();
 
@@ -292,27 +294,13 @@ test.describe('Journey J01: Weakness Library', () => {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Find similar positions' })).toHaveCount(3);
   });
 
-  test('step 5: a variation you always played well says so', async ({ page }) => {
-    // 1. A variation whose one occurrence was a good move.
-    const wellPlayed = {
-      ...VARIATION_A,
-      occurrences: [{ ...VARIATION_A.occurrences[0], playedAt: '2026-04-02', movePlayed: 'Nf6', evalLoss: 0.0, severity: 'NO_CONCERN' }],
-    };
-    await setupJourneyApiMocks(page, libraryMocks({ clusterPositionsByCluster: { [STRUCTURAL_CLUSTER.clusterId]: [wellPlayed, VARIATION_B, VARIATION_C] } }));
-    await openLibrary(page);
-    await structuralCard(page).getByRole('button', { name: /See variations/i }).click();
-
-    // 2. The variation says "Played well 1 of 1", and its last time is shown.
-    const variation = page.getByRole('dialog').locator('[data-variation-id="pos-rec-1"]');
-    await expect(variation).toContainText('Played well 1 of 1');
-    await expect(variation).toContainText(/Last played/i);
-  });
-
-  test('step 5: a variation says how many of its times you played well, not only when all were (#956)', async ({ page }) => {
+  test('step 5: a variation says in how many checked games you made the mistake', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks());
     await openLibrary(page);
     await structuralCard(page).getByRole('button', { name: /See variations/i }).click();
-    await expect(page.getByRole('dialog').locator('[data-variation-id="pos-rec-2"]')).toContainText('Played well 1 of 3');
+    const variation = page.getByRole('dialog').locator('[data-variation-id="pos-rec-2"]');
+    await expect(variation).toContainText('2 mistakes in 3 checked games');
+    await expect(variation).toContainText(/Last played/i);
   });
 
   test('step 5: clicking the card board opens the same variations modal', async ({ page }) => {
@@ -333,9 +321,10 @@ test.describe('Journey J01: Weakness Library', () => {
     await expect(page.getByText(/Structural weakness 1 · Mistake/)).toBeVisible();
     // No cluster puzzle list: J02 is the only practice queue.
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // F14: the numbers are the queue's own evidence, never invented ones (a 100% rate over one game).
-    await expect(page.getByText(`${STRUCTURAL_PUZZLE.mistakeRate.toFixed(1)}%`)).toBeVisible();
-    await expect(page.getByText('100.0%')).toHaveCount(0);
+    // The rate is the weakness's own, over its checked positions, and never the position's.
+    const { mistakePositionPercentage, checkedPositionCount } = STRUCTURAL_PUZZLE.weakness;
+    await expect(page.getByText(`${Math.round(mistakePositionPercentage)}% of ${checkedPositionCount} checked positions`)).toBeVisible();
+    await expect(page.getByText(`${STRUCTURAL_PUZZLE.mistakeRate.toFixed(1)}%`)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Back to Weakness Library', exact: true }).click();
     await expect(page).toHaveURL(/#weaknesses/);
@@ -362,22 +351,6 @@ test.describe('Journey J01: the queue opened on one weakness (#919)', () => {
   const board = (page: Page) => page.locator('[data-testid="practice-board-area"]');
   const practise = (page: Page) => structuralCard(page).getByRole('button', { name: /^Practice$/ }).click();
 
-  test("step 6: opening a weakness resets the page's filters and does not apply them", async ({ page }) => {
-    await setupJourneyApiMocks(page, libraryMocks());
-    await page.goto('/#puzzles', { waitUntil: 'domcontentloaded' });
-    await page.getByLabel('Filter by Speed').selectOption('RAPID');
-    await page.getByRole('button', { name: 'Weakness Library' }).first().click();
-
-    const scoped = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes('clusterId='));
-    await practise(page);
-    expect(new URL((await scoped).url()).searchParams.has('timeControl')).toBe(false);
-    await expect(board(page)).toHaveAttribute('data-puzzle-id', STRUCTURAL_PUZZLE.puzzleId);
-    await expect(page.getByLabel('Filter by Speed')).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'Practice Puzzles' }).first().click();
-    await expect(page.getByLabel('Filter by Speed')).toHaveValue('');
-  });
-
   test('step 11: after Find similar positions and back, the same puzzle still leads back to the Library', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks());
     await openLibrary(page);
@@ -396,10 +369,11 @@ test.describe('Journey J01: the queue opened on one weakness (#919)', () => {
 });
 
 test.describe('Journey J01: a weakness with nothing to practise', () => {
-  test('step 6: a weakness with no playable position says "Nothing to practise yet" instead of Practice', async ({ page }) => {
+  test('step 6: a guest\'s weakness with no playable position says "Nothing to practise yet" instead of Practice', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('chessecho_username', 'guestplayer'));
     // PROVISIONAL (#886): how many member positions have an engine best move.
     const unplayable = { ...STRUCTURAL_CLUSTER, playablePositionCount: 0 };
-    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknessResolver: () => [DYNAMIC_CLUSTER, unplayable] }));
+    await setupJourneyApiMocks(page, libraryMocks({ authenticated: false, recurringWeaknessResolver: () => [DYNAMIC_CLUSTER, unplayable] }));
     await openLibrary(page);
     const card = structuralCard(page);
     await expect(card.getByText('Nothing to practise yet')).toBeVisible();
@@ -509,6 +483,9 @@ async function scriptDiscovery(page: Page, script: DiscoveryScript, mocks: MockO
       stage: j.cancelled ? 'CANCELLED' : status === 'COMPLETED' ? 'COMPLETE' : status === 'FAILED' ? 'FAILED' : stage,
       progressPercent: status === 'COMPLETED' ? 100 : percent,
       errorMessage: status === 'FAILED' ? 'Clustering generation failed: STRUCTURAL: out of memory' : null,
+      failedClusterTypes: [],
+      finishedClusterTypes: status === 'COMPLETED' ? ['STRUCTURAL', 'DYNAMIC'] : [],
+      currentClusterType: status === 'PROCESSING' ? 'STRUCTURAL' : null,
     };
   };
 
@@ -518,7 +495,7 @@ async function scriptDiscovery(page: Page, script: DiscoveryScript, mocks: MockO
   });
   // PROVISIONAL (#887 AC1, AC10): built even when no cluster met the minimum size.
   await page.route(FRESHNESS_ROUTE, async (route) => {
-    await route.fulfill({ json: { built, completedAt: built ? '2026-11-30T12:00:00Z' : null, newAnalyzedGames: built ? newGames : 0 } });
+    await route.fulfill({ json: { built, completedAt: built ? '2026-11-30T12:00:00Z' : null, newGames: built ? newGames : 0, types: {}, interrupted: false } });
   });
   await page.route(DISCOVER_ROUTE, async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -529,7 +506,7 @@ async function scriptDiscovery(page: Page, script: DiscoveryScript, mocks: MockO
     }
     const outcome = script.outcomes?.[discoverBodies.length - 1] ?? 'COMPLETED';
     job = { id: `job-${discoverBodies.length}`, polls: 0, outcome, cancelled: false, rebuild: built };
-    await route.fulfill({ status: 202, json: { ...base, jobId: job.id, status: 'QUEUED', stage: 'INITIALIZING', progressPercent: 0, errorMessage: null } });
+    await route.fulfill({ status: 202, json: { ...base, jobId: job.id, status: 'QUEUED', stage: 'INITIALIZING', progressPercent: 0, errorMessage: null, failedClusterTypes: [], finishedClusterTypes: [] } });
   });
   await page.route(JOB_ROUTE, async (route) => {
     const url = route.request().url();
@@ -577,7 +554,7 @@ test.describe('Journey J01: building and rebuilding', () => {
   test('step 2: Build clusters builds both types in one job with progress, then shows the ranked list', async ({ page }) => {
     const backend = await scriptDiscovery(page, {});
     await startBuild(page);
-    await expect(page.getByText(/\(Stage: (INGESTION|EVALUATION|CLUSTERING|PROFILING)\)/)).toBeVisible();
+    await expect(page.getByText(/^Structural: (Waiting|Building|Ready)$/)).toBeVisible();
     await expect(page.getByRole('button', { name: /Cancel Discovery/i })).toBeVisible();
     await expect(weaknessCards(page)).toHaveCount(2, JOB);
     await expect(progressBanner(page)).toHaveCount(0);
@@ -753,13 +730,13 @@ test.describe('Journey J01: no account and guests', () => {
 
 test.describe('Journey J01: preparation, guests and accounts (#917 AC13)', () => {
   for (const state of ['PARTLY_FAILED', 'NOT_STARTED']) {
-    test(`preparation ${state} leaves "Build clusters" enabled`, async ({ page }) => {
+    test(`preparation ${state} ${state === 'PARTLY_FAILED' ? 'leaves "Build clusters" enabled' : 'holds "Build clusters" back'}`, async ({ page }) => {
       await scriptDiscovery(page, {});
-      await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: { state, preparedPositions: 0, totalPositions: 300 } }));
+      await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: { state, preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth: 10 } }));
       const read = page.waitForResponse(/\/api\/similarity\/preparation/);
       await openLibrary(page);
       await read;
-      await expect(buildButton(page)).toBeEnabled();
+      await expect(buildButton(page)).toBeEnabled({ enabled: state === 'PARTLY_FAILED' });
       // PO-DEC-15, PO-DEC-33: a partly failed preparation has its own notice (#956).
       await expect(page.getByText("Some positions couldn't be prepared for similar-position search.")).toHaveCount(state === 'PARTLY_FAILED' ? 1 : 0);
     });
@@ -834,47 +811,41 @@ test.describe('Library: agreed states without a test (G12)', () => {
 });
 
 // Decisions from the whole-app review (PO-DEC-14, PO-DEC-15).
-test.describe('Library: unanalysed occurrences and preparation (F178, F179)', () => {
-  const partlyAnalysed = {
-    ...STRUCTURAL_CLUSTER,
-    totalOccurrences: 12,
-    evaluatedOccurrences: 3,
-    unevaluatedOccurrences: 9,
-    // PROVISIONAL (#903 AC4): shares over the evaluated occurrences only.
-    evalLossPercentages: { NO_CONCERN: 33.3, INACCURACY: 0, MISTAKE: 0, BLUNDER: 66.7 },
-  };
+test.describe('Library: unchecked positions and preparation (F178, F179)', () => {
+  const partlyChecked = { ...STRUCTURAL_CLUSTER, unevaluatedPositionCount: 9 };
 
-  test('a card says how many occurrences are not analysed yet, and its shares are over the analysed ones', async ({ page }) => {
-    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [partlyAnalysed], recurringWeaknessResolver: () => [partlyAnalysed] }));
+  test('a card says how many positions are not checked', async ({ page }) => {
+    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [partlyChecked], recurringWeaknessResolver: () => [partlyChecked] }));
     await openLibrary(page);
-    const card = structuralCard(page);
-    await expect(card).toContainText('9 of 12 not analysed yet');
-    await expect(card).toContainText('Blunder 67%');
+    await expect(structuralCard(page)).toContainText('9 not checked');
   });
 
-  test('a card with nothing analysed shows only that line, never a 0% bar', async ({ page }) => {
-    const none = { ...partlyAnalysed, evaluatedOccurrences: 0, unevaluatedOccurrences: 12, evalLossPercentages: {} };
-    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [none], recurringWeaknessResolver: () => [none] }));
-    await openLibrary(page);
-    const card = structuralCard(page);
-    await expect(card).toContainText('12 of 12 not analysed yet');
-    await expect(card.getByTestId('loss-share-bar')).toHaveCount(0);
-    await expect(card.getByText(/Played well \d+%/)).toHaveCount(0);
-  });
-
-  test('"Build clusters" is disabled while the games are being prepared, and enabled when they are ready', async ({ page }) => {
+  test('"Build clusters" is disabled while the positions are being prepared, and enabled when they are ready', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [], recurringWeaknessResolver: () => [] }));
     // PROVISIONAL (#908): the preparation read of the Similar Positions journey, shared by the Library.
-    let state: Record<string, unknown> = { state: 'RUNNING', preparedPositions: 120, totalPositions: 300 };
+    let state: Record<string, unknown> = { state: 'RUNNING', preparedPositions: 120, totalPositions: 300, checkedPositions: 0, depth: 10 };
     await page.route('**/api/similarity/preparation*', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state) })
     );
     await openLibrary(page);
-    await expect(page.getByText('Getting your games ready for similar-position search: 120 of 300 positions.')).toBeVisible();
+    await expect(page.getByText('Preparing your positions: 120 of 300. You can build once this is done.')).toBeVisible();
     await expect(buildButton(page)).toBeDisabled();
-    state = { state: 'READY', preparedPositions: 300, totalPositions: 300 };
+    state = { state: 'READY', preparedPositions: 300, totalPositions: 300, checkedPositions: 300, depth: 10 };
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(buildButton(page)).toBeEnabled();
   });
-});
 
+  test('choosing a deeper preparation prepares again and holds the build back', async ({ page }) => {
+    await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [], recurringWeaknessResolver: () => [] }));
+    let state: Record<string, unknown> = { state: 'READY', preparedPositions: 300, totalPositions: 300, checkedPositions: 300, depth: 10 };
+    await page.route('**/api/similarity/preparation*', (route) => route.fulfill({ json: state }));
+    await openLibrary(page);
+    await page.getByRole('button', { name: 'Preparation depth: 10' }).click();
+    await page.getByRole('combobox', { name: 'Depth' }).selectOption('14');
+    state = { state: 'RUNNING', preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth: 14 };
+    await page.getByRole('button', { name: 'Prepare again at depth 14' }).click();
+    await expect(page.getByRole('button', { name: 'Preparation depth: 14' })).toBeVisible();
+    await expect(page.getByText('Preparing your positions: 0 of 300.')).toBeVisible();
+    await expect(buildButton(page)).toBeDisabled();
+  });
+});

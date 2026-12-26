@@ -1,7 +1,5 @@
 import { isDemo } from '@/demo/demoMode';
 
-import type { GameSummary } from '../services/api';
-
 export type GameTimeControlCategory = 'ALL' | 'BULLET' | 'BLITZ' | 'RAPID' | 'CLASSICAL';
 
 export const TIME_CONTROL_CHIPS: { category: GameTimeControlCategory; label: string }[] = [
@@ -55,19 +53,6 @@ export function resolveGameTimeControl(
   }
 
   return resolveSecondsTimeControl(normalized) || 'RAPID';
-}
-
-/**
- * Filters game summaries by time-control category.
- */
-export function filterGamesByTimeControl(
-  games: GameSummary[],
-  category: GameTimeControlCategory
-): GameSummary[] {
-  if (category === 'ALL') {
-    return games;
-  }
-  return games.filter((game) => resolveGameTimeControl(game.timeControl) === category);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { expect, type Page, type Response } from '@playwright/test';
 import { setupJourneyApiMocks, type MockOptions } from '../fixtures/mockApi';
 
@@ -119,25 +119,36 @@ async function analyseGames(page: Page, accountId: string): Promise<void> {
 
 type Cluster = { clusterId: string; clusterType: 'STRUCTURAL' | 'DYNAMIC' };
 
-/** Artifact rows by status and termination reason, read through the compose stack; only for failure messages. */
-function continuationStates(): string {
+/** The rows of a read-only query, columns joined by `|`, on the compose stack's database or the desktop application's own. */
+function databaseRows(sql: string): string[] {
   const project = process.env.E2E_COMPOSE_PROJECT || 'chessprobe-e2e';
+  const answer = DESKTOP
+    ? execFileSync('sqlite3', ['-readonly', process.env.JOURNEY_DATABASE ?? '', sql])
+    : execSync(`docker compose -p ${project} exec -T postgres psql -U chessprobe -d chessprobe -At -c "${sql}"`);
+  return answer.toString().trim().split('\n').filter(Boolean);
+}
+
+/** Artifact rows by status and termination reason; only for failure messages. */
+function continuationStates(): string {
   try {
-    return execSync(
-      `docker compose -p ${project} exec -T postgres psql -U chessprobe -d chessprobe -At -c "select status, coalesce(termination_reason, '-'), left(coalesce(error_message, '-'), 120), count(*) from position_continuation_artifact group by 1, 2, 3"`
-    )
-      .toString()
-      .trim()
-      .replace(/\n/g, '; ');
+    return databaseRows(
+      "select status, coalesce(termination_reason, '-'), substr(coalesce(error_message, '-'), 1, 120), count(*) from position_continuation_artifact group by 1, 2, 3"
+    ).join('; ');
   } catch {
     return 'unavailable';
   }
 }
 
-type Preparation = { state: 'NOT_STARTED' | 'RUNNING' | 'READY' | 'PARTLY_FAILED'; preparedPositions: number; totalPositions: number };
+type Preparation = {
+  state: 'NOT_STARTED' | 'RUNNING' | 'READY' | 'PARTLY_FAILED';
+  preparedPositions: number;
+  totalPositions: number;
+  checkedPositions: number;
+};
 
 /**
- * Waits until the stored continuations that Dynamic clusters are built from have been prepared for the account.
+ * Waits until the stored continuations that Dynamic clusters are built from have been prepared for the account and the
+ * moves played there are checked, since a weakness is only confirmed by checked moves.
  *
  * The backend keeps the first cluster snapshot it builds, so building before preparation is READY would freeze a thin
  * Dynamic snapshot. It polls the backend's own progress (`GET /similarity/preparation`) and fails at once when
@@ -150,13 +161,11 @@ async function waitForPreparation(page: Page, accountId: string): Promise<void> 
     const polled = await api<Preparation>(page, 'GET', `/similarity/preparation?accountId=${accountId}`);
     last = `${polled.status} ${JSON.stringify(polled.data)}`;
     if (polled.data?.state === 'PARTLY_FAILED') throw new Error('preparation ended PARTLY_FAILED');
-    return polled.data?.state === 'READY' ? polled.data : undefined;
+    return polled.data?.state === 'READY' && polled.data.checkedPositions >= polled.data.preparedPositions ? polled.data : undefined;
   }).catch((error) => {
     throw new Error(`${(error as Error).message} (last preparation: ${last}; artifact rows by status: ${continuationStates()})`);
   });
 }
-
-type ClusterMembers = { positions: { positionId: string }[]; hasNext: boolean };
 
 /** Rebuilds the account's clusters from scratch and describes the result by type and member positions only. */
 async function rebuiltShape(page: Page, accountId: string): Promise<string[]> {
@@ -171,20 +180,18 @@ async function rebuiltShape(page: Page, accountId: string): Promise<string[]> {
   const clusters = (await api<Cluster[]>(page, 'GET', `/weaknesses/recurring?accountId=${accountId}`)).data;
   populated(clusters, 'rebuilt clusters');
   expect(new Set(clusters.map((c) => c.clusterType)), 'rebuilt cluster types').toEqual(new Set(['STRUCTURAL', 'DYNAMIC']));
-  // Every member is read before the next rebuild supersedes these clusters.
-  const shape: string[] = [];
-  for (const cluster of clusters) {
-    const members: string[] = [];
-    for (let index = 0, more = true; more; index += 1) {
-      const answer = await api<ClusterMembers>(page, 'GET', `/weaknesses/recurring/${cluster.clusterId}/positions?accountId=${accountId}&size=100&page=${index}`);
-      expect(answer.status, 'cluster positions').toBe(200);
-      members.push(...answer.data.positions.map((p) => p.positionId));
-      more = answer.data.hasNext;
-    }
-    populated(members, 'cluster members');
-    shape.push(`${cluster.clusterType}: ${members.sort().join(',')}`);
+  // The positions list shows only mistakes, so the members of every cluster are read from the stored build.
+  const members = new Map<string, string>();
+  for (const row of databaseRows(
+    'select s.cluster_type, a.cluster_id, a.position_id from position_cluster_assignment a ' +
+      'join position_cluster_snapshot s on s.id = a.snapshot_id ' +
+      `where s.status = 'ACTIVE' and s.account_id = '${accountId}' and a.cluster_id is not null order by a.position_id`
+  )) {
+    const [type, cluster, position] = row.split('|');
+    members.set(cluster, `${members.get(cluster) ?? `${type}:`} ${position}`);
   }
-  return shape.sort();
+  expect(members.size, 'every listed cluster has stored members').toBe(clusters.length);
+  return [...members.values()].sort();
 }
 
 /** Two builds of the same fixture give the same types, counts per type and members per cluster (#911, AC1). */
@@ -268,7 +275,7 @@ export function observe<T = unknown>(page: Page, pattern: RegExp, method = 'GET'
 }
 
 /** Like `observe`, but waits for the first matching response whose JSON passes `accept` (for example a job that has finished). */
-export function observeWhere<T = unknown>(page: Page, pattern: RegExp, accept: (data: T) => boolean, method = 'GET'): Promise<T> {
+export function observeWhere<T = unknown>(page: Page, pattern: RegExp, accept: (data: T) => boolean, method = 'GET', timeout = 25_000): Promise<T> {
   return page
     .waitForResponse(
       async (r) => {
@@ -279,7 +286,7 @@ export function observeWhere<T = unknown>(page: Page, pattern: RegExp, accept: (
           return false;
         }
       },
-      { timeout: 25_000 }
+      { timeout }
     )
     .then(async (response) => (await response.json()) as T);
 }

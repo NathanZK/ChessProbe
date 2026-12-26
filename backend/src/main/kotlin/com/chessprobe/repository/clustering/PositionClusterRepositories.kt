@@ -11,11 +11,11 @@ import com.chessprobe.domain.clustering.PositionContinuationArtifact
 import com.chessprobe.domain.clustering.PositionContinuationStatus
 import com.chessprobe.domain.clustering.TacticalResolutionStatus
 import com.chessprobe.domain.continuation.TerminationReason
-import com.chessprobe.repository.ANALYZED_GAME_IDS
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
@@ -64,21 +64,35 @@ interface PositionClusterSnapshotRepository : JpaRepository<PositionClusterSnaps
     ): List<PositionClusterSnapshot>
 
     /**
-     * Records on snapshot [snapshotId] the account's currently analysed games (see
-     * `GameRepository.findAnalyzedGameIds`) in one statement; returns how many. Flushes first, so the snapshot row
-     * exists.
+     * Records on snapshot [snapshotId] every imported game of the account with at least one position, in one
+     * statement; returns how many. Flushes first, so the snapshot row exists.
      */
     @Modifying(flushAutomatically = true)
     @Query(
         value =
             "INSERT INTO position_cluster_snapshot_game (snapshot_id, game_id) " +
-                "SELECT CAST(:snapshotId AS uuid), analyzed.id FROM (" + ANALYZED_GAME_IDS + ") analyzed",
+                "SELECT CAST(:snapshotId AS uuid), g.id FROM game g WHERE g.chess_account_id = :chessAccountId " +
+                "AND EXISTS (SELECT 1 FROM position_occurrence o WHERE o.game_id = g.id)",
         nativeQuery = true,
     )
-    fun recordAnalyzedGames(
+    fun recordGames(
         @Param("snapshotId") snapshotId: UUID,
         @Param("chessAccountId") chessAccountId: UUID,
-        @Param("minOccurrences") minOccurrences: Long,
+    ): Int
+
+    /**
+     * Marks every GENERATING snapshot created before [before] as FAILED with [message]; returns how many. Builds run
+     * in memory, so at start-up such a snapshot can only be left over from a previous process.
+     */
+    @Modifying
+    @Query(
+        "UPDATE PositionClusterSnapshot s SET s.status = com.chessprobe.domain.clustering.PositionClusterSnapshotStatus.FAILED, " +
+            "s.errorMessage = :message, s.completedAt = :before " +
+            "WHERE s.status = com.chessprobe.domain.clustering.PositionClusterSnapshotStatus.GENERATING AND s.createdAt < :before",
+    )
+    fun failGenerating(
+        @Param("message") message: String,
+        @Param("before") before: Instant,
     ): Int
 
     /** [findByAccountIdAndClusterTypeAndStatus] for [ClusterType.STRUCTURAL] snapshots. */
@@ -391,6 +405,8 @@ interface PositionContinuationArtifactRepository : JpaRepository<PositionContinu
             "    a.resolvedMoves = :resolvedMoves, " +
             "    a.terminalFen = :terminalFen, " +
             "    a.terminationReason = :terminationReason, " +
+            "    a.bestEvalCp = :bestEvalCp, " +
+            "    a.bestEvalMate = :bestEvalMate, " +
             "    a.leaseToken = NULL, " +
             "    a.leaseExpiresAt = NULL, " +
             "    a.updatedAt = :now " +
@@ -408,7 +424,37 @@ interface PositionContinuationArtifactRepository : JpaRepository<PositionContinu
         @Param("terminalFen") terminalFen: String?,
         @Param("terminationReason") terminationReason: TerminationReason?,
         @Param("now") now: Instant,
+        @Param("bestEvalCp") bestEvalCp: Int?,
+        @Param("bestEvalMate") bestEvalMate: Int?,
     ): Int
+
+    /**
+     * Stores the best line's score on artifact [id], for rows completed without one; the side to move's perspective,
+     * exactly one of [bestEvalCp] and [bestEvalMate] set. Runs in its own transaction when none is open.
+     */
+    @Transactional
+    @Modifying
+    @Query(
+        "UPDATE PositionContinuationArtifact a SET a.bestEvalCp = :bestEvalCp, a.bestEvalMate = :bestEvalMate, " +
+            "a.updatedAt = :now WHERE a.id = :id",
+    )
+    fun storeBestEval(
+        @Param("id") id: UUID,
+        @Param("bestEvalCp") bestEvalCp: Int?,
+        @Param("bestEvalMate") bestEvalMate: Int?,
+        @Param("now") now: Instant,
+    ): Int
+
+    /** Ids of accounts with a position that has no artifact row at all under [configHash], in no defined order. */
+    @Query(
+        "SELECT DISTINCT po.chessAccount.id FROM PositionOccurrence po WHERE po.chessAccount.preparationDepth = :depth " +
+            "AND NOT EXISTS " +
+            "(SELECT 1 FROM PositionContinuationArtifact a WHERE a.positionId = po.position.id AND a.configHash = :configHash)",
+    )
+    fun findAccountIdsWithUnpreparedPositions(
+        @Param("configHash") configHash: String,
+        @Param("depth") depth: Int,
+    ): List<UUID>
 
     /**
      * Failure path: writes [status], [resolutionStatus], [terminationReason] (`null` when the cause is not an engine

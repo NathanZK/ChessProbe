@@ -44,6 +44,7 @@ describe('demoKey', () => {
 
   it('has no route for server actions', () => {
     expect(demoKey(`${API}/analysis/start`, 'POST')).toBeNull();
+    expect(demoKey(`${API}/accounts/a1/preparation-depth`, 'PUT')).toBeNull();
   });
 });
 
@@ -86,6 +87,16 @@ describe('demoFetch', () => {
     expect(response.status).toBe(501);
     expect(await response.json()).toEqual({ error: DEMO_MESSAGE, details: [DEMO_MESSAGE] });
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters the recorded games by speed, since the recording has no answer per speed', async () => {
+    const content = [{ timeControl: 'blitz' }, { timeControl: 'standard' }, { timeControl: 'daily' }];
+    const demoFetch = createDemoFetch(recordingWith({ games: routeOf([['/games', { content }]]) }));
+    const read = async (speed: string) => (await demoFetch(`${API}/games?timeControl=${speed}`)).json();
+
+    expect((await read('BLITZ')).content).toEqual([content[0]]);
+    expect((await read('CLASSICAL')).content).toEqual([content[1], content[2]]);
+    expect((await read('RAPID')).totalElements).toBe(0);
   });
 
   it('echoes the submission id of a puzzle event', async () => {

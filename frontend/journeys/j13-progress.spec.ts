@@ -192,7 +192,11 @@ test.describe('Journey J13: Progress', () => {
 
   test('with nothing practised yet it points to the Weakness Library', async ({ page }) => {
     await openProgress(page, []);
-    await expect(page.getByText("You haven't practised a weakness yet. Practise one in the Weakness Library to see your progress here.")).toBeVisible();
+    await page.route('**/api/progress/positions*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...POSITION_PAGE, totalElements: 0, positions: [] }) })
+    );
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText("No solved puzzles yet. Solve one from a weakness in the Weakness Library to see your progress here.")).toBeVisible();
     await page.getByRole('button', { name: 'Go to Weakness Library' }).click();
     await expect(page).toHaveURL(/#weaknesses/);
   });
@@ -220,7 +224,7 @@ test.describe('Journey J13: Progress', () => {
     );
     // The row's colour and the lower bound of its Mistake band.
     const request = page.waitForRequest((r) => r.url().includes(`/api/positions/${positionId}/progress`));
-    await page.getByRole('region', { name: 'Exact positions' }).getByRole('listitem').first().getByRole('button').first().click();
+    await page.getByRole('region', { name: 'Exact positions' }).getByRole('listitem').first().getByRole('button', { name: /^As / }).click();
     const query = new URL((await request).url()).searchParams;
     expect([query.get('playerColor'), query.get('minEvalLoss')]).toEqual(['WHITE', '0.8']);
     await expect(page.locator('[data-testid="progress-chart"]')).toBeVisible();

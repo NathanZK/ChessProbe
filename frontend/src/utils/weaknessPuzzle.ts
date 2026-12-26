@@ -1,4 +1,5 @@
 import { getClusterPositions, type ClusterMemberPosition, type WeaknessResponse } from '@/services/api';
+import { BOARD_BATCH } from '@/components/ShowMoreGrid';
 import type { Puzzle } from '@/types/puzzle';
 
 export function sideOf(weakness: WeaknessResponse): 'WHITE' | 'BLACK' {
@@ -32,33 +33,33 @@ export function adaptWeaknessToPuzzle(
   };
 }
 
-/** Every member position of a cluster; throws rather than return a short list. */
-export async function fetchAllClusterPositions(
+/**
+ * Pages `from` to `to` (exclusive) of a cluster's positions, BOARD_BATCH to a page. All of them come from one
+ * build: a rebuild makes the read fail with CLUSTER_SUPERSEDED. Throws rather than return a short list.
+ */
+export async function fetchClusterPositionPages(
   clusterId: string,
-  options: { accountId?: string }
-): Promise<ClusterMemberPosition[]> {
-  const all: ClusterMemberPosition[] = [];
-  let page = 0;
+  options: { accountId?: string },
+  from: number,
+  to: number
+): Promise<{ positions: ClusterMemberPosition[]; total: number; hasNext: boolean }> {
+  const positions: ClusterMemberPosition[] = [];
+  let total = 0;
   let hasNext = true;
-  let expectedTotal: number | null = null;
-  let expectedPages: number | null = null;
-  while (hasNext) {
-    const data = await getClusterPositions(clusterId, { ...options, size: 100, page });
+  for (let page = from; page < to && hasNext; page++) {
+    const data = await getClusterPositions(clusterId, { ...options, size: BOARD_BATCH, page });
     const batch = data.positions || [];
-    if (data.hasNext && batch.length === 0) {
+    hasNext = Boolean(data.hasNext);
+    positions.push(...batch);
+    total = data.totalElements ?? positions.length;
+    if (hasNext && batch.length === 0) {
       throw new Error('Inconsistent pagination metadata: empty page received with hasNext=true');
     }
-    if (typeof data.totalElements === 'number') expectedTotal ??= data.totalElements;
-    if (typeof data.totalPages === 'number') expectedPages ??= data.totalPages;
-    all.push(...batch);
-    hasNext = Boolean(data.hasNext);
-    page++;
+    // Every page before `from` was full.
+    const retrieved = (from * BOARD_BATCH) + positions.length;
+    if (!hasNext && retrieved < total) {
+      throw new Error(`Incomplete playlist: retrieved ${retrieved} of ${total} positions`);
+    }
   }
-  if (expectedTotal !== null && all.length < expectedTotal) {
-    throw new Error(`Incomplete playlist: retrieved ${all.length} of ${expectedTotal} positions`);
-  }
-  if (expectedPages !== null && page < expectedPages) {
-    throw new Error(`Incomplete playlist: retrieved ${page} of ${expectedPages} pages`);
-  }
-  return all;
+  return { positions, total, hasNext };
 }

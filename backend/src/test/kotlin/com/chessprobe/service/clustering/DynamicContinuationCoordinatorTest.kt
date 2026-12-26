@@ -42,7 +42,7 @@ class DynamicContinuationCoordinatorTest {
     private val artifactRepository: PositionContinuationArtifactRepository = mock()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
         }
     private val testEngineDigest = "test-engine-digest"
     private val stockfishService: StockfishService =
@@ -93,7 +93,7 @@ class DynamicContinuationCoordinatorTest {
         assertEquals(PositionContinuationStatus.COMPLETED, result.status)
         assertEquals(TacticalResolutionStatus.RESOLVED_QUIET, result.resolutionStatus)
         assertEquals("e2e4 e7e5 g1f3 b8c6", result.resolvedMoves)
-        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())
+        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull(), anyOrNull())
         verify(stockfishService, never()).resolveForcingPvContinuation(any(), any(), anyOrNull<ReusableEngine>())
     }
 
@@ -102,7 +102,6 @@ class DynamicContinuationCoordinatorTest {
         val positionId = UUID.randomUUID()
         val fen = "r1bqkbnr/1ppp1ppp/p1B5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4"
         val position = Position(id = positionId, fen = fen, hash = "hash2")
-
         val completedArtifact =
             PositionContinuationArtifact(
                 positionId = positionId,
@@ -116,28 +115,11 @@ class DynamicContinuationCoordinatorTest {
             .thenReturn(null)
             .thenReturn(completedArtifact)
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6")))
         whenever(stockfishService.resolveForcingPvContinuation(any(), any<QuiescenceOptions>(), anyOrNull<ReusableEngine>()))
             .thenReturn(quietQuiescenceResult(listOf("d2d4")))
-        whenever(
-            artifactRepository.completeLeasedArtifact(
-                any(),
-                any(),
-                any(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                any(),
-            ),
-        ).thenReturn(1)
-
         val result = coordinator.getOrComputeContinuation(position)
-
         assertEquals(PositionContinuationStatus.COMPLETED, result.status)
         assertEquals(TacticalResolutionStatus.RESOLVED_QUIET, result.resolutionStatus)
         verify(artifactRepository).insertPendingIfAbsent(any(), eq(positionId), eq(coordinator.defaultConfigHash), any(), any(), any())
@@ -155,6 +137,8 @@ class DynamicContinuationCoordinatorTest {
             any(),
             any(),
             any(),
+            anyOrNull(),
+            anyOrNull(),
         )
     }
 
@@ -192,7 +176,7 @@ class DynamicContinuationCoordinatorTest {
         val result = coordinator.getOrComputeContinuation(position)
 
         assertEquals(PositionContinuationStatus.PENDING, result.status)
-        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())
+        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull(), anyOrNull())
         verify(stockfishService, never()).resolveForcingPvContinuation(any(), any(), anyOrNull<ReusableEngine>())
     }
 
@@ -227,7 +211,7 @@ class DynamicContinuationCoordinatorTest {
         whenever(artifactRepository.reclaimStaleOrFailed(eq(positionId), eq(coordinator.defaultConfigHash), any(), any(), eq(3), any()))
             .thenReturn(1) // Reclaimed!
 
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6")))
 
         val mockQuiescence =
@@ -268,7 +252,7 @@ class DynamicContinuationCoordinatorTest {
             )
 
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 10, moves = listOf("d7c6")))
 
         val timeoutResult =
@@ -304,13 +288,15 @@ class DynamicContinuationCoordinatorTest {
             any(),
             any(),
             any(),
+            anyOrNull(),
+            anyOrNull(),
         )
     }
 
     @Test
     fun `rejects nominal search when achievedDepth is less than targetDepth`() {
         val fen = "r1bqkbnr/1ppp1ppp/p1B5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4"
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenReturn(FullPvAnalysisResult(achievedDepth = 8, moves = listOf("d7c6"))) // 8 < 10
 
         assertThrows(IllegalStateException::class.java) {
@@ -530,6 +516,7 @@ class DynamicContinuationCoordinatorTest {
             whenever(
                 slowPositionRepo.findEligiblePositionsForContinuation(
                     configHash = eq(customCoordinator.defaultConfigHash),
+                    depth = eq(10),
                     now = any(),
                     maxRetries = eq(DynamicContinuationCoordinator.MAX_RETRIES),
                     pageable = any(),
@@ -591,6 +578,7 @@ class DynamicContinuationCoordinatorTest {
                 on {
                     findEligiblePositionsForContinuation(
                         configHash = any(),
+                        depth = any(),
                         now = any(),
                         maxRetries = any(),
                         pageable = any(),
@@ -669,6 +657,8 @@ class DynamicContinuationCoordinatorTest {
             anyOrNull(),
             anyOrNull(),
             any(),
+            anyOrNull(),
+            anyOrNull(),
         )
     }
 
@@ -695,6 +685,6 @@ class DynamicContinuationCoordinatorTest {
         assertEquals(PositionContinuationStatus.FAILED, result.status)
         assertEquals(DynamicContinuationCoordinator.MAX_RETRIES, result.retryCount)
 
-        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull())
+        verify(stockfishService, never()).analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull(), anyOrNull())
     }
 }

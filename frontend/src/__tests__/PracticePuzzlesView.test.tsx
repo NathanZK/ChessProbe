@@ -695,7 +695,7 @@ describe('PracticePuzzlesView', () => {
       screen.getByTestId('play-c5-drop').click();
     });
 
-    expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
+    expect(await screen.findByText('You found it')).toBeInTheDocument();
 
     // A miss stays a miss: the solved retry is shown, but no solve time is claimed for it.
     expect(screen.queryByText(/Solved in [0-9.]+s/)).not.toBeInTheDocument();
@@ -970,6 +970,22 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     });
   };
 
+  it('plays a solved position again without recording it', async () => {
+    renderView();
+    await solveWithD4();
+    await waitFor(() => expect(api.submitTrainingAttempt).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    });
+    expect(screen.getByText("Playing again isn't counted.")).toBeInTheDocument();
+    expect(screen.getByTestId('practice-board-area')).toHaveAttribute('data-feedback-status', 'IDLE');
+
+    await solveWithD4();
+    expect(api.submitTrainingAttempt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Solved in/)).not.toBeInTheDocument();
+  });
+
   it('ignores piece drops on a solved puzzle so the move history stays unchanged', async () => {
     renderView();
     await solveWithD4();
@@ -1087,6 +1103,7 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Continue Exploration →/i }));
     });
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('play-c5-drop'));
@@ -1175,7 +1192,7 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('play-c5-drop'));
     });
-    expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
+    expect(await screen.findByText('You found it')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to Decision Timing' })).toBeInTheDocument();
   });
 });

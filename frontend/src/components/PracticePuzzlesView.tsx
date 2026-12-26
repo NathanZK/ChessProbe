@@ -2,7 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from 'react';
 import { Chess } from 'chess.js';
-import { Download, SlidersHorizontal, Target, Trophy, type LucideIcon } from 'lucide-react';
+import { Download, Target, Trophy, type LucideIcon } from 'lucide-react';
 import type { TabType } from '@/components/Header';
 import { TAB_NAMES } from '@/utils/tabNames';
 import type { PositionExplorationStart } from '@/components/ExplorePositionModal';
@@ -28,11 +28,12 @@ import {
   toWhitePerspective,
   type SessionState,
   type LongDecisionOccurrence,
+  type ExplorationPlayMode,
 } from '@/services/api';
 import { soundService } from '@/services/soundService';
 import { useLineExploration, type PuzzleFeedbackState } from '@/hooks/useLineExploration';
-import { DEFAULT_QUEUE_FILTERS, PuzzleFilterBar, isFiltered, queryOf, sameFilters } from '@/components/PuzzleFilterBar';
-import { nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
+import { isSeriousMistake } from '@/utils/moveJudgement';
+import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, slotOf } from '@/utils/puzzleQueue';
 import { PUZZLE_TAG_NAMES } from '@/utils/severityNames';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { DEMO_MESSAGE, isDemo, reportDemoUnsupported } from '@/demo/demoMode';
@@ -92,6 +93,11 @@ type OneOff = Opened & {
 };
 
 const turnOf = (fen: string) => (fen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE');
+
+/** The server writes a mate in N as 10000 - 10 * N centipawns. */
+const MATE_CP = 9000;
+/** The least pawns it stores as lost when a move lets a mate go. */
+const MISSED_MATE_LOSS = 8;
 
 const fenAfter = (fen: string, san: string): string | null => {
   try {
@@ -182,6 +188,8 @@ type PracticeSessionProps = {
   onToggleSound: () => void;
   /** Whether the signed-in user's answer to this position can be stored. */
   recordable: boolean;
+  /** A miss here is put back into the queue being practised. */
+  comesBack: boolean;
   attempts: ReturnType<typeof usePuzzleAttemptCount>;
   onAnswer: (attempt: AnswerAttempt, move?: { san: string; correct: boolean }) => void;
   onFindSimilar?: (fen: string) => void;
@@ -209,12 +217,14 @@ function PracticeSession({
   soundEnabled,
   onToggleSound,
   recordable,
+  comesBack,
   attempts,
   onAnswer,
   onFindSimilar,
 }: PracticeSessionProps) {
   const [puzzle, setPuzzle] = useState<Puzzle>(opened.puzzle);
-  const startEval = opened.puzzle.evalCp ?? 35;
+  // Every evaluation held here is White's; the server scores for the side to move.
+  const startEval = toWhitePerspective(opened.puzzle.evalCp ?? 35, opened.puzzle.playerColor);
   const [currentEvalCp, setCurrentEvalCp] = useState<number>(startEval);
   const [isEvalUnknown, setIsEvalUnknown] = useState<boolean>(opened.puzzle.evalCp === undefined);
   const [evalHistory, setEvalHistory] = useState<number[]>([startEval]);
@@ -236,6 +246,9 @@ function PracticeSession({
     elapsedMs: number;
     expired: boolean;
   } | null>(null);
+  /** The solved position is being played again: nothing about it is recorded. */
+  const [replaying, setReplaying] = useState<boolean>(false);
+  const [takeBacks, setTakeBacks] = useState<number>(0);
   const [accountNeeded, setAccountNeeded] = useState<boolean>(false);
   // These stick until the position is opened again, whatever the timer is changed to afterwards.
   const hintedRef = React.useRef(false);
@@ -278,6 +291,7 @@ function PracticeSession({
 
   const handleExitExploration = () => {
     blindfold.exit();
+    setReplaying(false);
     setCurrentBoardFen(puzzle.fen);
     // Remount the board at the entry position. Without this it keeps the solved move in its history and the next
     // attempt is treated as a line continuation, so it is never evaluated (issue #779).
@@ -286,6 +300,9 @@ function PracticeSession({
     restartLine(puzzle.fen);
     setFeedback(solved?.feedback ?? { status: 'IDLE' });
     setHistoryIndex(0);
+    // The bar goes back with the board; it was following the explored line.
+    setCurrentEvalCp(startEval);
+    setIsEvalUnknown(puzzle.evalCp === undefined);
   };
 
   const lineExploration = useLineExploration({
@@ -313,13 +330,19 @@ function PracticeSession({
     isEvaluatingMove ||
     lineExploration.continuation.loading ||
     lineExploration.isMoveEvaluationPending ||
-    (blindfold.state !== null && (blindfold.state.currentTurn === 'CHESSPROBE' || blindfold.state.isLoading));
+    (blindfold.state !== null
+      && (blindfold.state.currentTurn === 'CHESSPROBE' || blindfold.state.isLoading || Boolean(blindfold.state.isEvaluating)));
 
   const answer = (result: Omit<AnswerAttempt, 'mode' | 'allowedMs'>, move?: { san: string; correct: boolean }) => {
     setAccountNeeded(Boolean(timed) && !recordable);
     if (!result.solved) missedRef.current = true;
     onAnswer(
-      { ...result, mode: timed ?? 'OFF', ...(timed === 'COUNTDOWN' ? { allowedMs } : {}) },
+      {
+        ...result,
+        mode: timed ?? 'OFF',
+        ...(timed === 'COUNTDOWN' ? { allowedMs } : {}),
+        ...(hintedRef.current ? { hintUsed: true } : {}),
+      },
       move,
     );
   };
@@ -336,7 +359,12 @@ function PracticeSession({
   });
 
   /** How the answer being given now is stored. A miss stays a miss, and a solve after one adds no second Failed. */
-  const gradeAnswer = (correct: boolean, move: string): { solveMs: number | null; elapsedMs?: number } => {
+  const gradeAnswer = (
+    correct: boolean,
+    move: string,
+  ): { solveMs: number | null; elapsedMs?: number; missReason?: PuzzleFeedbackState['missReason'] } => {
+    // Only a replay answers a solved position again, and it is not recorded.
+    if (solved) return { solveMs: null };
     const reading = timed ? timer.read() : null;
     // The allowance ran out before the clock's next tick: that miss is recorded first, as the tick would have.
     if (reading?.expired && !timeUpRef.current) {
@@ -349,6 +377,12 @@ function PracticeSession({
     const schedule = !correct || counts || !failedEventRef.current;
     const alreadyFailed = timeUp || (correct && missedRef.current);
     if (!counts) failedEventRef.current = true;
+    // Read before `answer` marks this attempt itself as a miss.
+    let missReason: PuzzleFeedbackState['missReason'];
+    if (correct && !counts) {
+      if (timeUp) missReason = 'time';
+      else missReason = missedRef.current ? 'miss' : 'hint';
+    }
     answer(
       {
         solved: counts,
@@ -357,7 +391,7 @@ function PracticeSession({
       },
       schedule ? { san: lineMoveRef.current ?? move, correct: counts } : undefined,
     );
-    return { solveMs: counts && reading ? reading.elapsedMs : null, elapsedMs: reading?.elapsedMs };
+    return { solveMs: counts && reading ? reading.elapsedMs : null, elapsedMs: reading?.elapsedMs, missReason };
   };
 
   const pushHistory = (nextEval: number, nextFeedback: PuzzleFeedbackState) => {
@@ -367,10 +401,10 @@ function PracticeSession({
   };
 
   const solve = (move: string, nextEval: number, evalUnknown: boolean, evalLoss: number | undefined) => {
-    const { solveMs, elapsedMs } = gradeAnswer(true, move);
-    const nextFeedback: PuzzleFeedbackState = { status: 'CORRECT', lastMove: move, evalLoss, attemptElapsedMs: solveMs ?? undefined };
+    const { solveMs, elapsedMs, missReason } = gradeAnswer(true, move);
+    const nextFeedback: PuzzleFeedbackState = { status: 'CORRECT', lastMove: move, evalLoss, attemptElapsedMs: solveMs ?? undefined, missReason };
     setIsEvaluatingMove(false);
-    setSolved({ feedback: nextFeedback, solveMs, elapsedMs: elapsedMs ?? 0, expired: timeUpRef.current });
+    setSolved((first) => first ?? { feedback: nextFeedback, solveMs, elapsedMs: elapsedMs ?? 0, expired: timeUpRef.current });
     setFeedback(nextFeedback);
     setCurrentEvalCp(nextEval);
     setIsEvalUnknown(evalUnknown);
@@ -391,15 +425,16 @@ function PracticeSession({
       if (requestId !== requestIdRef.current) return;
       const reply = response?.candidates?.[0];
       const afterReply = reply && afterMove ? fenAfter(afterMove, reply.move) : null;
-      if (!afterReply || repliersOwn(forcedMoves(reply).length) === 0) {
+      if (!reply || !afterReply || repliersOwn(forcedMoves(reply).length) === 0) {
         solve(lineMoveRef.current ?? move, nextEval, evalUnknown, evalLoss);
         return;
       }
       setIsEvaluatingMove(false);
       setFollowFen(afterReply);
       setLineFen(afterReply);
-      setFeedback({ status: 'IDLE' });
-      pushHistory(nextEval, { status: 'IDLE' });
+      const keepGoing: PuzzleFeedbackState = { status: 'IDLE', lastMove: move, reply: reply.move };
+      setFeedback(keepGoing);
+      pushHistory(nextEval, keepGoing);
     })();
   };
 
@@ -436,13 +471,23 @@ function PracticeSession({
         }
         if (!result.acceptable) {
           if (isFirst) resetBoard();
+          else {
+            // Later in a line the wrong move stays on the board, so the bar follows it.
+            setCurrentEvalCp(toWhitePerspective(result.evalCp, from));
+            setIsEvalUnknown(false);
+          }
           soundService.playSound('incorrect');
-          miss({
+          const missed: PuzzleFeedbackState = {
             status: 'INCORRECT',
             lastMove: move,
             evalLoss: result.evalLoss,
+            evalCp: toWhitePerspective(result.evalCp, from),
+            missedMate: result.bestEvalCp !== null && result.bestEvalCp >= MATE_CP && result.evalCp < MATE_CP,
             historicalInfo: { timesPlayed: 1, averageLoss: result.evalLoss },
-          });
+          };
+          miss(missed);
+          // The board keeps a later move, so Previous and Next need its verdict too.
+          if (!isFirst) pushHistory(toWhitePerspective(result.evalCp, from), missed);
           return;
         }
         const isBest = move === result.bestMove;
@@ -457,7 +502,7 @@ function PracticeSession({
           }));
         }
         soundService.playSound(isBest ? 'completion' : 'correct');
-        advance(from, move, result.evalCp ?? startEval, false, result.evalLoss);
+        advance(from, move, result.evalCp === null ? startEval : toWhitePerspective(result.evalCp, from), false, result.evalLoss);
       },
       (error: unknown) => {
         if (requestId !== requestIdRef.current) return;
@@ -503,7 +548,9 @@ function PracticeSession({
       advance(from, moveSan, next.evalCp, next.unknown);
       return;
     }
-    const nextFeedback: PuzzleFeedbackState = { status: 'HISTORICAL_MISTAKE', lastMove: moveSan, historicalInfo };
+    // A stored loss this large, on a position without a pawn score, is a mate the move let go.
+    const missedMate = puzzle.evalCp === undefined && (lossPawns ?? 0) >= MISSED_MATE_LOSS;
+    const nextFeedback: PuzzleFeedbackState = { status: 'HISTORICAL_MISTAKE', lastMove: moveSan, historicalInfo, missedMate };
     miss(nextFeedback);
     setCurrentEvalCp(next.evalCp);
     setIsEvalUnknown(next.unknown);
@@ -532,8 +579,8 @@ function PracticeSession({
   };
 
   const handleBoardReset = () => {
-    // A solved position is not answered again: Reset while exploring goes back to it.
-    if (solved) {
+    // Reset while exploring a solved position goes back to it.
+    if (solved && !replaying) {
       lineExploration.handleExitExploration();
       return;
     }
@@ -555,6 +602,15 @@ function PracticeSession({
     setFeedback({ status: 'IDLE' });
   };
 
+  const handlePlayAgain = () => {
+    handleRetryPuzzle();
+    // A new board, so no hint stays revealed.
+    setBoardKey((key) => key + 1);
+    setReplaying(true);
+  };
+
+  const isMoveHeld = isExploring && isSeriousMistake(lineExploration.explorationFeedback?.type);
+
   const isBoardUnsettled =
     isEvaluatingMove ||
     lineExploration.continuation.loading ||
@@ -563,14 +619,25 @@ function PracticeSession({
     !!lineExploration.alternativeContinuationToApply ||
     lineExploration.isMoveEvaluationPending;
 
+  // The position after a miss the board has rolled back. Exploration and blindfold start there, to show why it fails.
+  const missedFen = (feedback.status === 'INCORRECT' || feedback.status === 'HISTORICAL_MISTAKE')
+    && currentBoardFen === puzzle.fen && feedback.lastMove ? fenAfter(puzzle.fen, feedback.lastMove) : null;
+
   const handleToggleBlindfold = () => {
     if (blindfold.state) blindfold.exit();
-    else if (!isBoardUnsettled) {
-      // After a rolled-back miss, blindfold starts from the user's move, as "Explore this decision" does.
-      const missed = (feedback.status === 'INCORRECT' || feedback.status === 'HISTORICAL_MISTAKE')
-        && currentBoardFen === puzzle.fen && feedback.lastMove ? fenAfter(puzzle.fen, feedback.lastMove) : null;
-      blindfold.start(missed ?? currentBoardFen, puzzle.playerColor);
+    else if (!isBoardUnsettled && !isMoveHeld) blindfold.start(missedFen ?? currentBoardFen, puzzle.playerColor);
+  };
+
+  const handleEnterExploration = (initialMode?: ExplorationPlayMode, decisionMove?: string) => {
+    if (!missedFen || !decisionMove) {
+      lineExploration.handleEnterExploration(initialMode, decisionMove);
+      return;
     }
+    const after = feedback.evalCp === undefined
+      ? storedEval(decisionMove, feedback.historicalInfo?.averageLoss)
+      : { evalCp: feedback.evalCp, unknown: false };
+    setFollowFen(missedFen);
+    lineExploration.handleEnterExploration(initialMode, decisionMove, missedFen, after.evalCp, after.unknown);
   };
 
   const isUserTurn = turnOf(currentBoardFen) === puzzle.playerColor;
@@ -578,7 +645,7 @@ function PracticeSession({
   // vs ChessProbe asks the engine for the opponent's positions itself, through the reply.
   const countedFen = isExploring
     ? (mode === 'CHESSPROBE' && !isUserTurn ? null : currentBoardFen)
-    : (solved ? null : lineFen);
+    : ((solved && !replaying) || feedback.status === 'CORRECT' ? null : lineFen);
   const line = useForcingLine(covered ? null : countedFen);
 
   let movesLeft: string | null = null;
@@ -593,8 +660,8 @@ function PracticeSession({
   let hintMove: string | undefined;
   if (!isBlindfoldActive && !isEvaluatingMove) {
     if (isExploring) {
-      if (mode === 'BOTH_SIDES' || isUserTurn) hintMove = line?.[0]?.move;
-    } else if (!solved && isUserTurn) {
+      if (!isMoveHeld && (mode === 'BOTH_SIDES' || isUserTurn)) hintMove = line?.[0]?.move;
+    } else if ((!solved || replaying) && isUserTurn) {
       hintMove = (lineFen === puzzle.fen ? puzzle.targetMove : '') || line?.[0]?.move;
     }
   }
@@ -647,8 +714,12 @@ function PracticeSession({
             )}
             <div className="text-caption text-on-surface-variant flex items-center gap-1.5">
               <span>Training Workspace</span>
-              <span>/</span>
-              <span className="text-primary font-semibold">Weakness Drill</span>
+              {(isWeaknessBacked(puzzle) || puzzle.weakness) && (
+                <>
+                  <span>/</span>
+                  <span className="text-primary font-semibold">Weakness Drill</span>
+                </>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-3 text-caption text-outline">
@@ -675,7 +746,7 @@ function PracticeSession({
       }
       evalBar={
         <EvalBar
-          evalCp={isExploring ? currentEvalCp : toWhitePerspective(currentEvalCp, puzzle.playerColor)}
+          evalCp={currentEvalCp}
           isExploring={!isExploring && historyIndex > 1}
           isUnknown={isEvalUnknown}
         />
@@ -695,18 +766,23 @@ function PracticeSession({
           <PuzzleFeedbackPanel
             puzzle={puzzle}
             feedback={feedback}
+            comesBack={comesBack}
+            countsAttempts={recordable}
             onPreviousPuzzle={onPreviousPuzzle}
             onNextPuzzle={onNextPuzzle}
             nextLabel={nextLabel}
             isExplorationActive={isExploring}
             explorationDecisionMove={lineExploration.explorationDecisionMove}
-            onEnterExploration={isDemo ? reportDemoUnsupported : lineExploration.handleEnterExploration}
+            onEnterExploration={isDemo ? reportDemoUnsupported : handleEnterExploration}
             onExitExploration={lineExploration.handleExitExploration}
             onRetryPuzzle={handleRetryPuzzle}
             isBlindfoldActive={isBlindfoldActive}
             onToggleBlindfold={isDemo ? reportDemoUnsupported : handleToggleBlindfold}
-            isBlindfoldEntryDisabled={isBoardUnsettled}
-            solveMs={solved?.solveMs ?? null}
+            isBlindfoldEntryDisabled={isBoardUnsettled || isMoveHeld}
+            solveMs={replaying ? null : (solved?.solveMs ?? null)}
+            onPlayAgain={handlePlayAgain}
+            isReplay={replaying}
+            onTakeBackMove={() => setTakeBacks((count) => count + 1)}
             explorationPlayMode={mode}
             onExplorationPlayModeChange={lineExploration.handleExplorationPlayModeChange}
             sideToMove={lineExploration.sideToMove}
@@ -765,7 +841,7 @@ function PracticeSession({
         </>
       }
     >
-      {(isEvaluatingMove || lineExploration.isMoveEvaluationPending) && (
+      {(isEvaluatingMove || lineExploration.isMoveEvaluationPending || blindfold.state?.isEvaluating) && (
         // Laid over the board's top edge, so the board does not move while a move is judged.
         <div className="relative z-10 h-0 !mt-0">
           <p role="status" className="absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-high px-3 py-1.5 text-caption font-semibold text-on-surface shadow-lg">
@@ -806,7 +882,8 @@ function PracticeSession({
         pairedSteps={!isSingleStep}
         hintMove={hintMove ?? null}
         onHint={handleHint}
-        onFindSimilar={onFindSimilar && (() => onFindSimilar(currentBoardFen))}
+        // Solving, a miss and a solve all search the puzzle's own position, not where a move left the board.
+        onFindSimilar={onFindSimilar && (() => onFindSimilar(isExploring || isBlindfoldActive ? currentBoardFen : puzzle.fen))}
         onFlipBoard={onFlipBoard}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
@@ -822,6 +899,8 @@ function PracticeSession({
           lineExploration.setAlternativeContinuationToApply(null)
         }
         explorationPlayMode={mode}
+        isMoveHeld={isMoveHeld}
+        stepBackTrigger={takeBacks}
         onMoveEvaluationPendingChange={lineExploration.setIsMoveEvaluationPending}
       />
 
@@ -864,9 +943,8 @@ export function PracticePuzzlesView({
   const [puzzleLoadError, setPuzzleLoadError] = useState<boolean>(false);
   const [puzzleReloadToken, setPuzzleReloadToken] = useState<number>(0);
   const puzzleLoadSeqRef = React.useRef<number>(0);
-  const [filters, setFilters] = useState(DEFAULT_QUEUE_FILTERS);
   /** Why an empty queue is empty, as far as the last load could tell. */
-  const [emptyReason, setEmptyReason] = useState<'no-match' | 'no-games' | 'no-weaknesses' | null>(null);
+  const [emptyReason, setEmptyReason] = useState<'no-games' | 'no-weaknesses' | null>(null);
   const [finished, setFinished] = useState<boolean>(false);
   const [rebuilt, setRebuilt] = useState<boolean>(false);
   /** The account whose saved place has been restored: only its first queue starts anywhere but the top. */
@@ -910,11 +988,9 @@ export function PracticePuzzlesView({
   }, [parked, oneOff]);
 
   const puzzleContextKey = JSON.stringify([sessionUserId, activeAccountId, activeUsername]);
-  // Another account starts with the default filters.
-  const [filtersContext, setFiltersContext] = useState(puzzleContextKey);
-  if (filtersContext !== puzzleContextKey) {
-    setFiltersContext(puzzleContextKey);
-    setFilters(DEFAULT_QUEUE_FILTERS);
+  const [rebuiltContext, setRebuiltContext] = useState(puzzleContextKey);
+  if (rebuiltContext !== puzzleContextKey) {
+    setRebuiltContext(puzzleContextKey);
     setRebuilt(false);
   }
   const sessionSettled =
@@ -1071,6 +1147,17 @@ export function PracticePuzzlesView({
     [openOneOff]
   );
 
+  const queueOutdatedRef = React.useRef(false);
+  /** The queue whose place and waiting misses the next one keeps. */
+  const carriedRef = React.useRef<typeof queue | null>(null);
+  /** A new pass: the queue is read again and starts from the top. */
+  const startPass = React.useCallback(() => {
+    queueOutdatedRef.current = false;
+    carriedRef.current = null;
+    invalidatePuzzleRequests();
+    setPuzzleReloadToken((token) => token + 1);
+  }, [invalidatePuzzleRequests]);
+
   const handleSelectPractice = React.useCallback(
     (puzzle: Puzzle, fullList?: Puzzle[], originatingTab?: TabType, scoped?: boolean) => {
       let list = fullList?.length ? fullList : [puzzle];
@@ -1080,14 +1167,12 @@ export function PracticePuzzlesView({
         index = list.length - 1;
       }
       // A scoped queue's items stay the ones in its list: a miss finds its puzzle by identity.
+      // Puzzles analysed since the queue was read are missing from it.
+      if (scoped && list.some((item) => queue.items.every((known) => known.puzzleId !== item.puzzleId))) queueOutdatedRef.current = true;
       const selected = scoped ? list[index] : { ...list[index], gameUrls: puzzle.gameUrls || list[index].gameUrls || [] };
-      if (scoped) {
-        // The page's filters do not apply here, and start over once a weakness has been opened.
-        setFilters((current) => (isFiltered(current) ? DEFAULT_QUEUE_FILTERS : current));
-      }
       openOneOff(selected, { opener: originatingTab ?? null, list, index, scoped });
     },
-    [openOneOff]
+    [openOneOff, queue.items]
   );
 
   const clearQueue = React.useCallback(() => {
@@ -1097,11 +1182,12 @@ export function PracticePuzzlesView({
     setEmptyReason(null);
     setFinished(false);
     setRebuilt(false);
-    setFilters(DEFAULT_QUEUE_FILTERS);
   }, []);
 
   const clearAccountUiState = React.useCallback(() => {
     restoredQueueRef.current = null;
+    queueOutdatedRef.current = false;
+    carriedRef.current = null;
     clearQueue();
     setOneOff(null);
     setParked(null);
@@ -1117,6 +1203,10 @@ export function PracticePuzzlesView({
         showQueue: () => {
           setOneOff(null);
           setParked(null);
+          if (queueOutdatedRef.current) {
+            startPass();
+            carriedRef.current = queue;
+          }
         },
         clearAccountUiState,
         invalidatePuzzleRequests,
@@ -1130,6 +1220,8 @@ export function PracticePuzzlesView({
     handleSelectPractice,
     handleSimilarPositionsExplore,
     invalidatePuzzleRequests,
+    startPass,
+    queue,
   ]);
 
   const restoredRef = React.useRef(false);
@@ -1187,24 +1279,26 @@ export function PracticePuzzlesView({
       try {
         // Asked before the queue, so a rebuild between the two is noticed rather than missed.
         builtAtRef.current = readBuiltAt();
-        const data = await fetchPuzzles(activeAccountId || username, queryOf(filters));
+        const data = await fetchPuzzles(activeAccountId || username);
         if (seq !== puzzleLoadSeqRef.current) return;
 
         if (data && data.length > 0) {
           const restore = restoredQueueRef.current !== puzzleContextKey;
           restoredQueueRef.current = puzzleContextKey;
-          openQueued(data, restore ? resumeIndex(data, localStorage.getItem(PUZZLE_ID_KEY)) : 0);
+          const carried = carriedRef.current;
+          carriedRef.current = null;
+          if (!restore && carried?.open) {
+            const kept = carryOver(data, carried.items, carried.open.index);
+            openQueued(kept.items, kept.index);
+          } else openQueued(data, restore ? resumeIndex(data, localStorage.getItem(PUZZLE_ID_KEY)) : 0);
           setEmptyReason(null);
           setLoadedPuzzleContext(puzzleContextKey);
         } else {
-          let reason: 'no-match' | 'no-games' | 'no-weaknesses' = 'no-match';
-          if (!isFiltered(filters)) {
-            const games = await fetchGames(
-              activeAccountId ? { accountId: activeAccountId, size: 1 } : { username, platform: 'CHESS_COM', size: 1 }
-            );
-            if (seq !== puzzleLoadSeqRef.current) return;
-            reason = games.totalElements === 0 ? 'no-games' : 'no-weaknesses';
-          }
+          const games = await fetchGames(
+            activeAccountId ? { accountId: activeAccountId, size: 1 } : { username, platform: 'CHESS_COM', size: 1 }
+          );
+          if (seq !== puzzleLoadSeqRef.current) return;
+          const reason = games.totalElements === 0 ? 'no-games' : 'no-weaknesses';
           setQueue(EMPTY_QUEUE);
           setEmptyReason(reason);
         }
@@ -1226,37 +1320,9 @@ export function PracticePuzzlesView({
     return () => {
       requestSequence.current++;
     };
-  }, [activeUsername, activeAccountId, puzzleReloadToken, puzzleContextKey, sessionGatePromise, filters, readBuiltAt, openQueued]);
-
-  /** A new pass: the queue is read again and starts from the top. */
-  const startPass = () => {
-    invalidatePuzzleRequests();
-    setPuzzleReloadToken((token) => token + 1);
-  };
+  }, [activeUsername, activeAccountId, puzzleReloadToken, puzzleContextKey, sessionGatePromise, readBuiltAt, openQueued]);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
-  /** The filter in use, to focus again: the bar moves while the queue it asked for loads. */
-  const refocusRef = React.useRef<string | null>(null);
-  React.useLayoutEffect(() => {
-    const selector = refocusRef.current;
-    if (!selector) return;
-    containerRef.current?.querySelector<HTMLElement>(selector)?.focus();
-    if (!isLoadingPuzzles) refocusRef.current = null;
-  });
-
-  const changeFilters = (next: typeof filters) => {
-    if (sameFilters(next, filters)) return;
-    const active = document.activeElement;
-    const label = active?.getAttribute('aria-label');
-    if (label) refocusRef.current = `select[aria-label="${label}"]`;
-    else if (active?.hasAttribute('aria-pressed')) refocusRef.current = '[aria-label="Filter puzzles"] [aria-pressed="true"]';
-    // At once, so the bar's first move is to the loading state and not through a stale puzzle.
-    setIsLoadingPuzzles(true);
-    invalidatePuzzleRequests();
-    setRebuilt(false);
-    setFilters(next);
-  };
-
   /** After a move in the queue: clusters rebuilt since it was read restart it. */
   const checkRebuilt = async () => {
     const seq = puzzleLoadSeqRef.current;
@@ -1332,12 +1398,9 @@ export function PracticePuzzlesView({
   // One list, keyed, so a position keeps its state while it moves between being open and set aside.
   const sessions: Opened[] = [queued, oneOff, parked].filter((item): item is Opened => item !== null);
 
-  const filterBar = <PuzzleFilterBar value={filters} onChange={changeFilters} />;
   const rebuildNotice = rebuilt && <p role="status" className="text-caption text-primary font-bold">Your weaknesses were rebuilt.</p>;
   const toLibrary: [string, () => void] = ['Go to Weakness Library', () => onNavigateTab('weaknesses')];
   const toImport: [string, () => void] = ['Import Your Games Now', () => onNavigateTab('import')];
-  // Nothing to filter while there is nothing to practise at all.
-  const emptyForGood = queueStatus === 'empty' && emptyReason !== 'no-match';
 
   let message: React.ReactNode = null;
   if (queueStatus === 'finished') {
@@ -1348,8 +1411,6 @@ export function PracticePuzzlesView({
       message = sessionStatus === 'loading'
         ? null
         : <AccountNeeded signedOut={sessionStatus === 'unauthenticated'} tab="puzzles" onGoToImport={() => onNavigateTab('import')} />;
-    } else if (emptyReason === 'no-match') {
-      message = <QueueMessage icon={SlidersHorizontal} title="No puzzles match these filters." actions={[['Clear filters', () => changeFilters(DEFAULT_QUEUE_FILTERS)]]} />;
     } else if (emptyReason === 'no-games') {
       message = <QueueMessage icon={Download} title="Import your games to start practising." actions={[toImport]} />;
     } else if (emptyReason === 'no-weaknesses') {
@@ -1366,11 +1427,8 @@ export function PracticePuzzlesView({
       }`}
     >
       <div className="flex-1 flex flex-col justify-start min-h-0">
-        {!hidden && !oneOff && queueStatus !== null && (
-          <div className="flex flex-col items-center gap-3 mb-3">
-            {rebuildNotice}
-            {activeUsername && !emptyForGood && filterBar}
-          </div>
+        {!hidden && !oneOff && queueStatus !== null && rebuildNotice && (
+          <div className="flex flex-col items-center gap-3 mb-3">{rebuildNotice}</div>
         )}
         {!oneOff && queueStatus === 'loading' && (
           <div className="flex-1 flex items-center justify-center py-16">
@@ -1434,7 +1492,7 @@ export function PracticePuzzlesView({
                 onPrevious: previous === null ? undefined : () => openAt(previous),
                 onNext: next === null ? undefined : () => openAt(next),
               } : undefined}
-              sidebarExtra={inQueue ? <div className="space-y-2">{rebuildNotice}{filterBar}</div> : undefined}
+              sidebarExtra={inQueue ? rebuildNotice : undefined}
               timerMode={timerMode}
               timerAllowedMs={timerAllowedMs}
               onTimerModeChange={setTimerMode}
@@ -1444,6 +1502,7 @@ export function PracticePuzzlesView({
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundOverride(soundService.toggleSound())}
               recordable={contextFor(opened.puzzle) !== null}
+              comesBack={inQueue || scoped}
               attempts={attempts}
               onAnswer={(attempt, move) => {
                 if (!attempt.solved) requeueMissed(opened.puzzle);

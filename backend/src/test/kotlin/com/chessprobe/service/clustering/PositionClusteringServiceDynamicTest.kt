@@ -60,7 +60,7 @@ class PositionClusteringServiceDynamicTest : AbstractIntegrationTest() {
         @Primary
         fun fakeStockfishService(): StockfishService =
             mock {
-                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull()) } doAnswer { invocation ->
+                on { analyzeFullPv(any(), any(), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()) } doAnswer { invocation ->
                     val fen = invocation.getArgument<String>(0)
                     val moves = nominalByFen[fen] ?: error("No engine line registered for $fen")
                     FullPvAnalysisResult(achievedDepth = invocation.getArgument(1), moves = moves)

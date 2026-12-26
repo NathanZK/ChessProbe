@@ -50,6 +50,13 @@ describe('the API in the desktop build', () => {
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('http://localhost:8080/api/me');
   });
 
+  it('says the engine is busy when no engine process is free', async () => {
+    const api = await loadApi(DESKTOP);
+    vi.mocked(fetch).mockResolvedValueOnce(respond(503, { error: 'ENGINE_BUSY' }));
+
+    await expect(api.analyzePosition('p1', 'a1')).rejects.toThrow('The engine is busy. Try again in a few seconds.');
+  });
+
   it('sends the CSRF cookie back as a header on a change', async () => {
     const api = await loadApi(DESKTOP);
     vi.mocked(fetch).mockResolvedValueOnce(respond(200, { id: 'a1', platform: 'CHESS_COM', username: 'player' }));

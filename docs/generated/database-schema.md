@@ -2,7 +2,7 @@
 
 # Database schema reference (generated)
 
-23 tables and 46 explicit indexes, after applying in Flyway order: [`V1__baseline.sql`](../../backend/src/main/resources/db/migration/V1__baseline.sql).
+24 tables and 46 explicit indexes, after applying in Flyway order: [`V1__baseline.sql`](../../backend/src/main/resources/db/migration/V1__baseline.sql).
 Implicit indexes created by `PRIMARY KEY` and `UNIQUE` constraints are not listed separately.
 Design rationale for the schema is documented by hand in the [backend architecture guide](../architecture/backend-architecture.md).
 
@@ -43,6 +43,7 @@ erDiagram
     position_cluster_snapshot ||--o{ position_cluster_snapshot_game : "snapshot_id"
     game ||--o{ position_cluster_snapshot_game : "game_id"
     position ||--o{ position_continuation_artifact : "position_id"
+    position ||--o{ position_move_verdict : "position_id"
 ```
 
 ## Tables
@@ -117,9 +118,11 @@ Indexes:
 | `platform` | `VARCHAR(20)` | no |  |  |
 | `username` | `VARCHAR(255)` | no |  |  |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | no | `CURRENT_TIMESTAMP` |  |
+| `preparation_depth` | `INT` | no | `10` |  |
 
 Constraints:
 
+- `ck_chess_account_preparation_depth`: `CHECK (preparation_depth IN (10, 12, 14, 16, 18, 20))`
 - `ck_chess_account_platform`: `CHECK (platform = btrim(platform) AND platform IN ('CHESS_COM'))`
 - `ck_chess_account_username`: `CHECK (username = btrim(username) AND btrim(username) <> '')`
 
@@ -506,6 +509,8 @@ Indexes:
 | `created_at` | `TIMESTAMPTZ` | no | `NOW()` |  |
 | `completed_at` | `TIMESTAMPTZ` | yes |  |  |
 | `error_message` | `TEXT` | yes |  |  |
+| `config_hash` | `VARCHAR(64)` | yes |  |  |
+| `preparation_depth` | `INT` | yes |  |  |
 
 Constraints:
 
@@ -590,9 +595,9 @@ Indexes:
 | `status` | `VARCHAR(20)` | no |  |  |
 | `resolution_status` | `VARCHAR(30)` | yes |  |  |
 | `achieved_depth` | `INT` | yes |  |  |
-| `nominal_moves` | `VARCHAR(255)` | yes |  |  |
-| `continuation_moves` | `VARCHAR(255)` | yes |  |  |
-| `resolved_moves` | `VARCHAR(512)` | yes |  |  |
+| `nominal_moves` | `TEXT` | yes |  |  |
+| `continuation_moves` | `TEXT` | yes |  |  |
+| `resolved_moves` | `TEXT` | yes |  |  |
 | `terminal_fen` | `TEXT` | yes |  |  |
 | `termination_reason` | `VARCHAR(30)` | yes |  |  |
 | `lease_token` | `VARCHAR(64)` | yes |  |  |
@@ -601,6 +606,8 @@ Indexes:
 | `error_message` | `VARCHAR(500)` | yes |  |  |
 | `created_at` | `TIMESTAMPTZ` | no | `NOW()` |  |
 | `updated_at` | `TIMESTAMPTZ` | no | `NOW()` |  |
+| `best_eval_cp` | `INT` | yes |  |  |
+| `best_eval_mate` | `INT` | yes |  |  |
 
 Constraints:
 
@@ -613,6 +620,30 @@ Indexes:
 
 - `idx_pos_cont_artifact_claim`: `(status, lease_expires_at)`
 - `idx_pos_cont_artifact_lookup`: `(position_id, config_hash)`
+
+### position_move_verdict
+
+| Column | Type | Nullable | Default | Keys |
+|---|---|---|---|---|
+| `id` | `UUID` | no | `gen_random_uuid()` | PK |
+| `position_id` | `UUID` | no |  | FK → `position.id` (ON DELETE CASCADE) |
+| `config_hash` | `VARCHAR(64)` | no |  |  |
+| `move` | `VARCHAR(20)` | no |  |  |
+| `status` | `VARCHAR(20)` | no |  |  |
+| `eval_cp` | `INT` | yes |  |  |
+| `eval_mate` | `INT` | yes |  |  |
+| `eval_loss` | `DOUBLE PRECISION` | yes |  |  |
+| `reason` | `VARCHAR(30)` | yes |  |  |
+| `attempts` | `INT` | no | `1` |  |
+| `created_at` | `TIMESTAMPTZ` | no | `NOW()` |  |
+| `updated_at` | `TIMESTAMPTZ` | no | `NOW()` |  |
+
+Constraints:
+
+- column `status`: `CHECK (status IN ('EVALUATED', 'NO_VERDICT', 'FAILED'))`
+- column `reason`: `CHECK ( reason IS NULL OR reason IN ('NO_COMPARABLE_SCORE', 'ILLEGAL_MOVE', 'TIMEOUT', 'ENGINE_ERROR') )`
+- `ck_position_move_verdict_loss`: `CHECK ((status = 'EVALUATED') = (eval_loss IS NOT NULL))`
+- `uk_position_move_verdict_move`: `UNIQUE (position_id, config_hash, move)`
 
 ## Other objects
 

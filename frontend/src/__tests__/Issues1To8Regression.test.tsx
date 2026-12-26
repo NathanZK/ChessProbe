@@ -63,7 +63,7 @@ describe('Issues 1 to 8 Frontend Regression Tests', () => {
     });
 
     // Verify switch to Puzzles tab and practice mode active
-    expect(screen.getByText('Target Opening Weakness')).toBeInTheDocument();
+    expect(screen.getByText('Weakness')).toBeInTheDocument();
 
     // Now press Next Puzzle repeatedly and verify it traverses through all 7 positions before wrapping around
     for (let step = 0; step < 7; step++) {

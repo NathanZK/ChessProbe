@@ -44,6 +44,9 @@ export interface PuzzleWeakness {
   /** The weakness's puzzles after filters, and this one's 1-based place among them. */
   puzzleCount: number;
   indexInWeakness: number;
+  /** The library's figures for the weakness: percent of `checkedPositionCount` that are mistakes; null when unknown. */
+  mistakePositionPercentage: number | null;
+  checkedPositionCount: number;
 }
 
 export interface Puzzle {

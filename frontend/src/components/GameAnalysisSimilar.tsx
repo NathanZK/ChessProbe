@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { CountSelect } from './SimilarPrefsLine';
-import { placementToEnPassant, SimilarResultCard } from './SimilarResults';
+import { placementToEnPassant, SearchExplanation, SimilarResultCard } from './SimilarResults';
 import type { SimilarMode, SimilarPositions } from '@/hooks/useSimilarPositions';
 import type { AnalyzedPly, SimilarPositionResult } from '@/services/api';
 import type { SimilarPrefs } from '@/utils/browserStores';
@@ -37,7 +37,7 @@ function useSectionSearch(similar: SimilarPositions, fen: string, mode: SimilarM
   return { loading: current && state.loading, failed: current && state.failed, retry: run };
 }
 
-function Section({ ply, similar, config, open, count, selector, onToggle, onCount, onPractice }: {
+function Section({ ply, similar, config, open, count, selector, onToggle, onCount, onSearchByStructure, onPractice }: {
   ply: AnalyzedPly;
   similar: SimilarPositions;
   config: (typeof SECTIONS)[number];
@@ -46,12 +46,14 @@ function Section({ ply, similar, config, open, count, selector, onToggle, onCoun
   selector: string;
   onToggle: () => void;
   onCount: (count: number) => void;
+  onSearchByStructure: () => void;
   onPractice: (match: SimilarPositionResult) => void;
 }) {
   const fen = ply.preMoveFen;
   const search = useSectionSearch(similar, fen, config.mode, open);
   const results = similar.resultsFor(fen, config.mode);
   const kind = config.section;
+  const dynamic = config.mode === 'DYNAMIC';
   return (
     <section className="rounded-lg border border-outline-variant">
       <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-container p-2 text-caption">
@@ -70,7 +72,15 @@ function Section({ ply, similar, config, open, count, selector, onToggle, onCoun
               <button type="button" onClick={search.retry} className="ml-2 font-semibold underline cursor-pointer">Retry</button>
             </p>
           )}
-          {results?.length === 0 && !search.loading && (
+          {dynamic && !search.loading && !search.failed && (
+            <SearchExplanation
+              response={similar.responseFor(fen, config.mode)}
+              preparation={null}
+              onRetry={search.retry}
+              onSearchByStructure={onSearchByStructure}
+            />
+          )}
+          {!dynamic && results?.length === 0 && !search.loading && (
             <p className="text-caption text-on-surface-variant">No {kind} similar positions found in your other games.</p>
           )}
           {results?.map((match) => (
@@ -116,6 +126,7 @@ export function GameAnalysisSimilar({ ply, similar, prefs, expanded, selector, o
           selector={selector}
           onToggle={() => onExpandedChange({ ...expanded, [config.section]: !expanded[config.section] })}
           onCount={(count) => onPrefsChange({ ...prefs, [config.section]: count })}
+          onSearchByStructure={() => onExpandedChange({ ...expanded, structural: true })}
           onPractice={onPractice}
         />
       ))}

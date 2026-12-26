@@ -301,7 +301,6 @@ export default function Home() {
               mode="library"
               accountId={session.sessionGateOpen ? session.connectedAccount?.id : undefined}
               username={session.sessionGateOpen ? session.weaknessDisplayUsername : undefined}
-              analysis={analysis}
               sessionStatus={session.sessionStatus}
               accountStatus={session.accountStatus}
               onRetryAccountLoad={session.retryAccountLoad}

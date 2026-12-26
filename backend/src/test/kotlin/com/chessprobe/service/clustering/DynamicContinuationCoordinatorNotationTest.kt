@@ -24,7 +24,7 @@ class DynamicContinuationCoordinatorNotationTest {
     private val artifactRepository: PositionContinuationArtifactRepository = mock()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
         }
     private val stockfishService: StockfishService =
         mock {

@@ -23,6 +23,10 @@ export function lossText(evalLoss: number | null | undefined): string {
   return `-${evalLoss.toFixed(2)}${name ? ` · ${name}` : ''}`;
 }
 
+/** "Move 11." before White's move and "Move 11..." before Black's, numbered as practice numbers them. */
+export const moveNumberText = ({ plyNumber, playerColor }: Pick<AnalyzedPly, 'plyNumber' | 'playerColor'>) =>
+  `Move ${Math.ceil(plyNumber / 2)}${playerColor === 'BLACK' ? '...' : '.'}`;
+
 export const thinkTimeText = (milliseconds: number | null | undefined) =>
   milliseconds === null || milliseconds === undefined ? null : `${Math.round(milliseconds / 1000)} s`;
 
@@ -77,7 +81,7 @@ export const GameAnalysisPliesList: React.FC<GameAnalysisPliesListProps> = ({
               >
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <span className="font-bold text-primary">#{ply.plyNumber}</span>{' '}
+                    <span className="font-bold text-primary">{moveNumberText(ply)}</span>{' '}
                     <span className="font-bold text-on-surface">{ply.movePlayed}</span>
                   </span>
                   <span className="font-semibold">{lossText(ply.evalLoss)}</span>

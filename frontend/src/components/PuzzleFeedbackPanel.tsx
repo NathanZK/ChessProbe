@@ -1,5 +1,7 @@
 'use client';
 
+import { plural } from '@/utils/plural';
+import type { MoveVerdict } from '@/utils/moveJudgement';
 import React, { useEffect } from 'react';
 import {
   AlertTriangle,
@@ -48,11 +50,26 @@ export {
 export interface FeedbackState {
   status: 'IDLE' | 'CORRECT' | 'HISTORICAL_MISTAKE' | 'INCORRECT' | 'EXPLORING' | 'EVALUATING' | 'EVALUATION_ERROR' | 'UNSCORED';
   lastMove?: string;
+  /** The move played for the other side after a right move, while the line still goes on. */
+  reply?: string;
+  /** The best move forced a mate and this one does not: a loss in pawns would say nothing true. */
+  missedMate?: boolean;
   historicalInfo?: { timesPlayed: number; averageLoss: number };
   evalLoss?: number;
   errorMessage?: string;
   onRetry?: () => void;
   attemptElapsedMs?: number;
+  /** Set when the right move was played but the attempt is a miss. */
+  missReason?: 'hint' | 'miss' | 'time';
+}
+
+const MISS_REASONS = { hint: 'you used a hint', miss: 'you missed it first', time: 'time was up' };
+
+/** Why a found move is still a miss; a guest has no counts, so nothing is said about counting. */
+function missExplanation(reason: keyof typeof MISS_REASONS, counted: boolean, comesBack: boolean): string {
+  const why = MISS_REASONS[reason];
+  const said = counted ? `It counts as a miss because ${why}.` : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+  return comesBack ? `${said} It will come back.` : said;
 }
 
 interface PuzzleFeedbackPanelProps {
@@ -63,6 +80,10 @@ interface PuzzleFeedbackPanelProps {
   onReloadAttemptCount?: () => void;
   puzzle: Puzzle;
   feedback: FeedbackState;
+  /** A miss is put back into the queue being practised. */
+  comesBack?: boolean;
+  /** The user's answers are counted; a guest's are not. */
+  countsAttempts?: boolean;
   onPreviousPuzzle?: () => void;
   /** Absent unless there is a queue to step through. */
   onNextPuzzle?: () => void;
@@ -84,7 +105,11 @@ interface PuzzleFeedbackPanelProps {
   isContinuationLoading?: boolean;
   sideToMove?: 'White' | 'Black';
   unacceptableMoveMessage?: string | null;
-  explorationFeedback?: { message: string, type: 'best' | 'good' } | null;
+  explorationFeedback?: { message: string, type: MoveVerdict } | null;
+  onTakeBackMove?: () => void;
+  /** Offered on a solved position: the same position again, uncounted. */
+  onPlayAgain?: () => void;
+  isReplay?: boolean;
   lastContinuationCandidates?: {
     parentFen: string;
     candidates: ContinuationCandidate[];
@@ -137,6 +162,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   onReloadAttemptCount,
   puzzle,
   feedback,
+  comesBack = false,
+  countsAttempts = true,
   onPreviousPuzzle,
   onNextPuzzle,
   nextLabel,
@@ -159,6 +186,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   isContinuationLoading = false,
   unacceptableMoveMessage,
   explorationFeedback,
+  onTakeBackMove,
+  onPlayAgain,
+  isReplay = false,
   lastContinuationCandidates,
   onAlternativeSelected,
   challengeCandidates = [],
@@ -293,7 +323,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <span className="text-caption font-bold text-emerald-400 uppercase tracking-wider">
-            {puzzle.eyebrow ?? 'Target Opening Weakness'}
+            {puzzle.eyebrow ?? (weaknessBacked || puzzle.weakness ? 'Weakness' : 'Practice position')}
           </span>
           <h2 className="text-emphasis font-bold text-white mt-0.5">{puzzle.openingTitle}</h2>
         </div>
@@ -470,11 +500,14 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
         <div className="p-3.5 bg-gradient-to-br from-emerald-950/80 to-slate-900 border-2 border-emerald-500/50 rounded-2xl space-y-2.5 shadow-lg shadow-emerald-950/40 animate-in fade-in duration-200">
           <div className="flex items-center space-x-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-              <Trophy className="w-4 h-4 text-emerald-400 animate-bounce" />
+              {feedback.missReason
+                ? <AlertTriangle className="w-4 h-4 text-amber-400" />
+                : <Trophy className="w-4 h-4 text-emerald-400 animate-bounce" />}
             </div>
             <div>
               <h4 className="font-bold text-body text-emerald-200">
-                {feedback.lastMove === puzzle.targetMove ? 'Puzzle Solved! 🎉' : 'Good Move! 👍'}
+                {feedback.missReason && 'You found it'}
+                {!feedback.missReason && (feedback.lastMove === puzzle.targetMove ? 'Puzzle Solved! 🎉' : 'Good Move! 👍')}
               </h4>
               <p className="text-caption text-emerald-300/90">
                 {feedback.lastMove === puzzle.targetMove ? (
@@ -489,6 +522,12 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               </p>
             </div>
           </div>
+
+          {feedback.missReason && (
+            <p className="text-caption font-semibold text-amber-300">
+              {missExplanation(feedback.missReason, countsAttempts, comesBack)}
+            </p>
+          )}
 
           {solveMs !== null && (
             <p className="text-body font-bold text-white">{`Solved in ${formatSolveTime(solveMs)}`}</p>
@@ -508,6 +547,17 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               ? ' Choose Continue Exploration to play out the line from here.'
               : ''}
           </p>
+
+          {onPlayAgain && (
+            <button
+              type="button"
+              onClick={onPlayAgain}
+              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-caption rounded-xl transition border border-slate-700/60 flex items-center justify-center space-x-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
+              <span>Play again</span>
+            </button>
+          )}
 
           {renderComparison(true)}
 
@@ -606,11 +656,9 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
                   {feedback.historicalInfo?.timesPlayed === 1 ? 'game' : 'games'}
                 </span>{' '}
                 —{' '}
-                <span className="font-bold text-white">
-                  {formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse
-                </span>{' '}
-                than the best move. Try{' '}
-                <span className="font-bold text-emerald-300">{puzzle.targetMove}</span> instead!
+                {feedback.missedMate ? 'it misses a forced mate' : (
+                  <><span className="font-bold text-white">{formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse</span> than the best move</>
+                )}. You have played it before; look for a better one.
               </p>
             </div>
           </div>
@@ -642,7 +690,8 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
               <h4 className="font-bold text-body text-rose-200">Not the Recommended Move</h4>
               <p className="text-caption mt-0.5 text-rose-300/90">
                 <span className="font-bold text-white">{feedback.lastMove}</span> is not the recommended move.
-                {typeof feedback.evalLoss === 'number' &&
+                {feedback.missedMate && ' It misses a forced mate.'}
+                {!feedback.missedMate && typeof feedback.evalLoss === 'number' &&
                   ` It loses ${formatPawnLoss(feedback.evalLoss)} pawns compared with the best move.`}
               </p>
               <p className="text-caption mt-1 text-rose-200/80">{RETRY_GUIDANCE}</p>
@@ -681,11 +730,14 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           <HelpCircle className="w-4 h-4 text-slate-400 shrink-0" />
           <div>
             <p className="text-caption">
-              {`Find ${promptColor} ${puzzle.prompt ?? 'best move or an acceptable alternative to fix your opening habit.'}`}
+              {feedback.reply && `${feedback.lastMove} is right, and ${feedback.reply} was the reply. `}
+              {`Find ${promptColor} ${puzzle.prompt ?? `best move or an acceptable alternative${weaknessBacked ? ' to fix this habit' : ''}.`}`}
             </p>
           </div>
         </div>
       ))}
+
+      {isReplay && <p className="text-caption text-slate-400">Playing again isn&apos;t counted.</p>}
 
       {/* Active Line Exploration Card (Renders ONLY when isExplorationActive is true) */}
       {isExplorationActive && (
@@ -703,6 +755,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           unacceptableMoveMessage={unacceptableMoveMessage}
           isContinuationLoading={isContinuationLoading}
           explorationFeedback={explorationFeedback}
+          onTakeBackMove={onTakeBackMove}
           continuationCandidate={continuationCandidate}
           activeChallengeCandidate={activeChallengeCandidate}
           challengeSubmission={challengeSubmission}
@@ -762,23 +815,35 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
         </section>
       )}
 
-      {/* Stats Pill Badges */}
-      {weaknessBacked && <div className="grid grid-cols-2 gap-2 py-0.5">
-        <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
-          <div className="text-caption font-semibold text-slate-400">Mistake Rate</div>
-          <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-amber-500" />
-            {formatDecimal(puzzle.mistakeRate, 1)}%
+      {/* Stats Pill Badges: a weakness's puzzle speaks for the weakness, any other for its own position. */}
+      {puzzle.weakness ? (
+        puzzle.weakness.mistakePositionPercentage != null && (
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Weakness mistake rate</div>
+            <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-amber-500" />
+              {`${Math.round(puzzle.weakness.mistakePositionPercentage)}% of ${puzzle.weakness.checkedPositionCount} checked positions`}
+            </div>
           </div>
-        </div>
+        )
+      ) : weaknessBacked && (
+        <div className="grid grid-cols-2 gap-2 py-0.5">
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Mistake Rate</div>
+            <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-amber-500" />
+              {formatDecimal(puzzle.mistakeRate, 1)}%
+            </div>
+          </div>
 
-        <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
-          <div className="text-caption font-semibold text-slate-400">Times Reached</div>
-          <div className="text-caption font-bold text-slate-200 mt-0.5">
-            {puzzle.timesReached} games
+          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 text-center">
+            <div className="text-caption font-semibold text-slate-400">Times Reached</div>
+            <div className="text-caption font-bold text-slate-200 mt-0.5">
+              {plural(puzzle.timesReached, 'game')}
+            </div>
           </div>
         </div>
-      </div>}
+      )}
 
       {showGameModal && puzzle.gameUrls && puzzle.gameUrls.length > 0 && (
         <HistoricalGamesModal

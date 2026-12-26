@@ -120,7 +120,7 @@ export function BoardCardGrid(props: BoardCardGridProps) {
           {props.onClearFilters && <PanelButton label="Clear filters" onClick={props.onClearFilters} />}
           {props.emptyAction && <PanelButton label={props.emptyAction.label} onClick={props.emptyAction.onClick} />}
         </Panel>
-        {/* A filtered view of the loaded rows can be empty while later pages are not. */}
+        {/* A re-read can leave the loaded pages empty while later pages are not. */}
         {props.hasMore && <LoadMore {...props} autoLoad={false} />}
       </>
     );

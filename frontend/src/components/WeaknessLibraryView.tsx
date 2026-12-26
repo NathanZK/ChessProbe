@@ -2,20 +2,26 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionHeader } from './SectionHeader';
-import { RefreshCw, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { AccountNeeded } from './BoardCardGrid';
-import { AnalyzeGamesControl, replacesContent } from './AnalyzeGamesControl';
+import { BUILD_PROGRESS_ID, BuildProgress } from './BuildProgress';
+import { ClusterList } from './ClusterList';
+import { ClusterStaleness } from './ClusterStaleness';
+import { PreparationDepth } from './PreparationDepth';
+import { PreparationStatus } from './PreparationStatus';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import { ClusterVariationsModal } from './ClusterVariationsModal';
 import { StatusBanner } from './StatusBanner';
-import { WeaknessClusterCard } from './WeaknessClusterCard';
+import { STARTER_PUZZLES, WeaknessClusterCard } from './WeaknessClusterCard';
 import { useClusterLibrary } from '@/hooks/useClusterLibrary';
-import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
-import { PREPARATION_PARTLY_FAILED, useSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
-import { fetchPuzzles, type RecurringWeaknessResponse } from '@/services/api';
+import { useReloadOnChecks } from '@/hooks/useReloadOnChecks';
+import { isUnsettled, useRestartableSimilarityPreparation } from '@/hooks/useSimilarityPreparation';
+import { analyzePosition, fetchPuzzles, getClusterPositions, type ClusterType, type RecurringWeaknessResponse } from '@/services/api';
 import type { Puzzle } from '@/types/puzzle';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { authPageHrefForTab } from '@/utils/postAuthRedirect';
+import { isDemo } from '@/demo/demoMode';
+import { clusterTypeName } from '@/utils/puzzleQueue';
 
 /** What the library needs back after practice or Similar Positions took the user away from it. */
 export interface LibraryPracticeContext {
@@ -26,7 +32,6 @@ export interface LibraryPracticeContext {
 export interface WeaknessLibraryViewProps {
   accountId?: string;
   username?: string;
-  analysis?: AccountAnalysisControl;
   sessionStatus?: 'loading' | 'authenticated' | 'unauthenticated' | 'error';
   accountStatus?: 'loading' | 'connected' | 'unconnected' | 'error';
   onSelectPractice: (puzzle: Puzzle, fullList?: Puzzle[], context?: LibraryPracticeContext) => void;
@@ -45,8 +50,34 @@ export interface WeaknessLibraryViewProps {
 export const REBUILT = 'These clusters were rebuilt.';
 const REBUILT_WHILE_PRACTISING = 'These clusters were rebuilt while you were practising.';
 const LOADING = 'Loading Weakness Clusters...';
+const BUILD_WAIT_ID = 'build-wait';
+const NEXT_STEP = 'Next, press "Build clusters": it groups similar positions from your games and finds the mistakes that repeat.';
 export const MORE_GAMES_HINT = 'Import a longer period to give ChessProbe more games to compare.';
 export const NOTHING_TO_PRACTISE = 'No verified engine solutions available to practice for this cluster.';
+
+/** How many of its costliest mistakes "Practice" analyses for a weakness that has no engine answer yet. */
+const NONE_CONFIRMED = 'Deeper analysis did not confirm its costliest mistakes, so there is nothing to practise yet. See variations to analyse others.';
+
+/** Gives a weakness its first puzzles, while they are still wanted. Returns why it stopped early, if it did. */
+async function analyseStarter(clusterId: string, accountId: string, isStale: () => boolean): Promise<string | null> {
+  try {
+    const { positions } = await getClusterPositions(clusterId, { accountId, size: STARTER_PUZZLES });
+    for (const { positionId, practisable } of positions) {
+      if (isStale()) return null;
+      if (!practisable) await analyzePosition(positionId, accountId);
+    }
+    return null;
+  } catch (err: unknown) {
+    return errorMessageOf(err) ?? 'Failed to analyse the position.';
+  }
+}
+
+const INTERRUPTED = 'The last build was interrupted. Your previous clusters are unchanged.';
+const INTERRUPTED_EMPTY = 'The last build was interrupted. Nothing was built.';
+
+/** What a cancelled build had already replaced. */
+const cancelledMessage = (types: ClusterType[]) =>
+  `Cancelled. ${types.map(clusterTypeName).join(' and ')} clusters were already updated.`;
 
 /** The open variations dialog is a history entry (same address), so browser Back closes it. */
 function useDialogEntry(restored?: string) {
@@ -85,7 +116,6 @@ function Library({
   onPractisedChecked,
   openClusterId,
   onOpenClusterChange,
-  analysis,
   onNavigateImport,
 }: WeaknessLibraryViewProps & { isGuest: boolean }) {
   const dialog = useDialogEntry(openClusterId);
@@ -109,27 +139,28 @@ function Library({
   const state = useClusterLibrary({ accountId, username, refreshKey, onLoaded: handleLoaded });
   const { library, job } = state;
 
-  const preparation = useSimilarityPreparation(accountId ? { accountId } : { username });
-  const isPreparing = preparation?.state === 'RUNNING';
-  const buildDisabled = state.isBuilding || state.isStarting || isPreparing;
-
-  // Positions analysed since the clusters were read count as new games, so the list is read again when a run ends.
-  const analysisState = analysis?.status?.state;
-  const seenAnalysisState = useRef(analysisState);
+  const { preparation, timeLeft, restart } = useRestartableSimilarityPreparation(accountId ? { accountId } : { username });
+  const unprepared = isUnsettled(preparation);
+  const buildDisabled = state.isBuilding || state.isStarting || unprepared;
   const { load } = state;
-  useEffect(() => {
-    const previous = seenAnalysisState.current;
-    seenAnalysisState.current = analysisState;
-    if (previous === 'RUNNING' && analysisState !== 'RUNNING') void load();
-  }, [analysisState, load]);
-
-  // Nothing analysed: a build would find nothing, so the control takes the place of the offer to build.
-  const notAnalysed = replacesContent(analysis, 'library');
+  // Why a build button is disabled, as the id of the text that says so.
+  let buildReason: string | undefined;
+  if (state.isBuilding) buildReason = BUILD_PROGRESS_ID;
+  else if (buildDisabled) buildReason = BUILD_WAIT_ID;
+  const waiting = library?.clusters.some((cluster) => cluster.pendingPositionCount > 0) ?? false;
+  useReloadOnChecks(preparation, waiting, load);
 
   const { openId } = dialog;
   useEffect(() => {
     onOpenClusterChange?.(openId);
   }, [openId, onOpenClusterChange]);
+
+  /** Its number among the confirmed weaknesses of its type, counted as the server does for Practice and Progress. */
+  const rankOf = ({ clusterId, clusterType, classification }: RecurringWeaknessResponse) =>
+    classification === 'RECURRING_WEAKNESS' && library
+      ? library.clusters.filter((c) => c.clusterType === clusterType && c.classification === classification)
+        .findIndex((c) => c.clusterId === clusterId) + 1
+      : undefined;
 
   const openCluster = library?.clusters.find((cluster) => cluster.clusterId === openId);
 
@@ -141,6 +172,7 @@ function Library({
   // An answer for a Library or a dialog the user has since left must not take them to practice.
   const mountedRef = useRef(false);
   const openIdRef = useRef(openId);
+  const pressRef = useRef(0);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -153,16 +185,21 @@ function Library({
 
   /** Opens Practice Puzzles on this weakness alone, at `positionId` or at its first puzzle. */
   const practise = async (clusterId: string, positionId?: string) => {
-    if (practisingId) return;
+    // A newer press replaces one still being prepared.
+    const press = ++pressRef.current;
     const from = openIdRef.current;
-    const isStale = () => !mountedRef.current || openIdRef.current !== from;
+    const isStale = () => !mountedRef.current || openIdRef.current !== from || pressRef.current !== press;
     setPracticeError(null);
     setPractisingId(clusterId);
     try {
+      const playable = library?.clusters.find((c) => c.clusterId === clusterId)?.playablePositionCount ?? 0;
+      const analyses = !positionId && accountId && !isDemo && playable < STARTER_PUZZLES;
+      const stopped = analyses ? await analyseStarter(clusterId, accountId, isStale) : null;
+      if (isStale()) return;
       const queue = await fetchPuzzles((accountId ?? username) as string, { clusterId });
       if (isStale()) return;
       const puzzle = queue[positionId ? queue.findIndex((item) => item.puzzleId === positionId) : 0];
-      if (!puzzle) setPracticeError(NOTHING_TO_PRACTISE);
+      if (!puzzle) setPracticeError(stopped ?? (analyses ? NONE_CONFIRMED : NOTHING_TO_PRACTISE));
       else onSelectPractice(puzzle, queue, { practisedClusterId: clusterId, openClusterId: from ?? undefined });
     } catch (err: unknown) {
       if (isStale()) return;
@@ -173,46 +210,34 @@ function Library({
         handleSuperseded();
       }
     } finally {
-      setPractisingId(null);
+      if (pressRef.current === press) setPractisingId(null);
     }
   };
 
   const built = library?.freshness.built ?? false;
-  const newGames = library?.freshness.newAnalyzedGames ?? 0;
+  const newGames = library?.freshness.newGames ?? 0;
   const isEmpty = library?.clusters.length === 0;
-  const buildButton = (
-    <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={buildDisabled} onClick={() => void state.start(false)}>
+  const interrupted = !state.isBuilding && (library?.freshness.interrupted ?? false);
+  const anyBuilt = Object.values(library?.freshness.types ?? {}).some((type) => type.built);
+  // One build button at a time: the interrupted banner's stands in for the others.
+  const bannerBuilds = interrupted && !buildDisabled;
+  const cancelledTypes = job?.status === 'CANCELLED' ? job.finishedClusterTypes : [];
+  const buildButton = !bannerBuilds && (
+    <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={buildDisabled} aria-describedby={buildReason} onClick={() => void state.start(false)}>
       Build clusters
     </button>
   );
 
   return (
     <>
-      <AnalyzeGamesControl analysis={analysis} page="library" onNavigateImport={onNavigateImport} />
-      {state.isBuilding && job && (
-        <div className="p-4 bg-surface-container-high border border-primary/40 rounded-xl space-y-2 shadow-md">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 text-primary animate-spin" />
-              <span className="text-caption font-bold text-on-surface">Discovering Recurring Weaknesses...</span>
-              <span className="text-caption text-outline">(Stage: {job.stage})</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-caption font-bold text-primary">{job.progressPercent}%</span>
-              <button
-                type="button"
-                onClick={() => void state.cancel()}
-                disabled={state.isCancelling}
-                className="px-2.5 py-1 text-caption text-error hover:bg-error-container/20 border border-error-container rounded-lg transition cursor-pointer"
-              >
-                {state.isCancelling ? 'Cancelling...' : 'Cancel Discovery'}
-              </button>
-            </div>
-          </div>
-          <div className="w-full bg-surface-container-lowest h-1.5 rounded-full overflow-hidden">
-            <div className="bg-primary h-full transition-all duration-300" style={{ width: `${Math.max(5, Math.min(100, job.progressPercent))}%` }} />
-          </div>
-        </div>
+      {state.isBuilding && job && <BuildProgress job={job} isCancelling={state.isCancelling} onCancel={() => void state.cancel()} />}
+      {cancelledTypes.length > 0 && <StatusBanner variant="warning" message={cancelledMessage(cancelledTypes)} onDismiss={state.dismissJob} />}
+      {interrupted && (
+        <StatusBanner
+          variant="warning"
+          message={anyBuilt ? INTERRUPTED : INTERRUPTED_EMPTY}
+          action={bannerBuilds ? { label: built ? 'Rebuild clusters' : 'Build clusters', onClick: () => void state.start(built) } : undefined}
+        />
       )}
 
       {job?.status === 'FAILED' && (
@@ -220,7 +245,7 @@ function Library({
           variant="error"
           title="Discovery Failed"
           message={job.errorMessage || 'Discovery job failed.'}
-          action={isPreparing ? undefined : { label: 'Retry Discovery', onClick: () => void state.start(built) }}
+          action={unprepared ? undefined : { label: 'Retry Discovery', onClick: () => void state.start(built) }}
           onDismiss={state.dismissJob}
         />
       )}
@@ -244,32 +269,34 @@ function Library({
           </button>
         </div>
       )}
-      {isPreparing && preparation && (
-        <p role="status" className="text-caption text-on-surface-variant">
-          {`Getting your games ready for similar-position search: ${preparation.preparedPositions} of ${preparation.totalPositions} positions.`}
-        </p>
-      )}
-      {preparation?.state === 'PARTLY_FAILED' && (
-        <p role="status" className="text-caption text-on-surface-variant">{PREPARATION_PARTLY_FAILED}</p>
-      )}
+      <div className="flex flex-wrap items-start gap-3">
+        <PreparationStatus preparation={preparation} timeLeft={timeLeft} id={unprepared ? BUILD_WAIT_ID : undefined} />
+        {state.isStarting && !unprepared && <p id={BUILD_WAIT_ID} role="status" className="text-caption text-on-surface-variant">Starting the build…</p>}
+        {accountId && preparation && (
+          <PreparationDepth accountId={accountId} depth={preparation.depth} disabled={state.isBuilding || state.isStarting} onChanged={restart} />
+        )}
+      </div>
 
       {state.isLoading ? (
         <StatusBanner variant="loading" message={LOADING} />
       ) : library && (
         <>
-          {built && !notAnalysed && newGames > 0 && (
-            <div className="flex flex-wrap items-center gap-3 text-caption text-on-surface">
-              <span>{`${newGames} new ${newGames === 1 ? 'game' : 'games'} since these clusters were built.`}</span>
-              <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={buildDisabled} onClick={() => void state.start(true)}>
-                Rebuild clusters
-              </button>
-            </div>
-          )}
-          {isEmpty && notAnalysed ? null : isEmpty ? (
+          <ClusterStaleness
+            types={library.freshness.types}
+            preparation={preparation}
+            built={built}
+            newGames={newGames}
+            hideButton={bannerBuilds}
+            disabled={buildDisabled}
+            describedBy={buildReason}
+            onRebuild={() => void state.start(true)}
+          />
+          {isEmpty ? (
             <div className="py-16 text-center space-y-4 bg-surface-container-low p-8 rounded-xl border border-outline-variant shadow-sm">
               <p className="text-body text-on-surface-variant">
                 {built ? 'No recurring patterns found in your games yet.' : "Clusters haven't been built yet."}
               </p>
+              {!built && <p className="text-body text-on-surface-variant">{NEXT_STEP}</p>}
               {built && (
                 <>
                   <p className="text-body text-on-surface-variant">{MORE_GAMES_HINT}</p>
@@ -282,12 +309,16 @@ function Library({
             </div>
           ) : (
             <>
-              {!built && !notAnalysed && <div>{buildButton}</div>}
-              <div data-testid="weakness-cluster-container" className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {library.clusters.map((cluster) => (
+              {!built && buildButton && <div>{buildButton}</div>}
+              <ClusterList
+                clusters={library.clusters}
+                renderCard={(cluster) => (
                   <WeaknessClusterCard
                     key={cluster.clusterId}
                     cluster={cluster}
+                    rank={rankOf(cluster)}
+                    outdated={library.freshness.types[cluster.clusterType]?.current === false}
+                    canAnalyse={Boolean(accountId) && !isDemo}
                     isStartingPractice={practisingId === cluster.clusterId}
                     onSeeVariations={() => {
                       setPracticeError(null);
@@ -295,8 +326,8 @@ function Library({
                     }}
                     onPractice={() => void practise(cluster.clusterId)}
                   />
-                ))}
-              </div>
+                )}
+              />
             </>
           )}
         </>
@@ -306,12 +337,14 @@ function Library({
         <ClusterVariationsModal
           key={openCluster.clusterId}
           cluster={openCluster}
+          rank={rankOf(openCluster)}
           accountId={accountId}
           signInHref={isGuest ? authPageHrefForTab('/login', 'weaknesses') : undefined}
           onClose={dialog.close}
           onPractice={(positionId) => void practise(openCluster.clusterId, positionId)}
           practiceError={practiceError}
           onFindSimilar={onFindSimilar}
+          onAnalysed={() => void state.load()}
           onSuperseded={() => {
             dialog.close();
             handleSuperseded();

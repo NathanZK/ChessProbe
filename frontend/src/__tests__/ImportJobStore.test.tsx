@@ -11,7 +11,7 @@ vi.mock('../services/api', async () => {
     ...actual,
     startImportJob: vi.fn(),
     pollJobStatus: vi.fn(),
-    fetchSimilarityPreparation: vi.fn(() => Promise.resolve({ state: 'READY', preparedPositions: 0, totalPositions: 0 })),
+    fetchSimilarityPreparation: vi.fn(() => Promise.resolve({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 })),
   };
 });
 
@@ -399,15 +399,15 @@ describe('Issue 864 — import polling stays bounded and current', () => {
 
   it('reads the preparation again while it has not started yet', async () => {
     vi.mocked(api.fetchSimilarityPreparation)
-      .mockResolvedValueOnce({ state: 'NOT_STARTED', preparedPositions: 0, totalPositions: 300 })
-      .mockResolvedValue({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300 });
+      .mockResolvedValueOnce({ state: 'NOT_STARTED', preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth: 10 })
+      .mockResolvedValue({ state: 'RUNNING', preparedPositions: 120, totalPositions: 300, checkedPositions: 120, depth: 10 });
     const { activeJobStore } = await loadBrowserStores();
     activeJobStore.set({ ...processingJob, status: 'COMPLETED' });
 
     render(<ImportGamesView connectedUsername="player1" />);
     await advance(3000);
 
-    expect(screen.getByText(/120 of 300 positions/)).toBeInTheDocument();
+    expect(screen.getByText(/Preparing your positions: 120 of 300/)).toBeInTheDocument();
   });
 
   it('keeps what the start said about an adopted import across status checks', async () => {

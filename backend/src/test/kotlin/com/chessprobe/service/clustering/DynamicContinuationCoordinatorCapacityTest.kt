@@ -26,7 +26,7 @@ class DynamicContinuationCoordinatorCapacityTest {
     private val artifactRepository: PositionContinuationArtifactRepository = mock()
     private val positionRepository: PositionRepository =
         mock {
-            on { findEligiblePositionsForContinuation(any(), any(), any(), any()) } doReturn emptyList()
+            on { findEligiblePositionsForContinuation(any(), any(), any(), any(), any()) } doReturn emptyList()
         }
     private val stockfishService: StockfishService = mock { on { getEngineBinaryHash() } doReturn "test-engine-digest" }
     private val coordinator =
@@ -54,7 +54,7 @@ class DynamicContinuationCoordinatorCapacityTest {
             .thenReturn(null)
             .thenReturn(pending)
         whenever(artifactRepository.insertPendingIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1)
-        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull()))
+        whenever(stockfishService.analyzeFullPv(eq(fen), eq(10), any(), anyOrNull(), any(), anyOrNull(), anyOrNull()))
             .thenThrow(EngineCapacityException("all slots busy"))
 
         try {

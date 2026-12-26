@@ -155,8 +155,8 @@ export function ExactPositionView(props: WeaknessesListProps) {
     if (selector) {
       return (
         <>
-          <AnalyzeGamesControl analysis={props.analysis} page="analysis" onNavigateImport={props.onNavigateImport} />
-          {!replacesContent(props.analysis, 'analysis') && !noneFoundYet && (
+          <AnalyzeGamesControl analysis={props.analysis} onNavigateImport={props.onNavigateImport} />
+          {!replacesContent(props.analysis) && !noneFoundYet && (
             <PositionGrid pages={pages} selector={selector} props={props} unfiltered={filters.isDefault} onClearFilters={filters.clear} onViewGames={setGamesRow} />
           )}
         </>

@@ -49,7 +49,8 @@ class RecurringWeaknessController(
      * `username` gives 400 `ACCOUNT_SELECTION_REQUIRED`); guests select by Chess.com `username` (401 with an
      * `accountId`, 404 if unknown). 400 when neither is given.
      * 409 `DISCOVERY_JOB_CONFLICT` when the account already has a running job that this caller cannot
-     * pre-empt (a signed-in user pre-empts a guest-started job).
+     * pre-empt (a signed-in user pre-empts a guest-started job). 409 `PREPARATION_INCOMPLETE` when something must be
+     * built and the account's positions are still being prepared.
      */
     @PostMapping("/discover")
     fun triggerDiscovery(
@@ -103,8 +104,9 @@ class RecurringWeaknessController(
     }
 
     /**
-     * Lists the account's recurring weaknesses from its active cluster snapshots, both types ranked together by mean
-     * mistake loss, optionally limited to [clusterType]. Empty when nothing has been built or no cluster qualifies.
+     * Lists every cluster of the account's active snapshots, each with its classification: recurring weaknesses
+     * first, ranked together by mean mistake loss, then the others. Optionally limited to [clusterType]. Empty when
+     * nothing has been built.
      *
      * Signed-in callers select by an `accountId` they are connected to (403 otherwise, 404 if unknown; a
      * `username` gives 400 `ACCOUNT_SELECTION_REQUIRED`); guests select by Chess.com `username` (401 with an
@@ -124,7 +126,7 @@ class RecurringWeaknessController(
     }
 
     /**
-     * Which cluster types are built and how many analysed games are not yet in them; account selection and errors as
+     * Which cluster types are built and how many imported games are not yet in them; account selection and errors as
      * [getRecurringWeaknesses].
      */
     @GetMapping("/freshness")
@@ -157,8 +159,8 @@ class RecurringWeaknessController(
     }
 
     /**
-     * Pages through the cluster's member positions, each with every occurrence and its target and acceptable
-     * moves; [playableOnly] skips positions with no engine best move.
+     * Pages through the cluster's mistake positions, each with every occurrence and its target and acceptable
+     * moves; [playableOnly] skips positions that are not practisable.
      *
      * Requires a session (401) connected to the cluster's account (403); the account is [accountId] or, when
      * omitted, the cluster's own. 404 when the cluster is missing, belongs to another account, or the account

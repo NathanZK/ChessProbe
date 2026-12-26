@@ -1,59 +1,21 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { BoardCard, CARD_BUTTON, CARD_PRIMARY_BUTTON } from './BoardCard';
-import { formatLastPlayed } from './ExactPositionCard';
-import { OccurrenceList } from './OccurrenceList';
+import { BoardCard, CARD_BUTTON } from './BoardCard';
+import { ClusterVariation } from './ClusterVariation';
+import { ShowMoreGrid } from './ShowMoreGrid';
 import { StatusBanner } from './StatusBanner';
-import type { ClusterMemberPosition, PositionOccurrence, RecurringWeaknessResponse } from '@/services/api';
+import type { RecurringWeaknessResponse } from '@/services/api';
 import { errorMessageOf } from '@/utils/errorMessage';
-import { clusterTypeName } from '@/utils/puzzleQueue';
-import { fetchAllClusterPositions } from '@/utils/weaknessPuzzle';
-
-/** Newest first, undated last. */
-const newestFirst = (rows: PositionOccurrence[]) => {
-  const time = (row: PositionOccurrence) => (row.playedAt ? Date.parse(row.playedAt) : -Infinity);
-  return [...rows].sort((a, b) => (time(a) === time(b) ? 0 : time(b) > time(a) ? 1 : -1));
-};
-
-function Variation({ position, onPractice, onFindSimilar }: {
-  position: ClusterMemberPosition;
-  onPractice: () => void;
-  onFindSimilar?: () => void;
-}) {
-  const rows = newestFirst(position.occurrences ?? []);
-  const count = position.occurrenceCount ?? rows.length;
-  const lastPlayed = formatLastPlayed(position.lastPlayedAt ?? rows[0]?.playedAt);
-  // Only a complete list can be counted (J01).
-  const playedWell = count > 0 && rows.length === count ? rows.filter((row) => row.severity === 'NO_CONCERN').length : null;
-  return (
-    <BoardCard
-      variationId={position.positionId}
-      fen={position.fen}
-      orientation={position.playerColor}
-      band={position.headlineBand}
-      badge={`${count} ${count === 1 ? 'time' : 'times'}`}
-      actions={
-        <>
-          <button type="button" className={`${CARD_PRIMARY_BUTTON} disabled:opacity-50`} disabled={!position.targetMove} onClick={onPractice}>
-            Practice position
-          </button>
-          {onFindSimilar && (
-            <button type="button" className={CARD_BUTTON} onClick={onFindSimilar}>Find similar positions</button>
-          )}
-        </>
-      }
-    >
-      {lastPlayed && <p>{lastPlayed}</p>}
-      {playedWell !== null && <p>{`Played well ${playedWell} of ${count}`}</p>}
-      <OccurrenceList count={count} load={() => Promise.resolve(rows)} />
-    </BoardCard>
-  );
-}
+import { plural } from '@/utils/plural';
+import { clusterTypeName, weaknessName } from '@/utils/puzzleQueue';
+import { fetchClusterPositionPages } from '@/utils/weaknessPuzzle';
 
 export interface ClusterVariationsModalProps {
   cluster: RecurringWeaknessResponse;
+  /** Its number among the confirmed weaknesses of its type. */
+  rank?: number;
   accountId?: string;
   /** Set for a guest, who may not read a cluster's positions: the dialog asks them to sign in instead. */
   signInHref?: string;
@@ -62,6 +24,8 @@ export interface ClusterVariationsModalProps {
   /** Why the last "Practice position" did not open practice. */
   practiceError?: string | null;
   onFindSimilar?: (fen: string) => void;
+  /** A position was analysed, which can change what the library says. */
+  onAnalysed?: () => void;
   /** A rebuild replaced this cluster. */
   onSuperseded: () => void;
 }
@@ -91,43 +55,93 @@ function useDialogFocus(dialogRef: React.RefObject<HTMLDivElement | null>, close
   }, [dialogRef, closeRef]);
 }
 
-export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose, onPractice, practiceError, onFindSimilar, onSuperseded }: ClusterVariationsModalProps) {
-  const [positions, setPositions] = useState<ClusterMemberPosition[] | null>(null);
+type Loaded = Awaited<ReturnType<typeof fetchClusterPositionPages>> & { pages: number };
+
+/**
+ * The positions read so far, a page at a time. Every read starts from the first page, because the order changes while
+ * moves are still being checked, and only the newest read is shown, so an older answer cannot undo it.
+ */
+function useVariationPages(clusterId: string, accountId: string | undefined, enabled: boolean, onSuperseded: () => void) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const [isLoadingMore, setLoadingMore] = useState(false);
+  const pagesRef = useRef(1);
+  const readRef = useRef(0);
   const supersededRef = useRef(onSuperseded);
-  const closeRef = useRef(onClose);
   useEffect(() => {
     supersededRef.current = onSuperseded;
-    closeRef.current = onClose;
   });
 
+  /** Reads the pages asked for so far. False when a rebuild has replaced the cluster. */
+  const read = useCallback(async (): Promise<boolean> => {
+    const mine = ++readRef.current;
+    const pages = pagesRef.current;
+    try {
+      const next = await fetchClusterPositionPages(clusterId, { accountId }, 0, pages);
+      if (mine === readRef.current) setLoaded({ ...next, pages });
+    } catch (err: unknown) {
+      if (mine !== readRef.current) return true;
+      if (errorMessageOf(err) !== 'CLUSTER_SUPERSEDED') throw err;
+      supersededRef.current();
+      return false;
+    }
+    return true;
+  }, [clusterId, accountId]);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      await read();
+    } catch (err: unknown) {
+      setError(errorMessageOf(err) ?? 'Unknown error');
+    }
+  }, [read]);
+
   useEffect(() => {
-    if (signInHref) return;
-    // An answer for a dialog that has since closed must not touch the one open now.
-    let isStale = false;
-    const load = async () => {
-      try {
-        const loaded = await fetchAllClusterPositions(cluster.clusterId, { accountId });
-        if (!isStale) setPositions(loaded);
-      } catch (err: unknown) {
-        if (isStale) return;
-        const message = errorMessageOf(err) ?? 'Unknown error';
-        if (message === 'CLUSTER_SUPERSEDED') supersededRef.current();
-        else setError(message);
-      }
-    };
+    if (!enabled) return;
+    let isDiscarded = false;
     // Deferred, so an effect React discards at once (dev double mount) sends no request.
     queueMicrotask(() => {
-      if (!isStale) void load();
+      if (!isDiscarded) void load();
     });
     return () => {
-      isStale = true;
+      isDiscarded = true;
+      // An answer for a dialog that has since closed must not touch the one open now.
+      readRef.current += 1;
     };
-  }, [cluster.clusterId, accountId, signInHref, attempt]);
+  }, [enabled, load]);
+
+  const more = async () => {
+    if (!loaded || isLoadingMore) return;
+    pagesRef.current = loaded.pages + 1;
+    setLoadingMore(true);
+    await load();
+    setLoadingMore(false);
+  };
+
+  return { loaded, error, isLoadingMore, more, reread: read, retry: () => void load() };
+}
+
+export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, onClose, onPractice, practiceError, onFindSimilar, onAnalysed, onSuperseded }: ClusterVariationsModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  const { loaded, error, isLoadingMore, more, reread: rereadPages, retry } = useVariationPages(cluster.clusterId, accountId, !signInHref, onSuperseded);
 
   useDialogFocus(dialogRef, closeRef);
+
+  const confirmed = cluster.classification === 'RECURRING_WEAKNESS';
+  const hidden = [
+    cluster.playedWellPositionCount > 0 && `${cluster.playedWellPositionCount} played well`,
+    cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} not checked`,
+  ].filter(Boolean);
+  const reread = async () => {
+    if (await rereadPages()) onAnalysed?.();
+  };
+
+  const failure = <StatusBanner variant="error" message={`Failed to load variations: ${error}`} action={{ label: 'Retry', onClick: retry }} />;
 
   return (
     <div
@@ -139,52 +153,53 @@ export function ClusterVariationsModal({ cluster, accountId, signInHref, onClose
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="variations-title" className="my-auto w-full max-w-4xl space-y-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <h2 id="variations-title" className="text-section font-bold text-on-surface">
-            {`${clusterTypeName(cluster.clusterType)} weakness: ${cluster.memberPositionCount} variations`}
+            {`${rank ? weaknessName(cluster.clusterType, rank) : `${clusterTypeName(cluster.clusterType)} ${confirmed ? 'weakness' : 'pattern'}`}: ${plural(cluster.mistakePositionCount, 'mistake position')}`}
           </h2>
           <button type="button" aria-label="Close dialog" onClick={onClose} className="cursor-pointer rounded-lg p-1.5 text-outline hover:text-on-surface">
             <X className="h-5 w-5" />
           </button>
         </div>
+        {hidden.length > 0 && <p className="text-caption text-on-surface-variant">{`Hidden: ${hidden.join(', ')}.`}</p>}
         {practiceError && <StatusBanner variant="error" message={practiceError} />}
         {signInHref ? (
           <div className="space-y-3 py-10 text-center">
             <p className="text-body text-on-surface-variant">Sign in to see variations.</p>
             <a href={signInHref} className={`inline-block ${CARD_BUTTON}`}>Sign in</a>
           </div>
-        ) : error ? (
-          <StatusBanner
-            variant="error"
-            message={`Failed to load variations: ${error}`}
-            action={{
-              label: 'Retry',
-              onClick: () => {
-                setError(null);
-                setAttempt((n) => n + 1);
-              },
-            }}
-          />
-        ) : !positions ? (
-          <StatusBanner variant="loading" message="Loading variations..." />
+        ) : !loaded ? (
+          error ? failure : <StatusBanner variant="loading" message="Loading variations..." />
         ) : (
-          <div className="grid grid-cols-3 items-start gap-4">
-            <div className="col-start-2 row-start-1">
-              <BoardCard
-                fen={cluster.representativeFen}
-                orientation={cluster.representativeFen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE'}
-                band={cluster.criticality}
-                badge={clusterTypeName(cluster.clusterType)}
-                boardLabel="Representative position"
-              />
-            </div>
-            {positions.map((position) => (
-              <Variation
-                key={position.positionId}
-                position={position}
-                onPractice={() => onPractice(position.positionId)}
-                onFindSimilar={onFindSimilar && (() => onFindSimilar(position.fen))}
-              />
-            ))}
-          </div>
+          <>
+            <ShowMoreGrid
+              className="grid grid-cols-3 items-start gap-4"
+              total={loaded.total}
+              shown={loaded.positions.length}
+              busy={isLoadingMore}
+              onMore={() => void more()}
+            >
+              <div className="col-start-2 row-start-1">
+                <BoardCard
+                  fen={cluster.representativeFen}
+                  orientation={cluster.representativeFen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE'}
+                  band={cluster.criticality}
+                  badge={clusterTypeName(cluster.clusterType)}
+                  boardLabel="Representative position"
+                />
+              </div>
+              {loaded.positions.map((position) => (
+                <ClusterVariation
+                  key={position.positionId}
+                  position={position}
+                  accountId={confirmed ? accountId : undefined}
+                  onPractice={confirmed ? () => onPractice(position.positionId) : undefined}
+                  onAnalysed={reread}
+                  onFindSimilar={onFindSimilar && (() => onFindSimilar(position.fen))}
+                />
+              ))}
+              {loaded.total === 0 && <p className="col-span-3 text-center text-body text-on-surface-variant">No mistakes found in this group.</p>}
+            </ShowMoreGrid>
+            {error && failure}
+          </>
         )}
       </div>
     </div>

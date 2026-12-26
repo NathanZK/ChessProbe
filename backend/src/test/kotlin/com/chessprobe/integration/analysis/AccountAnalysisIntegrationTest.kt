@@ -10,6 +10,7 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Semaphore
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -107,6 +108,28 @@ class AccountAnalysisIntegrationTest : AnalysisIntegrationFixture() {
             assertEquals(emptyList(), queue.keys(account.id))
         }
         assertEquals(emptyList(), engineCalls.toList())
+    }
+
+    @Test
+    fun `account analysis holds its permit as background, game analysis as interactive`() {
+        val account = account()
+        repeat(2) { game(account) }
+        val other = game(account, SICILIAN)
+        val session = owner(account)
+
+        gate = Semaphore(0)
+        start(account, session = session)
+        await("the account's first search") { engineCalls.isNotEmpty() }
+        assertTrue(permits.isIdle())
+        gate!!.release(RELEASE_ALL)
+        awaitIdle(account)
+
+        engineCalls.clear()
+        gate = Semaphore(0)
+        post("/api/games/${other.id}/analyze", session = session)
+        await("the game's first search") { engineCalls.isNotEmpty() }
+        assertFalse(permits.isIdle())
+        gate!!.release(RELEASE_ALL)
     }
 
     @Test

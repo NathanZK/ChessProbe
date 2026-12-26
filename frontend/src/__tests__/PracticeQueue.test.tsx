@@ -24,12 +24,12 @@ const puzzle = (puzzleId: string, indexInWeakness: number): Puzzle => ({
   puzzleId, positionId: puzzleId, playerColor: 'WHITE', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   targetMove: 'e4', openingTitle: puzzleId, acceptableMoves: [], movesPlayed: [], priority: 1, timesReached: 2, mistakeCount: 1,
   mistakeRate: 50,
-  weakness: { clusterId: 'c1', clusterType: 'STRUCTURAL', rank: 1, criticality: 'MISTAKE', puzzleCount: 2, indexInWeakness },
+  weakness: { clusterId: 'c1', clusterType: 'STRUCTURAL', rank: 1, criticality: 'MISTAKE', puzzleCount: 2, indexInWeakness, mistakePositionPercentage: 62, checkedPositionCount: 31 },
 });
 const QUEUE = [puzzle('first', 1), puzzle('second', 2)];
 const board = () => screen.getByTestId('practice-board-area');
 const games = (totalElements: number) => ({ content: [], totalElements, totalPages: 1, number: 0, size: 1 });
-const built = (completedAt: string) => ({ built: true, completedAt, newAnalyzedGames: 0 });
+const built = (completedAt: string) => ({ built: true, completedAt, newGames: 0, types: {}, interrupted: false });
 
 const view = (hidden = false) => (
   <PracticePuzzlesView
@@ -68,7 +68,6 @@ describe('the practice queue', () => {
     render(view());
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('No weaknesses to practise yet.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Filter by Type')).not.toBeInTheDocument();
   });
 
   it("tells a guest the backend has no account for to import games, not that loading failed", async () => {
@@ -110,9 +109,12 @@ describe('the practice queue', () => {
     localStorage.setItem('chessecho_puzzle_id', 'second c1');
     render(view());
     await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'second'));
-    fireEvent.change(screen.getByLabelText('Filter by Speed'), { target: { value: 'RAPID' } });
+    // The rebuild restarts the queue, from the top this time.
+    vi.mocked(api.fetchClusterFreshness).mockResolvedValue(built('2026-12-01T18:00:00Z'));
+    await next();
+    await screen.findByText('Your weaknesses were rebuilt.');
     await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'first'));
-    expect(api.fetchPuzzles).toHaveBeenLastCalledWith('acc-1', expect.objectContaining({ timeControl: 'RAPID' }));
+    expect(api.fetchPuzzles).toHaveBeenLastCalledWith('acc-1');
   });
 
   it("brings a puzzle back after its countdown reaches Time's up", async () => {
@@ -150,7 +152,6 @@ describe('the practice queue', () => {
     act(() => actionsRef.current!.selectPracticeFromLibrary(only, [only], 'weaknesses', true));
 
     expect(screen.queryByRole('button', { name: /Weakness$/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Filter by Type')).not.toBeInTheDocument();
     expect(screen.getByTitle('Done')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
     await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT'));
@@ -160,7 +161,7 @@ describe('the practice queue', () => {
     expect(onReturnToTab).toHaveBeenCalledWith('weaknesses');
   });
 
-  it('keeps the Library puzzle as the saved place when opening it resets the filters', async () => {
+  it('keeps the Library puzzle as the saved place', async () => {
     const actionsRef = React.createRef<PracticePuzzlesViewHandle | null>();
     render(
       <PracticePuzzlesView
@@ -175,32 +176,10 @@ describe('the practice queue', () => {
       />
     );
     await screen.findByTestId('practice-board-area');
-    fireEvent.change(screen.getByLabelText('Filter by Speed'), { target: { value: 'RAPID' } });
-    await waitFor(() => expect(api.fetchPuzzles).toHaveBeenCalledTimes(2));
-    await screen.findByTestId('practice-board-area');
     const lib = puzzle('lib', 1);
     act(() => actionsRef.current!.selectPracticeFromLibrary(lib, [lib], 'weaknesses', true));
-    await waitFor(() => expect(api.fetchPuzzles).toHaveBeenCalledTimes(3));
     await act(async () => {});
     expect(localStorage.getItem('chessecho_puzzle_id')).toBe('lib c1');
   });
 
-  it('keeps the queue when the side already chosen is pressed again', async () => {
-    render(view());
-    await screen.findByTestId('practice-board-area');
-    await next();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Both Sides' })); });
-    expect(board()).toHaveAttribute('data-puzzle-id', 'second');
-    expect(api.fetchPuzzles).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps focus on a filter while the queue it asked for loads', async () => {
-    render(view());
-    await screen.findByTestId('practice-board-area');
-    screen.getByLabelText('Filter by Speed').focus();
-    fireEvent.change(screen.getByLabelText('Filter by Speed'), { target: { value: 'BLITZ' } });
-    await waitFor(() => expect(api.fetchPuzzles).toHaveBeenCalledTimes(2));
-    await screen.findByTestId('practice-board-area');
-    expect(screen.getByLabelText('Filter by Speed')).toHaveFocus();
-  });
 });

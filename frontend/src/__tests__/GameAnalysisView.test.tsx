@@ -141,16 +141,33 @@ describe('My Games list', () => {
     expect(games).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'a1', page: 0, size: 50 }));
   });
 
-  it('filters loaded games by speed and keeps a way out of an empty filter', async () => {
+  it('asks the server for one speed, from page 1, and keeps a way out of an empty one', async () => {
+    games.mockImplementation(async (params) => page(params?.timeControl ? [] : [game()]));
     const onNavigateImport = vi.fn();
     show({ onNavigateImport });
     await screen.findByTestId('game-card');
     fireEvent.click(screen.getByRole('button', { name: 'Rapid' }));
-    expect(screen.getByText('No Rapid games found under active filter.')).toBeInTheDocument();
+    expect(await screen.findByText('No Rapid games yet.')).toBeInTheDocument();
+    expect(games).toHaveBeenLastCalledWith(expect.objectContaining({ timeControl: 'RAPID', page: 0 }));
     fireEvent.click(screen.getByRole('button', { name: 'Import Rapid Games' }));
     expect(onNavigateImport).toHaveBeenLastCalledWith(['RAPID']);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByTestId('game-card')).toBeInTheDocument();
+    expect(await screen.findByTestId('game-card')).toBeInTheDocument();
+  });
+
+  it('drops the late answer of the previous speed', async () => {
+    let answerRapid: (value: ReturnType<typeof page>) => void = () => {};
+    games.mockImplementation((params) => {
+      if (params?.timeControl === 'RAPID') return new Promise((resolve) => { answerRapid = resolve; });
+      return Promise.resolve(page(params?.timeControl ? [] : [game()]));
+    });
+    show();
+    await screen.findByTestId('game-card');
+    fireEvent.click(screen.getByRole('button', { name: 'Rapid' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bullet' }));
+    expect(await screen.findByText('No Bullet games yet.')).toBeInTheDocument();
+    await act(async () => answerRapid(page([game()])));
+    expect(screen.queryByTestId('game-card')).not.toBeInTheDocument();
   });
 
   it('points to Import when there are no games', async () => {
@@ -246,7 +263,7 @@ describe('the analysis page', () => {
   it('shows a requested move that is outside the filter, and keeps it', async () => {
     read.mockResolvedValue(analysis({ plies: [...analysis().plies, ply(6, 'a6', 0.1)] }));
     await open({ snapshot: { gameId: 'g1', plyNumber: 6, evalLossThreshold: 0.8, timingFilters: ['All'] } });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 6: a6');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 3... a6');
   });
 
   it('keeps the open move while more arrive, and counts them', async () => {
@@ -267,6 +284,23 @@ describe('the analysis page', () => {
     expect(onPracticeMistake).toHaveBeenCalledWith(expect.objectContaining({ plyNumber: 2 }), expect.objectContaining({ gameId: 'g1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Find similar positions' }));
     expect(onFindSimilar).toHaveBeenCalledWith(FEN, 'g1');
+  });
+
+  it('takes the open move to its similar positions in one press, and says what was found', async () => {
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => { answer = resolve; });
+    similar.mockImplementation(({ mode }) => waiting.then(() =>
+      mode === 'DYNAMIC' ? { ...matches(), results: [], corpusSize: 3, mistakePositionsInCorpus: 0 } : matches()));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'View similar positions' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Similar' });
+    expect(panel).toHaveFocus();
+    fireEvent.click(screen.getByRole('tab', { name: 'Moves' }));
+    expect(await screen.findByRole('button', { name: 'Finding similar positions…' })).toBeInTheDocument();
+    await act(async () => answer());
+    fireEvent.click(await screen.findByRole('button', { name: 'View similar positions (Structural 1 · Dynamic 0)' }));
+    expect(await screen.findByText('None of your positions with a similar line holds a mistake.')).toBeInTheDocument();
+    expect(await screen.findByTestId('board-card')).toBeInTheDocument();
   });
 
   it('enables "Try again" only after the wait the busy engine asked for', async () => {
@@ -327,7 +361,7 @@ describe('the analysis page', () => {
     read.mockResolvedValue(analysis({ analysisStatus: 'NOT_ANALYZED', plies: [] }));
     window.history.replaceState(null, '', '#game-analysis?game=g1&ply=4');
     show();
-    expect(await screen.findByTestId('move-detail')).toHaveTextContent('Ply 4: g5');
+    expect(await screen.findByTestId('move-detail')).toHaveTextContent('Move 2... g5');
     expect(start).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(similar).toHaveBeenCalledTimes(2));
   });
@@ -346,9 +380,9 @@ describe('the analysis page', () => {
     await open();
     fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true });
     fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 2: f6');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 1... f6');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('move-detail')).toHaveTextContent('Ply 4: g5');
+    expect(screen.getByTestId('move-detail')).toHaveTextContent('Move 2... g5');
   });
 
   it('forgets the open game\'s address when the account changes', async () => {

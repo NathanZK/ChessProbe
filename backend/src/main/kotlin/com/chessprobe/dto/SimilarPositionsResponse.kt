@@ -16,6 +16,10 @@ import java.util.UUID
  * prepared ones only. All three are `null` for structural searches and when there was no engine permit for the query.
  * [queryTokensSource] is `STORED` or `ENGINE` (where the query position's tokens came from, also when there turned out
  * to be none) and `null` for structural searches and when the engine was needed and did not answer.
+ * [checkedPositions] counts positions whose played moves all have a verdict (`null` with the other preparation
+ * fields); while it is below [preparedPositions] some mistakes are not known yet. [corpusSize] is how many
+ * positions a `DYNAMIC` search ranked and [mistakePositionsInCorpus] how many of them hold a mistake of the user;
+ * both are `null` for structural searches and searches that stopped before ranking.
  */
 data class SimilarPositionsResponse(
     val queryFen: String,
@@ -33,6 +37,9 @@ data class SimilarPositionsResponse(
     val preparedPositions: Int? = null,
     val totalPositions: Int? = null,
     val queryTokensSource: String? = null,
+    val checkedPositions: Int? = null,
+    val corpusSize: Int? = null,
+    val mistakePositionsInCorpus: Int? = null,
 )
 
 /** An engine principal variation; [rank] is its MultiPV index. */

@@ -190,6 +190,13 @@ export const DEFAULT_MOCK_RECURRING_WEAKNESS = {
   memberPositionCount: 4,
   totalOccurrences: 18,
   distinctGamesCount: 14,
+  classification: 'RECURRING_WEAKNESS',
+  mistakePositionCount: 12,
+  playedWellPositionCount: 4,
+  unevaluatedPositionCount: 0,
+  pendingPositionCount: 0,
+  mistakeGamesCount: 8,
+  mistakePositionPercentage: 75,
   mistakeCount: 10,
   rates: { inaccuracy: 0, mistake: 33.3, blunder: 22.2 },
   evaluatedOccurrences: 18,
@@ -226,6 +233,10 @@ export const DEFAULT_MOCK_CLUSTER_POSITION = {
   platformGameId: 'chesscom_rec_1',
   plyNumber: 5,
   moveNumber: 3,
+  evaluatedOccurrenceCount: 1,
+  mistakeOccurrenceCount: 1,
+  representedPositionCount: 1,
+  practisable: true,
 };
 
 export const BLACK_TO_MOVE_MOCK_PUZZLE = {
@@ -281,6 +292,8 @@ export const DEFAULT_MOCK_PUZZLE_WEAKNESS = {
   criticality: 'MISTAKE',
   puzzleCount: 1,
   indexInWeakness: 1,
+  mistakePositionPercentage: 66.7,
+  checkedPositionCount: 3,
 };
 
 export const WEAKNESS_BACKED_MOCK_PUZZLE = {
@@ -580,9 +593,15 @@ export async function setupJourneyApiMocks(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ state: 'READY', preparedPositions: 0, totalPositions: 0 }),
+      body: JSON.stringify({ state: 'READY', preparedPositions: 0, totalPositions: 0, checkedPositions: 0, depth: 10 }),
     })
   );
+
+  await page.route('**/api/accounts/*/preparation-depth', async (route) => {
+    if (!(await checkCsrf(route))) return;
+    const { depth } = route.request().postDataJSON() as { depth: number };
+    await route.fulfill({ json: { state: 'RUNNING', preparedPositions: 0, totalPositions: 300, checkedPositions: 0, depth } });
+  });
 
   await page.route('**/api/games/import/latest*', (route) => route.fulfill({ status: 204, body: '' }));
 
@@ -916,12 +935,16 @@ export async function setupJourneyApiMocks(
       });
       return;
     }
+    // Speeds are matched as the backend does: any case, and Classical includes Standard.
+    const speed = new URL(route.request().url()).searchParams.get('timeControl');
+    const speeds = speed === 'CLASSICAL' ? ['CLASSICAL', 'STANDARD'] : [speed];
+    const matching = speed ? games.filter((game) => speeds.includes(String(game.timeControl).toUpperCase())) : games;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        content: games,
-        totalElements: games.length,
+        content: matching,
+        totalElements: matching.length,
         totalPages: 1,
         number: 0,
         size: 20,
@@ -939,6 +962,9 @@ export async function setupJourneyApiMocks(
     stage: 'COMPLETE',
     errorMessage: null,
     warningMessage: null,
+    failedClusterTypes: [],
+    finishedClusterTypes: ['STRUCTURAL', 'DYNAMIC'],
+    currentClusterType: null,
     createdAt: '2026-11-09T00:00:00Z',
     updatedAt: '2026-11-09T00:01:00Z',
   };
@@ -961,6 +987,8 @@ export async function setupJourneyApiMocks(
         status: 'PROCESSING',
         stage: 'CLUSTERING',
         progressPercent: 35,
+        finishedClusterTypes: [],
+        currentClusterType: 'STRUCTURAL',
       }),
     });
   });
@@ -988,6 +1016,9 @@ export async function setupJourneyApiMocks(
         totalPages: 1,
         hasNext: false,
         positions: memberPositions,
+        mistakePositionCount: memberPositions.length,
+        playedWellPositionCount: 0,
+        unevaluatedPositionCount: 0,
       }),
     });
   });
@@ -996,7 +1027,7 @@ export async function setupJourneyApiMocks(
   await page.route('**/api/weaknesses/recurring/freshness*', async (route) => {
     const listed = recurringWeaknessResolver?.(new URLSearchParams()) ?? recurringWeaknesses;
     const built = listed.length > 0;
-    await route.fulfill({ json: { built, completedAt: built ? '2026-11-09T00:00:00Z' : null, newAnalyzedGames: built ? 0 : null } });
+    await route.fulfill({ json: { built, completedAt: built ? '2026-11-09T00:00:00Z' : null, newGames: built ? 0 : null, types: {}, interrupted: false } });
   });
   await page.route('**/api/weaknesses/recurring/jobs/active*', (route) => route.fulfill({ status: 204, body: '' }));
 

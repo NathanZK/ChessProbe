@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { playSanMove } from '../support/practiceDom';
+import { ENGINE_TIMEOUT, solveLine } from '../support/solveLine';
 import { E2E_USERNAME, REAL, checkpoint, observe, observeWhere, populated, read } from '../support/journeyEnv';
 
 /*
@@ -24,7 +24,7 @@ type Game = {
 type GamePage = { content: Game[]; totalElements: number };
 type Ply = { plyNumber: number; movePlayed: string; playerColor: string; evalLoss?: number | null };
 type GameAnalysis = { gameId: string; analysisStatus: string; blackUsername: string; plies: Ply[] };
-type Cluster = { clusterId: string; clusterType: 'STRUCTURAL' | 'DYNAMIC' };
+type Cluster = { clusterId: string; clusterType: 'STRUCTURAL' | 'DYNAMIC'; classification: string; playablePositionCount: number };
 type Members = { positions: { positionId: string }[]; hasNext: boolean };
 type Puzzle = { puzzleId: string; fen: string; targetMove: string };
 
@@ -155,7 +155,7 @@ export async function walkMyGames(page: Page): Promise<void> {
   const listedMoves = page.locator('[data-testid="analysis-ply"]');
   await expect(listedMoves).toHaveCount(mistakes.length);
   for (const [index, mistake] of mistakes.entries()) {
-    await expect(listedMoves.nth(index)).toContainText(`#${mistake.plyNumber} ${mistake.movePlayed}`);
+    await expect(listedMoves.nth(index)).toContainText(`Move ${Math.ceil(mistake.plyNumber / 2)}${side === 'BLACK' ? '...' : '.'} ${mistake.movePlayed}`);
   }
 
   await checkpoint(page, 'my-games:analysis-ready');
@@ -200,6 +200,9 @@ export async function walkLibrary(page: Page): Promise<void> {
   populated(clusters, 'clusters');
   expect(new Set(clusters.map((c) => c.clusterType)), 'cluster types in the list').toEqual(new Set(['STRUCTURAL', 'DYNAMIC']));
   const clusterCards = page.locator('[data-testid="weakness-cluster-card"]');
+  const others = page.getByRole('button', { name: /^Show \d+ patterns?$/ });
+  await expect(clusterCards.first().or(others).first()).toBeVisible();
+  if (await others.isVisible()) await others.click();
   await expect(clusterCards).toHaveCount(clusters.length);
   expect(await clusterCards.evaluateAll((els) => els.map((el) => el.getAttribute('data-cluster-id')))).toEqual(
     clusters.map((c) => c.clusterId)
@@ -223,9 +226,11 @@ export async function walkLibrary(page: Page): Promise<void> {
 
   await checkpoint(page, 'library:ranked-list');
 
-  // 4. Practice sends the cluster id, so the queue is the weakness's own.
-  const scoped = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes(`clusterId=${clusters[0].clusterId}`));
-  await clusterCards.first().getByRole('button', { name: /^Practice$/ }).click();
+  // 4. Practice, offered on a confirmed weakness with an answer to practise, sends its cluster id, so the queue is its own.
+  const practisable = clusters.findIndex((c) => c.classification === 'RECURRING_WEAKNESS' && c.playablePositionCount > 0);
+  expect(practisable, 'a confirmed weakness with something to practise').toBeGreaterThanOrEqual(0);
+  const scoped = page.waitForRequest((r) => /\/api\/puzzles\?/.test(r.url()) && r.url().includes(`clusterId=${clusters[practisable].clusterId}`));
+  await clusterCards.nth(practisable).getByRole('button', { name: /^Practice$/ }).click();
   await scoped;
 }
 
@@ -249,13 +254,15 @@ export async function walkPractice(page: Page): Promise<void> {
 
   await checkpoint(page, 'practice:puzzle-ready');
 
-  // 2. Play the target move: the backend accepts it and its solved count goes up by one.
+  // 2. Play the target move and any line that follows: the backend accepts it and its solved count goes up by one.
   const after = observeWhere<{ solvedCount: number }>(
     page,
     /\/api\/puzzles\/[^/]+\/attempt-count/,
-    (counts) => counts.solvedCount === solvedBefore + 1
+    (counts) => counts.solvedCount === solvedBefore + 1,
+    'GET',
+    ENGINE_TIMEOUT
   );
-  await playSanMove(page, puzzle.fen, puzzle.targetMove);
+  await solveLine(page, puzzle.targetMove);
   expect((await after).solvedCount, 'solved count recorded by the backend').toBe(solvedBefore + 1);
   await expect(page.getByText(/Solved in \d+/)).toBeVisible();
 

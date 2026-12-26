@@ -251,7 +251,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByTestId('simulate-puzzle-move-white'));
     await waitFor(() => screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
-    fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
 
     // Play Black move a6 in exploration
     fireEvent.click(screen.getByTestId('simulate-expl-move-black'));
@@ -493,10 +493,11 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByTestId('simulate-puzzle-move-white'));
     await waitFor(() => screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
-    fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Play Both Sides/i }));
 
     // User plays move with in-flight evaluation
     fireEvent.click(screen.getByTestId('simulate-expl-move-black'));
+    expect(api.evaluateMove).toHaveBeenCalledWith(expect.any(String), 'a6');
 
     // User immediately resets board position before evaluation finishes
     fireEvent.click(screen.getByTitle(/Reset Position/i));

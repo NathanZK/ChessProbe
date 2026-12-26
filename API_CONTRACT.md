@@ -55,6 +55,17 @@ training history remain stored and become available again after reconnection.
 If the caller has no matching connection, the endpoint returns `404
 ACCOUNT_NOT_FOUND`.
 
+### `PUT /api/accounts/{accountId}/preparation-depth`
+
+Sets the search depth the account's positions are prepared at, and starts preparing them. Body `{"depth": 12}`; supported
+depths are 10 (default), 12, 14, 16, 18 and 20. Requires a live session, a matching CSRF token and a connection to the
+account. `200` with the same body as `GET /api/similarity/preparation`. Idempotent; lines, verdicts and clusters of other
+depths are kept. The time cost and the accuracy of depths above 10 have not been measured.
+
+- `400 VALIDATION_ERROR`: unsupported depth.
+- `401` without a session, `403` for an account the user is not connected to, `404 ACCOUNT_NOT_FOUND` for an unknown one.
+- `409 DISCOVERY_JOB_CONFLICT`: a cluster build of the account is running.
+
 ---
 
 ## 2. Start Import Job
@@ -272,6 +283,8 @@ Retrieves a paginated list of imported games for a specified player and platform
 - `page` (int, optional, default: 0): Zero-indexed page number.
 - `size` (int, optional, default: 50): Page size limit.
 - `sort` (string, optional): Sorting specification.
+- `timeControl` (string, optional): `RAPID`, `BLITZ`, `BULLET` or `CLASSICAL`. Lists only games whose stored time class
+  matches (case-insensitive; `CLASSICAL` also matches `STANDARD` and `DAILY`), filtered before paging. Any other value is `400`.
 
 ### Curl Example
 ```bash
@@ -451,6 +464,20 @@ Every time the account reached one position, good moves included.
 }
 ```
 
+### Analyse One Position
+
+Analyses one position the account has reached, so it can be practised without analysing a whole game.
+
+- **Endpoint:** `POST /api/positions/{positionId}/analysis?accountId={UUID}` (signed in) or
+  `?username={name}&platform={platform}` (guests; `platform` defaults to `CHESS_COM`). Requires the CSRF header.
+- Synchronous: `204 No Content` once the depth-16 analysis is stored. Repeating it is harmless and runs no engine
+  search when the analysis is already complete.
+- `404 NOT_FOUND` when the position is unknown or the account never reached it.
+- `429 CAPACITY_EXCEEDED` with `Retry-After: 5` when no engine capacity is free.
+- An engine failure is `500`.
+- Account-selection errors are `400 ACCOUNT_SELECTION_REQUIRED` or `VALIDATION_ERROR`, `401`, `403` and
+  `404 ACCOUNT_NOT_FOUND`.
+
 ### Long Decisions
 
 Returns individual imported position occurrences where the account player
@@ -532,8 +559,7 @@ out of the rates.
   `400` for a negative `page` or a `size` outside 1..100.
 - `GET /api/progress/weaknesses?accountId=` returns an array, one row per cluster of the active
   snapshots that has a solved member: `clusterId`, `clusterType`, `rank` (per type: a cluster listed by
-  `GET /api/weaknesses/recurring` keeps its position in that list; unlisted ones, below 10 positions or seen in one
-  game, are numbered after them in the same cost order), `headlineBand`, `rateBefore`, `rateNow`, `change`, `trend`, `gamesBefore`, `gamesAfter`,
+  `GET /api/weaknesses/recurring` has its position in that list), `headlineBand`, `rateBefore`, `rateNow`, `change`, `trend`, `gamesBefore`, `gamesAfter`,
   `evaluatedOccurrences`, `unevaluatedOccurrences`, `undatedExcluded`. Ties order by `clusterType`, then `rank`.
   Occurrence counts cover dated games. With nothing evaluated, `headlineBand` and the rates are null.
 - `GET /api/progress/weaknesses/{clusterId}?accountId=` returns `{clusterId, baseline, points[], currentIntervalState,
@@ -547,8 +573,7 @@ are derived over the current members on every read.
 ---
 
 ## 6. Get Puzzles
-The practice queue: the member positions of the account's active Structural and Dynamic clusters that have an engine
-best move, grouped by cluster. Exact-position weaknesses are not served here. With nothing built the list is empty.
+The practice queue: the practisable positions of the account's `RECURRING_WEAKNESS` clusters, grouped by cluster. Exact-position weaknesses are not served here. With nothing built the list is empty.
 
 - **Endpoint:** `GET /api/puzzles`
 
@@ -568,7 +593,8 @@ best move, grouped by cluster. Exact-position weaknesses are not served here. Wi
 Filters apply together. An invalid value returns `400`.
 
 ### Order, paging and scheduling
-Weaknesses follow `GET /api/weaknesses/recurring` (mean mistake loss, then occurrences, then `clusterId`). Within one,
+Weaknesses follow `GET /api/weaknesses/recurring` (mean mistake loss, then occurrences, then `clusterId`);
+`rank` numbers the weaknesses of one type. Within one,
 a signed-in user's puzzles follow their scheduling events (mean loss of their mistakes at the position as the
 baseline, ties by position id); guests get the baseline order and no events are read for them.
 
@@ -604,7 +630,9 @@ curl "http://localhost:8080/api/puzzles?platform=CHESS_COM&username=magnuscarlse
       "rank": 1,
       "criticality": "BLUNDER",
       "puzzleCount": 3,
-      "indexInWeakness": 1
+      "indexInWeakness": 1,
+      "mistakePositionPercentage": 62.0,
+      "checkedPositionCount": 31
     },
     "tags": ["LOSS", "DECISION_TIME"]
   }
@@ -615,6 +643,8 @@ curl "http://localhost:8080/api/puzzles?platform=CHESS_COM&username=magnuscarlse
   Dynamic cluster appears in both, with one attempt history.
 - `weakness.rank` is the cluster's place among its type in the unfiltered recurring-weakness list; filters do not
   renumber it. `puzzleCount` and `indexInWeakness` count after filters.
+- `weakness.mistakePositionPercentage` (nullable) and `weakness.checkedPositionCount` are the recurring-weakness list's
+  own figures: the share of checked positions that are mistakes, and how many were checked.
 - `LOSS`: some move there lost 1.50 pawns or more. `DECISION_TIME`: some evaluated move there took a significant or
   critical think for that game's speed.
 - `acceptableMoves` lose at most 0.80 pawns and exclude every move the user made there as a mistake.
@@ -835,7 +865,7 @@ Searches personal-game positions similar to an arbitrary orthodox FEN input usin
 - `limit` (integer, optional, default `20`): Maximum number of results to return. Coerced into range `1..100`.
 - `depth` (integer, optional, default `8`): Stockfish search depth for dynamic analysis. Coerced into range `4..12`.
 - `multiPv` (integer, optional, default `1`): Number of principal variations computed per position. Coerced into range `1..5`.
-- `mode` (string, optional, default `STRUCTURAL`): Similarity retrieval mode. `STRUCTURAL` uses an in-memory inverted index over pawn structure and piece placement subvectors; `DYNAMIC` uses `DynamicInvertedIndex` over continuation tokens. The query position's tokens come from its stored depth-10 continuation, the one the account's positions are scored with; when none can be used it is resolved the same way and saved. Engine work (that resolution, and the check of the matches) is limited by a shared permit pool. `DYNAMIC` returns only times the played move lost at least an inaccuracy (0.30 pawns); a move that was never evaluated does not count, so an account whose games were never analyzed gets no matches.
+- `mode` (string, optional, default `STRUCTURAL`): Similarity retrieval mode. `STRUCTURAL` uses an in-memory inverted index over pawn structure and piece placement subvectors; `DYNAMIC` uses `DynamicInvertedIndex` over continuation tokens. The query position's tokens come from its stored depth-10 continuation, the one the account's positions are scored with; when none can be used it is resolved the same way and saved. Engine work (that resolution, and the check of the matches) is limited by a shared permit pool. `DYNAMIC` ranks every prepared position of the side to move, reranks the best of them with depth-16 lines and only then keeps the times the played move lost at least an inaccuracy (0.30 pawns), reading down the ranking until `limit` is filled. The loss comes from the move verdicts made while the games are prepared; no game analysis is needed, and a move not yet checked does not count.
 - `excludeGameId` (UUID, optional): A game whose moves are left out of the results.
 - `includeQueryPosition` (boolean, optional, default `false`): in `STRUCTURAL` mode, lists the searched position itself as the first result when the account has played it with the searched side. Structural scoring never returns it otherwise. `DYNAMIC` ranks it like any other position.
 
@@ -900,16 +930,23 @@ Searches personal-game positions similar to an arbitrary orthodox FEN input usin
   "preparationState": "RUNNING",
   "preparedPositions": 120,
   "totalPositions": 300,
-  "queryTokensSource": "STORED"
+  "queryTokensSource": "STORED",
+  "checkedPositions": 90,
+  "corpusSize": 110,
+  "mistakePositionsInCorpus": 14
 }
 ```
 `queryTokensSource` is `STORED` (no engine call for the query) or `ENGINE` for `DYNAMIC` searches, also when the line turned out to give no tokens, and `null` for `STRUCTURAL` searches and when the engine was needed and did not answer. `queryPrincipalVariations` is the query's resolved line.
 
-An empty `DYNAMIC` response says why in `fallbackReason`: `CAPACITY_EXCEEDED` (no permit for the query), `ENGINE_FAILED`, `NO_QUERY_PV` (no line, including a checkmate or stalemate position) or `NO_DYNAMIC_TOKENS` (the line did not resolve within its limits). It is `null` when nothing qualified. When only the check of the matches failed, the results are returned unchecked with `fallbackReason` set. A `DYNAMIC` request is never answered with the structural ranking.
+An empty `DYNAMIC` response says why in `fallbackReason`: `CAPACITY_EXCEEDED` (no permit for the query), `ENGINE_FAILED`, `NO_QUERY_PV` (no line, including a checkmate or stalemate position) or `NO_DYNAMIC_TOKENS` (the line did not resolve within its limits). It is `null` when nothing qualified. When only the depth-16 rerank of the matches could not be done, they are returned in first-stage order with `fallbackReason` set: `CAPACITY_EXCEEDED`, `ENGINE_FAILED`, an engine reason such as `ENGINE_UNRESPONSIVE`, or `RERANK_SKIPPED` (more than 5 of the positions to rerank have no stored depth-16 result, so no search was started). A `DYNAMIC` request is never answered with the structural ranking.
+
+A reranked result reports the depth of its rerank line. Any other result (past the reranked ones, or all of them with a `fallbackReason`) reports `achievedDepth` 10, the preparation depth, has no `principalVariations`, and its `score` is the first-stage score, not comparable with rerank scores.
+
+`corpusSize` is the number of positions ranked (prepared, same side to move, sharing a continuation token with the query) and `mistakePositionsInCorpus` how many of them hold a mistake of the account; `candidatesEvaluated` equals `corpusSize`. Both are `null` for `STRUCTURAL` searches and searches that stopped before ranking. `checkedPositions` (with the other preparation fields) counts positions whose played moves all have a verdict; while it is below `preparedPositions`, some mistakes are not known yet.
 
 Each result's `timesReached` counts every time the account reached that position with that colour; `occurrences` lists only the times that qualified.
 
-`mode`, and the three preparation fields, are part of every response. `preparationState` (`NOT_STARTED`, `RUNNING`, `READY` or `PARTLY_FAILED`), `preparedPositions` and `totalPositions` are set for `DYNAMIC` searches that read the stored corpus and are `null` for `STRUCTURAL` searches and when there was no permit for the query. While `RUNNING` the results come from the already prepared positions only, and the index is rebuilt on each search instead of being cached.
+`mode`, and the preparation fields, are part of every response. `preparationState` (`NOT_STARTED`, `RUNNING`, `READY` or `PARTLY_FAILED`), `preparedPositions` and `totalPositions` are set for `DYNAMIC` searches that read the stored corpus and are `null` for `STRUCTURAL` searches and when there was no permit for the query. While `RUNNING` the results come from the already prepared positions only, and the index is rebuilt on each search instead of being cached.
 
 #### `400 Bad Request`
 Returned when FEN is invalid, `minScore` is negative, neither account selector is provided, or an authenticated user supplies `username`.
@@ -970,13 +1007,15 @@ Authorization is the same as `GET /api/positions/similar`: 403 for an account th
 
 #### `200 OK`
 ```json
-{ "state": "RUNNING", "preparedPositions": 120, "totalPositions": 300 }
+{ "state": "RUNNING", "preparedPositions": 120, "totalPositions": 300, "checkedPositions": 80, "depth": 10 }
 ```
 - `totalPositions`: the account's distinct positions.
-- `preparedPositions`: positions with a completed stored continuation under the current configuration (any resolution status). Pending positions, and positions that failed (for example on a search timeout), are not counted.
+- `preparedPositions`: positions with a completed stored continuation at the account's preparation depth (any resolution status). Pending positions, and positions that failed (for example on a search timeout), are not counted.
+- `checkedPositions`: positions whose every played move has been judged.
+- `depth`: the account's preparation depth.
 - `state`: `READY` when every position is prepared (also for an account with no positions, 0 of 0); `PARTLY_FAILED` when every position is prepared or failed for good (retries used up); `NOT_STARTED` when positions exist and none has been queued; `RUNNING` otherwise.
 
-The search allowance per position is `chessprobe.continuation.precompute-timeout-ms` (default 5000 ms, must stay below 10000 so a position's work, plus engine start-up, fits its 60 s lease). It is part of the configuration hash, so changing it makes earlier continuations count as not prepared until the next import queues them again.
+The search allowance per position is `chessprobe.continuation.precompute-timeout-ms` (default 5000 ms, must stay below 10000 so a position's work at depth 10, plus engine start-up, fits its 60 s lease; deeper settings get a proportionally larger search budget and lease). It is part of the configuration hash, so changing it makes earlier continuations count as not prepared until the next import queues them again.
 
 ## 11. Submit Puzzle Training Attempt
 
@@ -1211,8 +1250,10 @@ Starts an asynchronous job. Requires the CSRF header.
 }
 ```
 Without `rebuild`, a type that already has clusters is reused (an empty build made before any games were imported is
-replaced). With `rebuild: true` the targeted types are generated again. The new clusters replace the old ones together,
-only when the job completes; until then, and after a failed or cancelled job, the old ones stay. Unknown properties are
+replaced). With `rebuild: true` the targeted types are generated again. Each type's new clusters replace its old ones as
+soon as that type is generated; until then, and after a failed or cancelled generation, the old ones stay. A job that
+would generate anything is refused with `409` and `error: "PREPARATION_INCOMPLETE"` while positions are still being
+prepared. Unknown properties are
 ignored. Imports and analyses never start a job.
 
 #### `202 Accepted`
@@ -1228,6 +1269,8 @@ ignored. Imports and analyses never start a job.
   "createdAt": "2026-11-11T20:00:00Z",
   "updatedAt": "2026-11-11T20:00:00Z",
   "failedClusterTypes": [],
+  "finishedClusterTypes": [],
+  "currentClusterType": null,
   "guestAccessToken": "43-char base64url secret (guest-started jobs only)"
 }
 ```
@@ -1260,7 +1303,8 @@ Responses:
 The job response above, without `guestAccessToken`. `status` is `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED` or
 `CANCELLED`; `stage` is `INITIALIZING`, `CLUSTERING`, `COMPLETE`, `FAILED` or `CANCELLED`. `failedClusterTypes` lists
 the types whose clusters were not replaced: the job is `COMPLETED` with a `warningMessage` if another type succeeded or
-was reused, otherwise `FAILED` with an `errorMessage`. Jobs are held in memory, so a restart forgets them.
+was reused, otherwise `FAILED` with an `errorMessage`. `finishedClusterTypes` lists the types whose new or reused
+clusters are served, and `currentClusterType` the one being built (`null` otherwise). Jobs are held in memory, so a restart forgets them.
 
 ### `GET /api/weaknesses/recurring/jobs/active`
 The account's running job. Account selection as above; job visibility as for the status endpoint.
@@ -1284,22 +1328,25 @@ How current the account's clusters are. Account selection as above.
 ```json
 {
   "types": {
-    "STRUCTURAL": { "built": true, "completedAt": "2026-11-11T20:02:15Z" },
-    "DYNAMIC": { "built": true, "completedAt": "2026-11-11T20:03:40Z" }
+    "STRUCTURAL": { "built": true, "completedAt": "2026-11-11T20:02:15Z", "preparationDepth": 10, "current": true },
+    "DYNAMIC": { "built": true, "completedAt": "2026-11-11T20:03:40Z", "preparationDepth": 10, "current": true }
   },
   "built": true,
   "completedAt": "2026-11-11T20:02:15Z",
-  "newAnalyzedGames": 12
+  "newGames": 12,
+  "interrupted": false
 }
 ```
-A type is `built` even when no cluster reached the minimum size. The top-level `built` is true only when both are;
-`completedAt` is then the older of the two and `newAnalyzedGames` the analysed games that older build did not include.
-Both are `null` otherwise. A game is analysed when every one of its positions that qualifies for engine analysis has
-one.
+A type is `built` even when it has no cluster. The top-level `built` is true only when both are; `completedAt` is then
+the older of the two and `newGames` the imported games that older build did not include. Both are `null` otherwise.
+`interrupted` is true when a restart cut off the newest build of some type.
+
+A type is `current` when it was built from the preparation (engine, settings and depth) the account's positions get
+now. Moves are judged only for the current preparation, so the counts of a type that is not current stop changing until
+it is rebuilt. `preparationDepth` is `null` when the type is not built, or was built before the depth was recorded.
 
 ### `GET /api/weaknesses/recurring`
-The account's recurring weaknesses (clusters of at least 10 positions seen in two or more games), computed on each
-read over all of the account's current games.
+Every cluster of the account's active snapshots, computed on each read over all of the account's current games.
 
 #### Query Parameters
 - `accountId` or `username` (account selection as above)
@@ -1315,6 +1362,13 @@ read over all of the account's current games.
     "memberPositionCount": 14,
     "totalOccurrences": 12,
     "distinctGamesCount": 10,
+    "classification": "RECURRING_WEAKNESS",
+    "mistakePositionCount": 11,
+    "playedWellPositionCount": 2,
+    "unevaluatedPositionCount": 1,
+    "pendingPositionCount": 0,
+    "mistakeGamesCount": 6,
+    "mistakePositionPercentage": 84.6,
     "mistakeCount": 8,
     "rates": { "inaccuracy": 20.0, "mistake": 40.0, "blunder": 20.0 },
     "evaluatedOccurrences": 10,
@@ -1333,19 +1387,26 @@ read over all of the account's current games.
 ]
 ```
 
-An **error** is an evaluated occurrence losing 0.30 pawns or more; `mistakeCount` counts them and `meanMistakeLoss` is
-their mean in pawns, whose band is `criticality`. The list is ordered by `meanMistakeLoss`, highest first (both fields
-`null` and last without an error), then `totalOccurrences` (more first), then `clusterId`. `rates` and
-`evalLossPercentages` are percentages from 0 to 100, unrounded, of `evaluatedOccurrences`, and are `null` when nothing
-is evaluated. `results` counts each game once, from the account's side, leaving out games without a usable result;
-`scoreRate` is `null` when none is left. `representativeFen` is the first row of the positions endpoint.
+`classification` is `RECURRING_WEAKNESS` (at least 10 mistake positions with mistakes in at least 2 games),
+`EVALUATION_INCOMPLETE` (otherwise, while a played move awaits its verdict) or `INSUFFICIENT_EVIDENCE`. A **mistake** is
+a move losing 0.30 pawns or more by the preparation (depth-10, provisional) verdicts. A position counts once, by its
+worst evaluated move: `evalLossDistribution` counts positions, and `rates`, `evalLossPercentages` and
+`mistakePositionPercentage` are percentages (0 to 100, unrounded) of mistake plus played-well positions.
+`meanMistakeLoss` is the mean of the mistake positions' worst losses and `criticality` its band. These five are `null`
+unless the cluster is a weakness. `mistakeCount`, `evaluatedOccurrences` and `unevaluatedOccurrences` count moves.
+Weaknesses come first, by `meanMistakeLoss`, then `totalOccurrences`, then `clusterId`; then incomplete and then
+insufficient clusters, each by `mistakePositionCount`, `memberPositionCount` and `clusterId`. `results` counts each game once, from the account's side, leaving out games without a usable
+result; `scoreRate` is `null` when none is left. `playablePositionCount` counts practisable positions.
+`representativeFen` is the first row of the positions endpoint, or the newest position when it lists none.
 
 The keys of `evalLossDistribution` and `evalLossPercentages`, a position's `mistakeSeverity` and a game analysis ply's
 `weaknessSeverity` are all `EvaluationLossSeverity` values by evaluation loss in pawns: `NO_CONCERN` (below 0.30),
 `INACCURACY` (0.30 to 0.80), `MISTAKE` (0.80 to 1.50), `BLUNDER` (1.50 or more) and `UNEVALUATED` (no evaluation).
 
 ### `GET /api/weaknesses/recurring/{clusterId}/positions`
-The cluster's member positions, each with every time the account played it, newest first. Requires a session (`401`
+The cluster's mistake positions, each with every time the account played it, newest first. Rows are ordered by worst loss,
+then newest; a position reached within four plies of an earlier row in the same game is folded into it, counted by that
+row's `representedPositionCount`. Requires a session (`401`
 otherwise) and that the caller is connected to the cluster's account (`403` otherwise).
 
 - `404` when the cluster or the requested `accountId` does not exist.
@@ -1353,8 +1414,8 @@ otherwise) and that the caller is connected to the cluster's account (`403` othe
 
 #### Query Parameters
 - `clusterId` (UUID, path parameter, required)
-- `page` (integer, default `0`) and `size` (integer 1 to 100, default `20`), paging positions
-- `playableOnly` (boolean, default `false`): skip positions without an engine best move
+- `page` (integer, default `0`) and `size` (integer 1 to 100, default `20`), paging rows
+- `playableOnly` (boolean, default `false`): skip positions that are not practisable (depth-16 best move and error)
 - `accountId` (UUID, optional)
 
 #### `200 OK`
@@ -1365,6 +1426,9 @@ otherwise) and that the caller is connected to the cluster's account (`403` othe
   "totalElements": 14,
   "totalPages": 1,
   "hasNext": false,
+  "mistakePositionCount": 14,
+  "playedWellPositionCount": 3,
+  "unevaluatedPositionCount": 0,
   "positions": [
     {
       "positionId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
@@ -1385,6 +1449,10 @@ otherwise) and that the caller is connected to the cluster's account (`403` othe
       "occurrenceCount": 1,
       "lastPlayedAt": "2026-11-01T18:00:00Z",
       "headlineBand": "MISTAKE",
+      "evaluatedOccurrenceCount": 1,
+      "mistakeOccurrenceCount": 1,
+      "representedPositionCount": 1,
+      "practisable": true,
       "occurrences": [
         {
           "gameId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
@@ -1402,7 +1470,8 @@ otherwise) and that the caller is connected to the cluster's account (`403` othe
 }
 ```
 The per-game fields of a row (`movePlayed`, `evalLoss`, `mistakeSeverity`, `gameId` and the rest) describe its newest
-occurrence. `headlineBand` is the most severe band among the evaluated occurrences, or `null`. An undated occurrence
+occurrence. `headlineBand` is the most severe band among the evaluated occurrences. Losses and severities come from the
+preparation verdicts, `targetMove` and `acceptableMoves` from depth-16 analysis (`null` without it). An undated occurrence
 has `playedAt: null` and sorts last. An occurrence's `gameAnalysed` is true when its game's analysis status is
 `ANALYZED`, the same rule as `GET /api/positions/{positionId}/occurrences`.
 

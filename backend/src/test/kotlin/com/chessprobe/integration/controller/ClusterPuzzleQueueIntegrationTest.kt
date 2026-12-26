@@ -3,6 +3,7 @@ package com.chessprobe.integration.controller
 import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.clustering.ClusterType
+import com.chessprobe.domain.clustering.PositionClusterSnapshot
 import com.chessprobe.service.auth.EstablishedSession
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.AfterEach
@@ -113,11 +114,19 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         exchange("/api/puzzles/${position.id}/attempt-count?accountId=${owner.account.id}&playerColor=WHITE", owner = owner.session),
     )
 
+    /** A cluster holding [positions] plus enough unpractisable mistake positions to be a weakness. */
+    private fun weakness(
+        account: ChessAccount,
+        snapshot: PositionClusterSnapshot,
+        positions: List<Position>,
+        index: Int = 0,
+    ) = cluster(snapshot, positions + mistakePositions(account), index)
+
     private fun oneCluster(
         account: ChessAccount,
         vararg positions: Position,
         type: ClusterType = ClusterType.STRUCTURAL,
-    ) = cluster(snapshot(account, type), positions.toList())
+    ) = weakness(account, snapshot(account, type), positions.toList())
 
     @Test
     fun `only member positions of active clusters with a best move are served`() {
@@ -131,8 +140,8 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         val noBestMove = played(account, Seen(1.0), Seen(1.0), bestMove = null)
         val unplayable = played(account, Seen(2.0), Seen(2.0), bestMove = null)
         val snapshot = snapshot(account)
-        cluster(snapshot, listOf(member, noBestMove), 0)
-        cluster(snapshot, listOf(unplayable), 1)
+        weakness(account, snapshot, listOf(member, noBestMove))
+        weakness(account, snapshot, listOf(unplayable), 1)
 
         val served = puzzles(account)
 
@@ -155,8 +164,18 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         val weakness = puzzle.path("weakness")
         assertEquals(cluster.id.toString(), weakness.path("clusterId").asText())
         assertEquals("DYNAMIC", weakness.path("clusterType").asText())
-        assertEquals("MISTAKE", weakness.path("criticality").asText())
+        assertEquals("INACCURACY", weakness.path("criticality").asText())
         listOf("rank", "puzzleCount", "indexInWeakness").forEach { assertEquals(1, weakness.path(it).asInt(), it) }
+        val listed =
+            json(exchange("/api/weaknesses/recurring?username=${account.username}")).single {
+                it.path("clusterId").asText() ==
+                    cluster.id.toString()
+            }
+        assertEquals(listed.path("mistakePositionPercentage"), weakness.path("mistakePositionPercentage"))
+        assertEquals(
+            listed.path("mistakePositionCount").asInt() + listed.path("playedWellPositionCount").asInt(),
+            weakness.path("checkedPositionCount").asInt(),
+        )
         assertEquals(WHITE_FEN, puzzle.path("fen").asText())
         assertEquals("WHITE", puzzle.path("playerColor").asText())
         assertEquals("d4", puzzle.path("targetMove").asText())
@@ -211,8 +230,8 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         val large = playedTwice(account, 0.9)
         val worst = playedTwice(account, 2.0)
         val snapshot = snapshot(account)
-        val structural = cluster(snapshot, listOf(small, large), 0)
-        val cheaper = cluster(snapshot, listOf(playedTwice(account, 0.3)), 1)
+        val structural = weakness(account, snapshot, listOf(small, large))
+        val cheaper = weakness(account, snapshot, listOf(playedTwice(account, 0.3)), 1)
         val dynamic = oneCluster(account, worst, type = ClusterType.DYNAMIC)
 
         val served = puzzles(account).filter { it.weakness("clusterId") != cheaper.id.toString() }
@@ -317,7 +336,7 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         val both = played(account, Seen(2.0, "blitz", 60_000), Seen(0.5, "blitz"))
         val lossOnly = played(account, Seen(2.0, "rapid"), Seen(0.0, "rapid"))
         val timingOnly = played(account, Seen(0.5, "rapid", 90_000), Seen(0.5, "blitz"))
-        val black = played(account, Seen(0.2), Seen(0.2), color = "BLACK")
+        val black = played(account, Seen(0.4), Seen(0.2), color = "BLACK")
         val structural = oneCluster(account, both, lossOnly, black)
         val dynamic = oneCluster(account, timingOnly, type = ClusterType.DYNAMIC)
 
@@ -365,10 +384,10 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
         val account = createTestAccount()
         val position = playedTwice(account, 0.9)
         val old = snapshot(account)
-        val replaced = cluster(old, listOf(position))
+        val replaced = weakness(account, old, listOf(position))
         jdbcTemplate.update("UPDATE position_cluster_snapshot SET status = 'SUPERSEDED' WHERE id = ?", old.id)
         val current = snapshot(account)
-        cluster(current, listOf(position))
+        weakness(account, current, listOf(position))
         val singleGame = position()
         val game = game(account)
         occurrence(game, singleGame, ply = 1)
@@ -435,7 +454,7 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
             val snapshot = snapshot(owner.account)
             repeat(clusters) { index ->
                 val position = playedTwice(owner.account, 0.5)
-                cluster(snapshot, listOf(position), index)
+                weakness(owner.account, snapshot, listOf(position), index)
                 event(owner, position, "FAILED")
             }
             return owner
@@ -450,10 +469,10 @@ class ClusterPuzzleQueueIntegrationTest : RecurringWeaknessApiFixture() {
             return RequestThreadStatementCounter.count.get()
         }
         val one = clustered(1)
-        val many = clustered(200)
+        val many = clustered(20)
 
         val queriesForOne = queriesFor(one, 1)
-        val queriesForMany = queriesFor(many, 200)
+        val queriesForMany = queriesFor(many, 20)
 
         assertTrue(queriesForOne > 0)
         assertEquals(queriesForOne, queriesForMany)

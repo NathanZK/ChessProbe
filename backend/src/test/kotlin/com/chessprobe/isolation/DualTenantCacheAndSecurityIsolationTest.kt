@@ -86,6 +86,8 @@ class DualTenantCacheAndSecurityIsolationTest {
         val accountController =
             AccountController(
                 accountOwnershipService = accountOwnershipService,
+                preparationService = mock(),
+                discoveryService = mock(),
             )
 
         mockMvc =

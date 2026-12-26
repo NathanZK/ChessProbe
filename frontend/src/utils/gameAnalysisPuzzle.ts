@@ -1,6 +1,7 @@
 import type { Puzzle } from '@/types/puzzle';
 import type { AnalyzedPly, GameAnalysisResponse, SimilarPositionResult } from '@/services/api';
 import { derivePositionPlayerColor, resolveCanonicalPuzzleMove } from './chessMove';
+import { classifyEvaluationLoss } from './severityNames';
 
 export function buildMistakePracticePuzzle(
   ply: AnalyzedPly,
@@ -15,7 +16,9 @@ export function buildMistakePracticePuzzle(
     fen: ply.preMoveFen,
     playerColor,
     targetMove,
-    openingTitle: `Game Mistake (Move ${Math.ceil(ply.plyNumber / 2)})`,
+    // "Practice this position" comes here too, so not every move is a mistake.
+    eyebrow: ['NO_CONCERN', 'UNEVALUATED'].includes(classifyEvaluationLoss(ply.evalLoss)) ? 'Game position' : 'Game mistake',
+    openingTitle: `Move ${Math.ceil(ply.plyNumber / 2)}`,
     acceptableMoves: targetMove ? [{ move: targetMove, evalLoss: 0 }] : [],
     movesPlayed: [],
     priority: 1,
@@ -23,7 +26,8 @@ export function buildMistakePracticePuzzle(
     timesReached: 0,
     mistakeCount: 0,
     mistakeRate: 0,
-    evalCp: ply.evalCp ?? undefined,
+    // The position before the move, for the side to move; `ply.evalCp` scores the move that was played.
+    evalCp: ply.bestEvalCp ?? undefined,
   };
 }
 

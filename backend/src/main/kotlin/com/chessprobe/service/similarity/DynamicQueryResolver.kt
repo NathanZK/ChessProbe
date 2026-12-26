@@ -9,6 +9,7 @@ import com.chessprobe.repository.clustering.ContinuationState
 import com.chessprobe.repository.clustering.PositionContinuationArtifactRepository
 import com.chessprobe.service.EngineCapacityException
 import com.chessprobe.service.clustering.DynamicContinuationCoordinator
+import com.chessprobe.service.clustering.PreparationConfig
 import com.chessprobe.service.clustering.QueryResolveOutcome
 import com.chessprobe.service.clustering.TacticalContinuation
 import com.chessprobe.similarity.DynamicTacticalScorer
@@ -54,7 +55,7 @@ data class QueryTokens(
 
 /**
  * Gives a dynamic search its query position's tokens the way the corpus gets them: from the position's stored
- * depth-10 continuation, or, when none can be used, by resolving it the same way and saving it on the shared `position`
+ * continuation at the asking account's preparation depth, or, when none can be used, by resolving it the same way and saving it on the shared `position`
  * row (created for a FEN never seen). Two searches for one position resolve it once: the second waits for the first.
  *
  * Takes an engine permit only to run the engine. Must not be called inside a database transaction.
@@ -69,8 +70,11 @@ class DynamicQueryResolver(
     private val validator: FenPositionValidator,
     private val transactionTemplate: TransactionTemplate,
 ) {
-    /** Tokens for [validFen], already validated by [FenPositionValidator.validateOrthodoxFen]. */
-    fun resolve(validFen: String): QueryTokens {
+    /** Tokens for [validFen], already validated by [FenPositionValidator.validateOrthodoxFen], at preparation [depth]. */
+    fun resolve(
+        validFen: String,
+        depth: Int = DynamicContinuationCoordinator.PREPARATION_DEPTH,
+    ): QueryTokens {
         // A finished game has no line; a nominal search would abort and read as an engine failure.
         val board = Board().apply { loadFromFen(validFen) }
         if (board.isMated || board.isStaleMate) {
@@ -79,11 +83,12 @@ class DynamicQueryResolver(
 
         val requestedAt = Instant.now()
         val position = positionRepository.findByHash(validator.positionHash(validFen))
-        val state = position?.let { stateOf(it.id) }
+        val config = coordinator.config(depth)
+        val state = position?.let { stateOf(it.id, config) }
         return when {
             position != null && state != null && state.isResolved() -> stored(position, state)
-            position != null && state.isLeased() -> awaitHolder(position, requestedAt)
-            else -> resolveLive(validFen, position, requestedAt)
+            position != null && state.isLeased() -> awaitHolder(position, requestedAt, config)
+            else -> resolveLive(validFen, position, requestedAt, config)
         }
     }
 
@@ -91,6 +96,7 @@ class DynamicQueryResolver(
         validFen: String,
         known: Position?,
         requestedAt: Instant,
+        config: PreparationConfig,
     ): QueryTokens {
         var held: Position? = null
         val tokens =
@@ -98,7 +104,7 @@ class DynamicQueryResolver(
                 onPermitAcquired = {
                     val position = known ?: createPosition(validFen)
                     try {
-                        when (val outcome = coordinator.resolveForQuery(position, requestedAt)) {
+                        when (val outcome = coordinator.resolveForQuery(position, requestedAt, config.depth)) {
                             QueryResolveOutcome.Held -> null.also { held = position }
                             is QueryResolveOutcome.Ran -> computed(position, outcome.continuation)
                         }
@@ -109,22 +115,23 @@ class DynamicQueryResolver(
                 onCapacityExceeded = { QueryTokens(fallbackReason = "CAPACITY_EXCEEDED") },
             )
         // Waiting happens after the permit is given back.
-        return tokens ?: awaitHolder(requireNotNull(held), requestedAt)
+        return tokens ?: awaitHolder(requireNotNull(held), requestedAt, config)
     }
 
     private fun awaitHolder(
         position: Position,
         requestedAt: Instant,
+        config: PreparationConfig,
     ): QueryTokens {
-        val deadline = requestedAt.plusSeconds(DynamicContinuationCoordinator.LEASE_DURATION_SECONDS)
+        val deadline = requestedAt.plusSeconds(config.leaseSeconds)
         while (Instant.now().isBefore(deadline)) {
-            val state = stateOf(position.id)
+            val state = stateOf(position.id, config)
             when {
                 state != null && state.isResolved() -> return stored(position, state)
                 state.isLeased() -> Thread.sleep(WAIT_POLL_MS)
                 // A lease that ran out was left by a holder that died: take the row over.
                 state == null || state.leaseExpiresAt != null || state.status == PositionContinuationStatus.PENDING ->
-                    return resolveLive(position.fen, position, requestedAt)
+                    return resolveLive(position.fen, position, requestedAt, config)
                 state.status == PositionContinuationStatus.COMPLETED -> return stored(position, state)
                 else -> return QueryTokens(fallbackReason = "ENGINE_FAILED")
             }
@@ -140,7 +147,10 @@ class DynamicQueryResolver(
         return requireNotNull(positionRepository.findByHash(hash)) { "Position row is missing after insert" }
     }
 
-    private fun stateOf(positionId: UUID): ContinuationState? = artifactRepository.findState(positionId, coordinator.defaultConfigHash)
+    private fun stateOf(
+        positionId: UUID,
+        config: PreparationConfig,
+    ): ContinuationState? = artifactRepository.findState(positionId, config.configHash)
 
     private fun ContinuationState?.isLeased(): Boolean = this?.leaseExpiresAt?.isAfter(Instant.now()) == true
 
