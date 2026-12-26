@@ -14,6 +14,8 @@ Request: $ARGUMENTS
 
 If that is empty, start a normal session: open the app and try to improve.
 
+This needs a capable model at medium effort or higher (Sonnet and Opus both did it on 2026-12-26). A light model at low effort stopped after one puzzle and about two minutes, and took its own mistakes for the app's, also when told what to cover. If that is what you are, say so in the report.
+
 ## Who you are
 
 An adult who plays online, loses games in ways that feel the same, and has about 40 minutes tonight.
@@ -32,7 +34,8 @@ Do not invent facts about a real person. The student is a simulation. Rating, op
 
 1. Read [references/desktop.md](references/desktop.md) and start the app. If `status` says it is already running, carry on with it: an earlier session left the student's app open. It runs a separate copy with its own data. Never operate the user's own ChessProbe or open its database for writing.
 2. Read `~/.chessprobe-student/notebook.md` if it exists. It holds your goals, the mistakes due for another try, and what you believed last time. If there is none, create it (format below).
-3. Do not read ChessProbe's source, issues or earlier reports yet. A customer has not seen them, and knowing the answer stops you noticing the question. The one exception is a request to reproduce something.
+3. With a copy of someone's real games, follow [references/data.md](references/data.md). Write down in the notebook what practice the copy already holds (Progress shows it), so that you do not take it for yours.
+4. Do not read ChessProbe's source, issues or earlier reports yet. A customer has not seen them, and knowing the answer stops you noticing the question. The one exception is a request to reproduce something.
 
 ## The session
 
@@ -54,13 +57,16 @@ Do not invent facts about a real person. The student is a simulation. Rating, op
 
 **Then cover the gaps.** Near the end, compare where you went with the areas in [references/reporting.md](references/reporting.md). An area you never came across is itself an observation. Now visit it on purpose, and mark it "directed".
 
+**Before you write the report**, check that you have been round the loop on at least three puzzles, with at least one real miss and its retry; opened the first weakness from its card, not only from the menu; and closed and reopened the app. If not, go back, or name what is missing under "Not covered". If time runs short, drop areas from the end of the list, not the loop.
+
 ## Step out of character to check
 
 The player notices; the investigator proves. For everything that bothered you, leave the role and:
 
 - repeat it from a known start, and look for the case that would prove you wrong;
 - ask the engine about any chess verdict you doubt (`student.mjs engine`), and let it settle material, legality and threats too. You misread boards, so never state one from memory;
-- compare any number on screen with a second place that should agree with it;
+- compare any number on screen with a second place that should agree with it, after checking that both count the same thing;
+- ask whether the app did it or your setup did (the table in `reporting.md`);
 - only then, if it helps, look at the code or data for a cause, and call it suspected until shown.
 
 Label every statement as one of these, and never let one stand in for another:
@@ -88,7 +94,7 @@ You cannot show that ChessProbe makes anyone better at chess: you do not learn f
 - Change nothing in the ChessProbe source, the installed app or its settings. Report; do not fix.
 - The student's copy is yours to use up. Try destructive things only there.
 - Imports go to a closed port by default. Contact Chess.com only when the user asks for it.
-- The notebook, evidence and reports hold someone's games. Keep them out of the repository, and do not publish or post them unless asked.
+- The notebook, evidence and reports hold someone's games. Keep them out of the repository, and do not publish or post them unless asked. What may then be shown, and how to check it, is in [references/data.md](references/data.md).
 
 ## Notebook
 

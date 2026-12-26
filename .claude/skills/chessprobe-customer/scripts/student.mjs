@@ -2,7 +2,7 @@
 // Runs and operates a disposable "ChessProbe Student" copy of the installed desktop app. macOS only.
 // Usage: student.mjs start [--db FILE] [--chesscom URL] | status | do 'JS' | engine 'FEN' [depth] [move] | stop
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,6 +46,10 @@ async function start(options) {
     run('sqlite3', `file:${encodeURI(source)}?${mode}`, `.backup '${DB}.partial'`);
     renameSync(`${DB}.partial`, DB);
   }
+  // The app keeps the player's place under its own address. On a port shared with another ChessProbe it would open on a
+  // random one instead and seem to forget, so each student gets its own.
+  mkdirSync(join(DATA, 'shell'), { recursive: true });
+  writeFileSync(join(DATA, 'shell/shell-config.json'), JSON.stringify({ port: PORT + 30000 }));
   rmSync(APP, { recursive: true, force: true }); // always the installed build, never a stale copy
   run('cp', '-Rc', SOURCE_APP, APP);
   const plist = join(APP, 'Contents/Info.plist');
@@ -64,6 +68,8 @@ async function start(options) {
   for (let i = 0; i < 400 && loads() === before; i++) await sleep(250);
   if (loads() === before) throw new Error('no window yet: see "status"');
   const at = (text) => Date.parse(shellLog().filter((l) => l.includes(text)).at(-1).split(' ')[1]);
+  const address = shellLog().filter((l) => l.includes('window loaded')).at(-1);
+  if (!address.includes(`:${PORT + 30000}/`)) console.log(`WARNING: port ${PORT + 30000} was taken, so the app opened without its saved place. Stop, free it and start again.`);
   console.log(`window ready, ${((at('window loaded') - at(' starting')) / 1000).toFixed(1)} s after the app started; data in ${DATA}`);
 }
 
