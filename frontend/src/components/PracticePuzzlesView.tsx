@@ -6,6 +6,7 @@ import type { TabType } from '@/components/Header';
 import { TAB_NAMES } from '@/utils/tabNames';
 import type { PositionExplorationStart } from '@/components/ExplorePositionModal';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { DrillResult } from './PracticeResult';
 import { AccountNeeded } from './BoardCardGrid';
 import { EvalBar } from '@/components/EvalBar';
 import { ChessBoardArea, type ChessBoardHistorySnapshot } from '@/components/ChessBoardArea';
@@ -63,8 +64,8 @@ export type PracticePuzzlesViewProps = {
   sessionGatePromise: Promise<boolean>;
   sessionGateOpen: boolean;
   onNavigateTab: (tab: TabType) => void;
-  /** Leaves practice for the page that opened it. */
-  onReturnToTab?: (tab: TabType) => void;
+  /** Leaves practice for the page that opened it, with the result when one weakness's queue was finished. */
+  onReturnToTab?: (tab: TabType, result?: DrillResult) => void;
   /** Opens Similar Positions for the position on the board, leaving out the game it came from. */
   onFindSimilar?: (fen: string, excludeGameId?: string) => void;
   /** A linked "Explore a position" to restore once, given only after the account has settled (F151). */
@@ -86,6 +87,8 @@ type OneOff = Opened & {
   opener: TabType | null;
   list: Puzzle[];
   scoped?: boolean;
+  /** Whether each answered puzzle of a scoped queue was solved at its first answer, by puzzle id. */
+  firstAnswers?: Record<string, boolean>;
   /** Restored from the link: history may hold nothing to go back to, so the way back opens the page. */
   restored?: boolean;
 };
@@ -1353,6 +1356,16 @@ export function PracticePuzzlesView({
     setParked(requeueScoped);
   };
 
+  /** Only a puzzle's first answer counts towards the result of its weakness. */
+  const noteFirstAnswer = ({ puzzleId }: Puzzle, solved: boolean) => {
+    const noted = (practice: OneOff | null) =>
+      practice?.scoped && practice.list.some((item) => item.puzzleId === puzzleId)
+        ? { ...practice, firstAnswers: { [puzzleId]: solved, ...practice.firstAnswers } }
+        : practice;
+    setOneOff(noted);
+    setParked(noted);
+  };
+
   // Each position is a new set of controls, so focus is put back on the Prev / Next Puzzle button that was used.
   const focusTitleRef = React.useRef<string | null>(null);
   React.useLayoutEffect(() => {
@@ -1383,7 +1396,15 @@ export function PracticePuzzlesView({
     const { list, scoped, opener } = oneOff;
     if (scoped && oneOff.index + delta >= list.length) {
       // Done: the same way back as the button.
-      if (opener) onReturnToTab?.(opener);
+      const answers = Object.values(oneOff.firstAnswers ?? {});
+      const solvedCount = answers.filter(Boolean).length;
+      if (opener) {
+        onReturnToTab?.(opener, {
+          solved: solvedCount,
+          missed: answers.length - solvedCount,
+          total: new Set(list.map((item) => item.puzzleId)).size,
+        });
+      }
       return;
     }
     const index = (oneOff.index + delta + list.length) % list.length;
@@ -1511,6 +1532,7 @@ export function PracticePuzzlesView({
               comesBack={inQueue || scoped}
               attempts={attempts}
               onAnswer={(attempt, move) => {
+                noteFirstAnswer(opened.puzzle, attempt.solved);
                 if (!attempt.solved) requeueMissed(opened.puzzle);
                 const context = contextFor(opened.puzzle);
                 if (context) void attempts.submit(attempt, move, context);

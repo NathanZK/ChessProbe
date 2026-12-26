@@ -8,6 +8,7 @@ import { BUILD_PROGRESS_ID, BuildProgress } from './BuildProgress';
 import { ClusterList } from './ClusterList';
 import { ClusterStaleness } from './ClusterStaleness';
 import { PreparationDepth } from './PreparationDepth';
+import { PracticeResult, type DrillResult } from './PracticeResult';
 import { PreparationStatus } from './PreparationStatus';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import { ClusterVariationsModal } from './ClusterVariationsModal';
@@ -21,11 +22,13 @@ import type { Puzzle } from '@/types/puzzle';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { authPageHrefForTab } from '@/utils/postAuthRedirect';
 import { isDemo } from '@/demo/demoMode';
-import { clusterTypeName } from '@/utils/puzzleQueue';
+import { clusterTypeName, weaknessName } from '@/utils/puzzleQueue';
 
 /** What the library needs back after practice or Similar Positions took the user away from it. */
 export interface LibraryPracticeContext {
   practisedClusterId?: string;
+  /** Set when that practice was finished with "Done". */
+  practiceResult?: DrillResult;
   openClusterId?: string;
 }
 
@@ -41,6 +44,8 @@ export interface WeaknessLibraryViewProps {
   refreshKey?: number;
   /** The weakness practised just before this visit, to say if a rebuild replaced it. */
   practisedClusterId?: string;
+  /** How that practice went, when it was finished. */
+  practiceResult?: DrillResult;
   onPractisedChecked?: () => void;
   /** The weakness whose variations were open when the user left. */
   openClusterId?: string;
@@ -113,6 +118,7 @@ function Library({
   onFindSimilar,
   refreshKey,
   practisedClusterId,
+  practiceResult,
   onPractisedChecked,
   openClusterId,
   onOpenClusterChange,
@@ -123,6 +129,8 @@ function Library({
   const [practiceError, setPracticeError] = useState<string | null>(null);
   const [practisingId, setPractisingId] = useState<string | null>(null);
   const practisedRef = useRef(practisedClusterId);
+  // Kept from the way in: the page forgets both once the list is read.
+  const [finished] = useState(practiceResult && practisedClusterId ? { clusterId: practisedClusterId, result: practiceResult } : null);
 
   const handleLoaded = (clusters: RecurringWeaknessResponse[]) => {
     const has = (id: string) => clusters.some((cluster) => cluster.clusterId === id);
@@ -163,6 +171,10 @@ function Library({
       : undefined;
 
   const openCluster = library?.clusters.find((cluster) => cluster.clusterId === openId);
+  const confirmed = library?.clusters.filter((cluster) => cluster.classification === 'RECURRING_WEAKNESS') ?? [];
+  const finishedAt = confirmed.findIndex((cluster) => cluster.clusterId === finished?.clusterId);
+  const nextCluster = finishedAt === -1 ? undefined : confirmed[finishedAt + 1];
+  const nameOf = (cluster: RecurringWeaknessResponse) => weaknessName(cluster.clusterType, rankOf(cluster) ?? 0);
 
   const handleSuperseded = useCallback(() => {
     setNote(REBUILT);
@@ -261,6 +273,16 @@ function Library({
         />
       )}
       {note && <StatusBanner variant="warning" message={note} onDismiss={() => setNote(null)} />}
+      {finished && finishedAt !== -1 && (
+        <PracticeResult
+          name={nameOf(confirmed[finishedAt])}
+          result={finished.result}
+          saved={Boolean(accountId) && !isDemo}
+          next={nextCluster && nameOf(nextCluster)}
+          isStarting={practisingId !== null}
+          onNext={() => nextCluster && void practise(nextCluster.clusterId)}
+        />
+      )}
       {practiceError && !openCluster && (
         <div role="alert" className="p-4 rounded-xl border border-error/30 bg-error/10 text-error text-caption flex items-center justify-between shadow-sm">
           <span>{practiceError}</span>
@@ -385,7 +407,7 @@ function LibraryForAccount(props: WeaknessLibraryViewProps) {
 export function WeaknessLibraryView(props: WeaknessLibraryViewProps) {
   return (
     <div className="space-y-4">
-      <SectionHeader title="Recurring Weakness Library" description="Recurring mistake patterns across your games, the most costly first. A rebuild can change their numbers." />
+      <SectionHeader title="Recurring Weakness Library" description="Recurring mistake patterns across your games, the most costly first. Structural weaknesses share how the pieces and pawns stand, dynamic ones how play continues. A rebuild can change their numbers." />
       <LibraryForAccount {...props} />
     </div>
   );

@@ -1140,6 +1140,7 @@ Values: `LOSS`, `DECISION_TIME`
 | `playablePositionCount` | Int | no |  |  |
 | `results` | [ClusterResults](#clusterresults) | no |  |  |
 | `formatBreakdown` | Map&lt;String, Int&gt; | no |  |  |
+| `traits` | [WeaknessTraits](#weaknesstraits)? | yes | yes |  |
 
 ### RegistrationRequest
 
@@ -1319,6 +1320,19 @@ Values: `RAPID`, `BLITZ`, `BULLET`, `CLASSICAL`
 | `practicalEvidence` | [PracticalEvidenceResponse](#practicalevidenceresponse) | no |  |  |
 | `timeControlStats` | Map&lt;String, [TimeControlStats](#timecontrolstats)&gt;? | yes | yes | `@JsonInclude(JsonInclude.Include.NON_NULL)` |
 | `phaseStats` | Map&lt;String, [PhaseStats](#phasestats)&gt;? | yes | yes | `@JsonInclude(JsonInclude.Include.NON_NULL)` |
+
+### WeaknessTraits
+
+`data class` in [`backend/src/main/kotlin/com/chessprobe/dto/RecurringWeaknessDtos.kt`](../../backend/src/main/kotlin/com/chessprobe/dto/RecurringWeaknessDtos.kt)
+
+| Property | Type | Nullable | Default | Annotations |
+|---|---|---|---|---|
+| `phases` | Map&lt;[GamePhase](#gamephase), Int&gt; | no |  |  |
+| `betterMoveCount` | Int | no |  |  |
+| `betterMovePieces` | Map&lt;String, Int&gt; | no |  |  |
+| `betterMoveCaptures` | Int | no |  |  |
+| `betterMoveChecks` | Int | no |  |  |
+| `missedForcedMates` | Int | no |  |  |
 
 ## Error responses
 

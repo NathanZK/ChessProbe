@@ -77,6 +77,38 @@ class WeaknessEvidenceIntegrationTest : RecurringWeaknessApiFixture() {
     }
 
     @Test
+    fun `a weakness counts what its mistakes have in common, and other groups claim nothing`() {
+        val owner = owner()
+        val games = listOf(game(owner.account), game(owner.account))
+        // Twelve bare endgames: mates in one with the queen, a rook capture without check, and one without a line.
+        val lines =
+            List(8) { "6k1/5ppp/8/8/8/8/8/K3Q3 w - - 0 1" to ("e1e8" to 1) } +
+                List(3) { "6k1/5ppp/8/3p4/8/8/8/K2R4 w - - 0 1" to ("d1d5 g7g6" to null) } +
+                listOf("6k1/5ppp/8/8/8/8/8/K3Q3 w - - 0 1" to null)
+        val positions =
+            lines.mapIndexed { index, (fen, line) ->
+                position(fen).also { position ->
+                    occurrence(games[index % 2], position, ply = 60 + index * 10, move = "Kb1")
+                    verdicts(position, mapOf("Kb1" to 5.0))
+                    line?.let { (moves, mate) -> prepared(position, moves, mate) }
+                }
+            }
+        val snapshot = snapshot(owner.account)
+        cluster(snapshot, positions)
+        cluster(snapshot, listOf(position().also { occurrence(games[0], it, ply = 300) }), index = 1)
+
+        val (weakness, other) = weaknesses(owner.account).toList()
+        val traits = weakness.path("traits")
+        assertEquals("""{"ENDGAME":12}""", traits.path("phases").toString())
+        assertEquals(
+            listOf(11, 3, 8, 8),
+            traits.counts("betterMoveCount", "betterMoveCaptures", "betterMoveChecks", "missedForcedMates"),
+        )
+        assertEquals(listOf(8, 3), traits.path("betterMovePieces").counts("QUEEN", "ROOK"))
+        assertEquals(true, other.path("traits").isNull)
+    }
+
+    @Test
     fun `near-copies are folded for presentation only, and pages stay stable`() {
         val owner = owner()
         val game = game(owner.account)

@@ -7,6 +7,7 @@ import { formatDecimal } from '@/utils/formatters';
 import { decisionSeverityLabel, evaluationLossLabel } from '@/utils/severityNames';
 import { clusterTypeName, weaknessName } from '@/utils/puzzleQueue';
 import { plural } from '@/utils/plural';
+import { describeWeakness } from '@/utils/weaknessTraits';
 
 /** Best to worst, with the fill of the one band ramp (see BAND_BORDER). */
 const SHARES = [
@@ -88,6 +89,7 @@ function Evidence({ cluster }: { cluster: RecurringWeaknessResponse }) {
   const checked = cluster.mistakePositionCount + cluster.playedWellPositionCount;
   return (
     <>
+      {cluster.traits && <p className="text-body text-on-surface">{describeWeakness(cluster.traits)}</p>}
       <p className="text-on-surface">
         {`${Math.round(cluster.mistakePositionPercentage ?? 0)}% of ${checked} checked positions, with mistakes in ${plural(cluster.mistakeGamesCount, 'game')}`}
       </p>

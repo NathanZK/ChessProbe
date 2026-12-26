@@ -524,6 +524,7 @@ test.describe('Journey J02: opened from the Weakness Library', () => {
     await page.getByRole('button', { name: /^Next Puzzle/i }).click();
     await page.getByRole('button', { name: /^Done$/ }).click();
     await expect(page).toHaveURL(/#weaknesses/);
+    await expect(page.getByText(/^Structural weakness 1: 0 of 2 solved at the first try\./)).toBeVisible();
   });
 });
 

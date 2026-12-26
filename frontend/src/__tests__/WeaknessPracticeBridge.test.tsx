@@ -97,6 +97,34 @@ describe('Practising a weakness from the Library', () => {
     expect(api.fetchPuzzles).toHaveBeenCalledWith('test-account-uuid', { clusterId: 'cluster-uuid-1' });
   });
 
+  describe('after Done', () => {
+    const second = { ...mockCluster, clusterId: 'cluster-uuid-2', clusterType: 'DYNAMIC' as const };
+    const finish = (practisedClusterId: string, props = {}) => {
+      vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([mockCluster, second]);
+      render(<WeaknessesList {...defaultProps} practisedClusterId={practisedClusterId} practiceResult={{ solved: 2, missed: 1, total: 4 }} {...props} />);
+      return screen.findByText(/solved at the first try/);
+    };
+
+    it('says how the weakness went, when the misses return, and opens the next one', async () => {
+      vi.mocked(api.fetchPuzzles).mockResolvedValue(QUEUE);
+      expect((await finish('cluster-uuid-1')).closest('p')).toHaveTextContent(
+        'Structural weakness 1: 2 of 4 solved at the first try. 1 not answered. What you missed moves up the next time you practise this weakness.'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Practise Dynamic weakness 1' }));
+      await waitFor(() => expect(onSelectPractice).toHaveBeenCalledWith(QUEUE[0], QUEUE, expect.objectContaining({ practisedClusterId: 'cluster-uuid-2' })));
+    });
+
+    it('offers nothing further after the last weakness', async () => {
+      await finish('cluster-uuid-2');
+      expect(screen.queryByRole('button', { name: /^Practise / })).not.toBeInTheDocument();
+    });
+
+    it('promises a guest nothing about next time', async () => {
+      const line = await finish('cluster-uuid-1', { accountId: undefined, sessionStatus: 'unauthenticated' });
+      expect(line.closest('p')).not.toHaveTextContent('next time');
+    });
+  });
+
   it('starts the queue at the variation practised and remembers the open dialog', async () => {
     vi.mocked(api.fetchPuzzles).mockResolvedValue(QUEUE);
     await practiseVariation('pos-2');

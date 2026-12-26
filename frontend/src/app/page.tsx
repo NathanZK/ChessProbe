@@ -12,6 +12,7 @@ import {
 } from '@/components/PracticePuzzlesView';
 import { WeaknessesList } from '@/components/WeaknessesList';
 import type { LibraryPracticeContext } from '@/components/WeaknessLibraryView';
+import type { DrillResult } from '@/components/PracticeResult';
 import { LongDecisionsView } from '@/components/LongDecisionsView';
 import {
   SimilarPositionsView,
@@ -63,7 +64,7 @@ export default function Home() {
   // What the Weakness Library gets back after practice or Similar Positions took the user away.
   const [libraryContext, setLibraryContext] = useState<LibraryPracticeContext>({});
   const handlePractisedChecked = React.useCallback(
-    () => setLibraryContext((context) => ({ ...context, practisedClusterId: undefined })),
+    () => setLibraryContext((context) => ({ ...context, practisedClusterId: undefined, practiceResult: undefined })),
     []
   );
   const handleOpenClusterChange = React.useCallback(
@@ -136,7 +137,8 @@ export default function Home() {
 
   /** The one way back from practice is the browser's own Back, when practice has an entry of its own. */
   const returnFromPractice = React.useCallback(
-    (tab: TabType) => {
+    (tab: TabType, result?: DrillResult) => {
+      if (result && tab === 'weaknesses') setLibraryContext((context) => ({ ...context, practiceResult: result }));
       if (window.history.state?.practiceKey) window.history.back();
       else changeTab(tab);
     },
@@ -309,6 +311,7 @@ export default function Home() {
               onSelectPractice={handleSelectPracticeFromLibrary}
               refreshKey={weaknessRefreshKey}
               practisedClusterId={libraryContext.practisedClusterId}
+              practiceResult={libraryContext.practiceResult}
               onPractisedChecked={handlePractisedChecked}
               openClusterId={libraryContext.openClusterId}
               onOpenClusterChange={handleOpenClusterChange}
