@@ -34,7 +34,10 @@ import java.util.concurrent.TimeoutException
 data class EvalScore(
     val cp: Int?,
     val mate: Int?,
-)
+) {
+    /** One number for the evaluation bar: a mate in N is 10000 - 10 * N centipawns, for the side that mates. */
+    fun toBarCp(): Int? = cp ?: mate?.let { if (it > 0) 10000 - it * 10 else -10000 - it * 10 }
+}
 
 /**
  * Best move and score from one fixed-depth search.
@@ -60,17 +63,18 @@ data class EngineCandidate(
 )
 
 /**
- * Limits for [StockfishService.resolveForcingPvContinuation]; defaults keep one call well under a second.
+ * Limits for [StockfishService.resolveForcingPvContinuation]; the node budget is what keeps a call short.
  *
  * @property maxDepth engine search depth, in plies.
  * @property maxNodes engine node budget for the search.
- * @property timeoutMs wall-clock limit for the whole engine call, in milliseconds.
+ * @property timeoutMs wall-clock limit for the whole engine call, in milliseconds. Starting the engine takes most of a
+ * call, and longer after a pause, so a tight limit drops lines at random.
  * @property maxPlies most forcing PV moves replayed before stopping with `PLY_LIMIT`.
  */
 data class QuiescenceOptions(
     val maxDepth: Int = 8,
     val maxNodes: Long = 5000L,
-    val timeoutMs: Long = 250L,
+    val timeoutMs: Long = 5000L,
     val maxPlies: Int = 10,
 )
 
@@ -134,6 +138,14 @@ data class BatchContinuationResult(
     val engineCompletedCount: Int,
 )
 
+/** No engine can be started, because its file is missing. */
+class EngineUnavailableException : RuntimeException("The chess engine is missing, so nothing can be analysed")
+
+/** Throws [EngineUnavailableException] when [StockfishService.isEngineMissing]. */
+fun StockfishService.requireEngine() {
+    if (isEngineMissing()) throw EngineUnavailableException()
+}
+
 /**
  * Runs Stockfish as a UCI subprocess for every engine query in the app. Most calls start a fresh process and
  * always terminate it; all calls block the caller until the engine answers or its timeout fires.
@@ -151,7 +163,7 @@ data class BatchContinuationResult(
 @Service
 class StockfishService(
     val properties: StockfishProperties = StockfishProperties(),
-    private val processStarter: (List<String>) -> Process = { ProcessBuilder(it).start() },
+    val processStarter: (List<String>) -> Process = START_PROCESS,
     private val binaryDigestProvider: (() -> String)? = null,
     private val engineResponseTimeoutMs: Long = DEFAULT_ENGINE_RESPONSE_TIMEOUT_MS,
     private val processWaitMs: Long = DEFAULT_PROCESS_WAIT_MS,
@@ -175,6 +187,9 @@ class StockfishService(
 
     /** The engine binary resolved per [StockfishExecutableResolver.resolveExecutableFile]; `null` if not found. */
     fun resolveExecutable(): File? = resolveExecutableFile(stockfishPath)
+
+    /** Whether there is no engine file to start; starting one again cannot succeed until there is. */
+    fun isEngineMissing(): Boolean = processStarter === START_PROCESS && resolveExecutable() == null
 
     /**
      * Identity of the engine build, used to tag stored analyses: the injected digest if any, else the configured
@@ -1039,39 +1054,13 @@ class StockfishService(
         )
     }
 
-    private fun applyNextForcingMove(
-        board: Board,
-        uciMove: String,
-        appliedUci: MutableList<String>,
-        appliedSan: MutableList<String>,
-    ): Pair<TerminationReason, Boolean>? {
-        val move =
-            board.legalMoves().find { it.toString() == uciMove }
-                ?: return Pair(TerminationReason.PV_EXHAUSTED, false)
-
-        if (!isForcingMove(board, move)) {
-            return Pair(TerminationReason.QUIET_STOP, false)
-        }
-
-        val ml = MoveList(board.fen)
-        ml.add(move)
-        val san = ml.toSan().trim()
-
-        board.doMove(move)
-        appliedUci.add(uciMove)
-        appliedSan.add(san)
-
-        if (board.isMated || board.isDraw || board.isStaleMate) {
-            return Pair(TerminationReason.TERMINAL, true)
-        }
-        return null
-    }
-
     /**
      * Fixed UCI options and engine timeout, plus stateless helpers for UCI output parsing and engine-binary
      * identification that callers can use without a running engine.
      */
     companion object {
+        private val START_PROCESS: (List<String>) -> Process = { ProcessBuilder(it).start() }
+
         /** Engine `Threads` option sent on every launch path. */
         const val UCI_THREADS: Int = 1
 
@@ -1314,4 +1303,32 @@ private fun isForcingMove(
     val givesCheck = board.isKingAttacked
     board.undoMove()
     return givesCheck
+}
+
+private fun applyNextForcingMove(
+    board: Board,
+    uciMove: String,
+    appliedUci: MutableList<String>,
+    appliedSan: MutableList<String>,
+): Pair<TerminationReason, Boolean>? {
+    val move =
+        board.legalMoves().find { it.toString() == uciMove }
+            ?: return Pair(TerminationReason.PV_EXHAUSTED, false)
+
+    if (!isForcingMove(board, move)) {
+        return Pair(TerminationReason.QUIET_STOP, false)
+    }
+
+    val ml = MoveList(board.fen)
+    ml.add(move)
+    val san = ml.toSan().trim()
+
+    board.doMove(move)
+    appliedUci.add(uciMove)
+    appliedSan.add(san)
+
+    if (board.isMated || board.isDraw || board.isStaleMate) {
+        return Pair(TerminationReason.TERMINAL, true)
+    }
+    return null
 }

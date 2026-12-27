@@ -376,6 +376,18 @@ class DynamicContinuationCoordinator(
         }
     }
 
+    /** Blocks while there is no engine file, saying so once instead of failing position after position. */
+    private fun awaitEngine() {
+        if (!stockfishService.isEngineMissing()) return
+        logger.warn("The chess engine {} is missing; background preparation waits for it", stockfishPath)
+        workerIdle = true
+        try {
+            while (stockfishService.isEngineMissing() && !isShuttingDown) Thread.sleep(ENGINE_RECHECK_MS)
+        } finally {
+            workerIdle = false
+        }
+    }
+
     private fun processSingleQueueItem() {
         var wanted = precomputeQueue.poll() ?: refillAfterProgress()
         if (wanted == null && !verdictsDue()) {
@@ -452,6 +464,7 @@ class DynamicContinuationCoordinator(
      * Counts as idle for [destroy], whose interrupt ends the wait with an [InterruptedException].
      */
     private fun awaitIdleEngine() {
+        awaitEngine()
         val gate = concurrencyManager ?: return
         if (gate.isIdle()) return
         precomputeEngine.discard() // interactive work needs the process slots
@@ -852,6 +865,7 @@ class DynamicContinuationCoordinator(
         val SUPPORTED_DEPTHS = listOf(10, 12, 14, 16, 18, 20)
 
         private const val YIELD_POLL_MS = 250L
+        private const val ENGINE_RECHECK_MS = 10_000L
         private const val IDLE_POLL_MS = 2_000L
         private const val VERDICT_RECHECK_MS = 30_000L
 

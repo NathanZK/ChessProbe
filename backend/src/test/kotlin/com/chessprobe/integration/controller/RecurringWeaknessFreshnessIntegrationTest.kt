@@ -12,6 +12,7 @@ import com.chessprobe.service.clustering.PositionClusteringService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
@@ -439,6 +440,7 @@ class RecurringWeaknessFreshnessIntegrationTest : RecurringWeaknessApiFixture() 
     @Test
     fun `importing and analysing games keeps the clusters and starts no clustering or discovery`() {
         doAnswer { null }.whenever(engineAnalysisService).analyzePosition(any())
+        doReturn(false).whenever(stockfishService).isEngineMissing()
         val username = "imported${UUID.randomUUID().toString().take(8)}"
         val account = createTestAccount(username = username)
         val member = position()

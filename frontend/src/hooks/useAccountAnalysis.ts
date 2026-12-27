@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnalysisError, fetchAnalysisStatus, startAnalysis, type AccountAnalysis } from '@/services/api';
+import { startFailureMessage } from '@/hooks/useGameAnalysis';
 import { activeUsernameStore, readAnalysisToken, storeAnalysisToken } from '@/utils/browserStores';
 
 export const ANALYSIS_POLL_MS = 2000;
@@ -77,11 +78,6 @@ function viewOf(
   return { status: current.status, needsToken: current.needsToken, isStarting: mine.busy, startError: mine.error };
 }
 
-const startError = (error: unknown) =>
-  error instanceof AnalysisError && error.status === 409
-    ? 'An analysis is already running for this account.'
-    : "We couldn't start the analysis.";
-
 /**
  * The one reader and starter of the account's analysis. Pass an owned `accountId` when signed in, a `username` as a
  * guest, and neither to stay idle. The server is the only memory: it is read on every account and `refreshKey`
@@ -114,7 +110,7 @@ export function useAccountAnalysis(accountId?: string, username?: string, refres
       setStarted((count) => count + 1);
     } catch (error: unknown) {
       console.error('Error starting the analysis:', error);
-      setStarting({ key, busy: false, error: startError(error) });
+      setStarting({ key, busy: false, error: startFailureMessage(error) });
     } finally {
       startingRef.current.delete(key);
     }

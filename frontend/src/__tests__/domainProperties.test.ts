@@ -384,7 +384,7 @@ describe('Decision Timing & Formatters Properties (decisionTimingComparison.ts, 
 
           if (isValidAttempt && isValidDecision) {
             expect(typeof result).toBe('string');
-            expect(result).toMatch(/^Solved in \d+\.\d+s vs\. original game thinking time of \d+:[0-5]\d\.$/);
+            expect(result).toMatch(/^Solved in (?:\d+(?:\.\d)? s|\d+:[0-5]\d) vs\. original game thinking time of \d+:[0-5]\d\.$/);
           } else {
             expect(result).toBeUndefined();
           }

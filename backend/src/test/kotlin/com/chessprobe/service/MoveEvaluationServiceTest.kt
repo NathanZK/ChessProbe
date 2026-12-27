@@ -66,6 +66,20 @@ class MoveEvaluationServiceTest {
     }
 
     @Test
+    fun `a check typed without its sign is the engine's own move, not another one`() {
+        val fen = "2q3k1/p4pp1/4p2p/8/4NPP1/P4Q2/1b5P/7K b - - 0 1"
+        whenever(stockfishService.analyzeMultiPv(eq(fen), any(), eq(5))).thenReturn(
+            listOf(EngineCandidate(move = "Qc1+", score = EvalScore(cp = 595, mate = null))),
+        )
+
+        val result = moveEvaluationService.evaluateMove(fen, "Qc1")
+
+        assertEquals("Qc1+", result.move)
+        assertEquals(0.0, result.evalLoss)
+        verify(stockfishService, never()).evaluateSingleMove(any(), any(), any())
+    }
+
+    @Test
     fun `2 Exact user move within 0 80 is acceptable`() {
         whenever(stockfishService.analyzeMultiPv(eq(whiteFen), any(), eq(5))).thenReturn(
             listOf(

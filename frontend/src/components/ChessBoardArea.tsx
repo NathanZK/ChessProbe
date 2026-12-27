@@ -17,6 +17,7 @@ import {
   createChessGameAtPosition,
 } from '@/utils/chessGame';
 import { illegalMoveReason } from '@/utils/illegalMove';
+import { PromotionChoice, type PromotionPiece } from './PromotionChoice';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
 import { judgeMove, missesForcedMate, moveVerdictMessage, type MoveVerdict } from '@/utils/moveJudgement';
@@ -68,6 +69,8 @@ interface ChessBoardAreaProps {
   ) => void;
   onPreviousPuzzle?: () => void;
   onNextPuzzle?: () => void;
+  /** A position shown in place of the board's own, which waits unchanged and takes no move meanwhile. */
+  previewFen?: string;
   nextLabel?: string;
   /** Previous / Next Move have stepped the board to `fen`. */
   onUndo?: (fen: string) => void;
@@ -124,6 +127,7 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
   onMoveAttempt,
   onPreviousPuzzle,
   onNextPuzzle,
+  previewFen,
   nextLabel,
   onUndo,
   onRedo,
@@ -181,6 +185,8 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
   const pendingEvaluationsRef = useRef(0);
   // Said only of the position it was tried on: every move, reset and new puzzle sets another `game`.
   const [illegal, setIllegal] = useState<{ game: Chess; reason: string } | null>(null);
+  /** A pawn move to the last rank, waiting for its piece; dropped with the position it was made on. */
+  const [promoting, setPromoting] = useState<{ game: Chess; from: string; to: string } | null>(null);
 
   // Commit-phase mirror of the board position used by the stale-evaluation guard
   useEffect(() => {
@@ -381,7 +387,7 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
 
 
 
-  const isInputLocked = isLocked && !isExplorationActive;
+  const isInputLocked = (isLocked && !isExplorationActive) || previewFen !== undefined;
 
   const isUserTurn = (fen: string) => (fen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE') === playerColor;
 
@@ -392,19 +398,28 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
     || (explorationPlayMode === 'CHESSPROBE' && !isUserTurn(game.fen()))
   );
 
-  const handlePieceDrop = (sourceSquare: string, targetSquare: string): boolean => {
+  /** Whether the move brings a pawn to the last rank, where the player says what it becomes. */
+  const isPromotion = (from: string, to: string) =>
+    game.get(from as Square)?.type === 'p' && (to[1] === '8' || to[1] === '1');
+
+  const handlePieceDrop = (sourceSquare: string, targetSquare: string, promotion?: PromotionPiece): boolean => {
     if (blindfoldMode || isMoveEvaluationPending) return false;
     if (isInputLocked || refusesMoves) return false;
     if (historyIndex === 0 && !initialDecisionEnabled) return false;
     const reason = illegalMoveReason(game, sourceSquare, targetSquare);
     setIllegal(reason ? { game, reason } : null);
     if (reason) return false;
+    if (isPromotion(sourceSquare, targetSquare) && !promotion) {
+      setPromoting({ game, from: sourceSquare, to: targetSquare });
+      return false;
+    }
+    setPromoting(null);
     try {
       const gameCopy = cloneChessGameWithHistory(game);
       const move = gameCopy.move({
         from: sourceSquare,
         to: targetSquare,
-        promotion: 'q',
+        promotion,
       });
 
       if (!move) return false; // Illegal chess move
@@ -667,7 +682,8 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
 
     // Clicking another of your own pieces selects it; it is no attempt to move there.
     const selectsOwn = game.get(square as Square)?.color === game.turn();
-    const success = !selectsOwn && handlePieceDrop(moveFromSquare, square);
+    const legal = !selectsOwn && !illegalMoveReason(game, moveFromSquare, square);
+    const success = !selectsOwn && (handlePieceDrop(moveFromSquare, square) || (legal && isPromotion(moveFromSquare, square)));
     setMoveFromSquare(null);
     if (!success && piece) {
       setMoveFromSquare(square);
@@ -690,11 +706,17 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
           </p>
         </div>
       )}
+      {promoting?.game === game && !blindfoldMode && (
+        <PromotionChoice
+          onChoose={(piece) => handlePieceDrop(promoting.from, promoting.to, piece)}
+          onCancel={() => setPromoting(null)}
+        />
+      )}
       <ChessBoardView
-        fen={blindfoldMode ? EMPTY_BOARD_FEN : game.fen()}
+        fen={blindfoldMode ? EMPTY_BOARD_FEN : (previewFen ?? game.fen())}
         boardOrientation={orientation}
         allowDragging={!blindfoldMode && !isMoveEvaluationPending && !isInputLocked && !refusesMoves}
-        customSquareStyles={blindfoldMode ? {} : customSquareStyles}
+        customSquareStyles={blindfoldMode || previewFen ? {} : customSquareStyles}
         animationDurationInMs={200}
         onSquareClick={handleSquareClick}
         onPieceDrop={({ sourceSquare, targetSquare }) => {

@@ -13,10 +13,10 @@ import { APP_EXECUTABLE, expect, expectNoProcesses, installRoot, test } from './
  */
 
 type Status = { ready: boolean; engine: { available: boolean; message: string | null } };
-type AnalysisStatus = { state: string; positionsAnalysed?: number };
+type AnalysisStatus = { state: string };
 type GameAnalysis = { analysisStatus: string; movesAnalysed: number };
 
-test('engine missing: the application opens and says the engine could not be started, and an analysis ends instead of hanging', async ({ desktop }) => {
+test('engine missing: the application opens and says the engine could not be started, and an analysis is refused with the reason', async ({ desktop }) => {
   if (desktop.running) await desktop.quit();
   const work = desktop.temporaryDir('noengine');
   const root = installRoot(APP_EXECUTABLE);
@@ -50,21 +50,18 @@ test('engine missing: the application opens and says the engine could not be sta
     // 2. What needs no engine still works: the games are imported.
     await prepare(page, 'imported');
 
-    // 3. "Analyze my games" does not stay "Analysing…": it ends in the agreed stopped state (flowchart 2.5,
-    //    "Stopped"), with nothing analysed, under the standing notice.
+    // 3. "Analyze my games" is refused at once and says why; there is nothing to try again without an engine (#980).
+    const refusal = page.getByText('The chess engine is not available, so nothing can be analysed.');
     await page.goto('/#weakness-analysis', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Analyze my games' }).click();
-    const accountId = (await read<{ id: string }[]>(page, '/accounts'))[0].id;
-    const accountAnalysis = () => read<AnalysisStatus>(page, `/analysis/status?accountId=${accountId}`);
-    await expect.poll(async () => (await accountAnalysis()).state, { message: 'the account analysis ends', timeout: 120_000 }).toBe('STOPPED');
-    expect((await accountAnalysis()).positionsAnalysed, 'positions analysed without an engine').toBe(0);
-    await expect(page.getByText('Analysis stopped.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+    await expect(refusal).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Analyze my games' })).toHaveCount(0);
     await expect(page.getByText(/Analysing your games…/)).toHaveCount(0);
+    const accountId = (await read<{ id: string }[]>(page, '/accounts'))[0].id;
+    expect((await read<AnalysisStatus>(page, `/analysis/status?accountId=${accountId}`)).state).toBe('NOT_ANALYSED');
     await expect(notice).toBeVisible();
 
-    // 4. Analysing one game does not hang either: the game goes back to "Not analysed yet" with nothing analysed.
-    //    The page says nothing of its own about why; the standing notice is the only explanation.
+    // 4. Analysing one game is refused the same way: nothing is analysed and it stays unanalysed.
     await page.goto('/#game-analysis', { waitUntil: 'domcontentloaded' });
     const listed = await read<{ content: { id: string }[] }>(page, `/games?accountId=${accountId}&page=0&size=50&sort=playedAt,desc`);
     await page.locator('[data-testid="board-card"]').first().getByRole('button', { name: 'Analyze', exact: true }).click();
@@ -72,8 +69,7 @@ test('engine missing: the application opens and says the engine could not be sta
     await expect(page.getByRole('status').filter({ hasText: /^Analysing your game…/ })).toHaveCount(0, { timeout: 120_000 });
     await expect.poll(async () => (await gameAnalysis()).analysisStatus, { message: 'the game analysis ends', timeout: 120_000 }).toBe('NOT_ANALYZED');
     expect((await gameAnalysis()).movesAnalysed, 'moves analysed without an engine').toBe(0);
-    await expect(page.getByText('Not analysed yet')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Analyze', exact: true })).toBeVisible();
+    await expect(refusal).toBeVisible();
     await expect(notice).toBeVisible();
 
     await desktop.quit(10_000);

@@ -16,6 +16,7 @@ import { useSimilarPositions, type SimilarMemory, type SimilarPositions } from '
 import type { AnalyzedPly, GameAnalysisResponse, SimilarPositionResult } from '@/services/api';
 import { similarPrefsStore, type GameAnalysisReturnSnapshot } from '@/utils/browserStores';
 import { applyMove, toWhitePerspective } from '@/utils/chessMove';
+import { endedEval } from '@/utils/gameEnding';
 import { costliestPlies, gameLink, userSide } from '@/utils/gameAnalysisFilters';
 import { classifyEvaluationLoss, EVALUATION_LOSS_LOWER_BOUNDS_PAWNS } from '@/utils/severityNames';
 
@@ -160,14 +161,15 @@ function AnalysisBoard({ ply, side, noun, canStep, onStep, showBest, onToggleBes
 }) {
   const [flipped, setFlipped] = useState(false);
   const played = ply ? applyMove(ply.preMoveFen, ply.movePlayed) : null;
-  const best = ply?.bestMove && showBest ? applyMove(ply.preMoveFen, ply.bestMove) : null;
+  const best = ply?.bestMove && showBest && ply.bestMove !== ply.movePlayed ? applyMove(ply.preMoveFen, ply.bestMove) : null;
   return (
     <>
       <div className={BOARD_CONTAINER_CLASS}>
         <MoveBoard
-          fen={played?.fen ?? ply?.preMoveFen ?? START_FEN}
+          // The better move starts from the position before the one played, so its arrow belongs there.
+          fen={(best ? null : played?.fen) ?? ply?.preMoveFen ?? START_FEN}
           orientation={(side === 'BLACK') !== flipped ? 'black' : 'white'}
-          move={played}
+          move={best ? null : played}
           band={ply ? classifyEvaluationLoss(ply.evalLoss) : null}
           arrow={best}
         />
@@ -197,6 +199,8 @@ function AnalysisBoard({ ply, side, noun, canStep, onStep, showBest, onToggleBes
 }
 
 function PlyEvalBar({ ply }: { ply: AnalyzedPly | null }) {
+  const ended = ply && endedEval(applyMove(ply.preMoveFen, ply.movePlayed)?.fen ?? '');
+  if (typeof ended === 'number') return <EvalBar evalCp={ended} />;
   const evalCp = ply?.evalCp;
   const unknown = evalCp === null || evalCp === undefined;
   return <EvalBar evalCp={unknown ? 0 : toWhitePerspective(evalCp, ply?.playerColor ?? 'WHITE')} isUnknown={unknown} />;

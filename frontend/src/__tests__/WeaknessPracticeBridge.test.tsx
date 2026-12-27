@@ -128,7 +128,7 @@ describe('Practising a weakness from the Library', () => {
   it('starts the queue at the variation practised and remembers the open dialog', async () => {
     vi.mocked(api.fetchPuzzles).mockResolvedValue(QUEUE);
     await practiseVariation('pos-2');
-    await waitFor(() => expect(onSelectPractice).toHaveBeenCalledWith(QUEUE[1], QUEUE, { practisedClusterId: 'cluster-uuid-1', openClusterId: 'cluster-uuid-1' }));
+    await waitFor(() => expect(onSelectPractice).toHaveBeenCalledWith(QUEUE[1], QUEUE, expect.objectContaining({ practisedClusterId: 'cluster-uuid-1', openClusterId: 'cluster-uuid-1' })));
   });
 
   it('says in the dialog that a variation missing from the queue cannot be practised', async () => {

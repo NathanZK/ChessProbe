@@ -288,6 +288,7 @@ reported as 0.0).
 | Method and path | Controller inputs and execution/data path | Response | Access boundary |
 |---|---|---|---|
 | `GET /api/puzzles/continuation` | `PuzzleController`; required `fen`; optional `mode` (default and only value `ENGINE`) → `ContinuationService` → `EngineMoveProvider`/Stockfish. | 200 `ContinuationResponse`, 404 when no candidates exist, or 503 `ENGINE_BUSY` with `Retry-After: 5` when no engine process slot was free. | No principal; GET is CSRF-exempt. |
+| `GET /api/puzzles/explain-mistake` | `PuzzleController`; required `fen` and `move` → `MistakeExplanationService` searches before and after the move at depths 16 and 20; `MistakeExplainer` (pure rules over the lines, no model) names an idea only when both depths agree. | 200 `MistakeExplanationResponse`, empty when unsure; invalid FEN/move maps to 400; 503 without an engine or a free process slot. | No principal; GET is CSRF-exempt. Nothing is stored. |
 | `GET /api/puzzles/evaluate-move` | `PuzzleController`; required `fen` and `move` → `MoveEvaluationService` validates position/move, reads stored analysis, else calls Stockfish. | 200 `MoveEvaluationResponse`; invalid FEN/move maps to 400; 503 `ENGINE_BUSY` with `Retry-After: 5` when no engine process slot was free. | No principal; GET is CSRF-exempt. |
 
 See [puzzle continuation architecture](puzzle-continuation.md) for the

@@ -242,4 +242,11 @@ class GlobalExceptionHandler {
         ResponseEntity
             .status(HttpStatus.CONFLICT)
             .body(ErrorResponse(error = "ANALYSIS_ALREADY_RUNNING", details = listOf(requireNotNull(ex.message))))
+
+    /** 503 `ENGINE_UNAVAILABLE` when an analysis is asked for and there is no engine to run it. */
+    @ExceptionHandler(com.chessprobe.service.EngineUnavailableException::class)
+    fun handleEngineUnavailable(ex: com.chessprobe.service.EngineUnavailableException): ResponseEntity<ErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .body(ErrorResponse(error = "ENGINE_UNAVAILABLE", details = listOf(requireNotNull(ex.message))))
 }

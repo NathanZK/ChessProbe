@@ -546,7 +546,8 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
       candidates: [
         { move: 'a6', resultingFen: 'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', providerType: 'ENGINE', evalLoss: 0.15 },
         { move: 'Nf6', resultingFen: 'r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 4', providerType: 'ENGINE', evalLoss: 0.18 },
-        { move: 'd6', resultingFen: 'some-fen', providerType: 'ENGINE', evalLoss: 0.25 } // > 0.20, should be filtered out
+        { move: 'd6', resultingFen: 'some-fen', providerType: 'ENGINE', evalLoss: 0.25 }, // > 0.20, should be filtered out
+        { move: 'h6', resultingFen: 'another-fen', providerType: 'ENGINE', evalLoss: null }, // no loss is not no loss of value
       ],
     });
 
@@ -567,7 +568,7 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
 
     // 3. Candidates target is displayed
     await waitFor(() => {
-      expect(screen.getByText(/Find \d strong candidate/i)).toBeInTheDocument();
+      expect(screen.getByText('Find 2 strong candidate moves.')).toBeInTheDocument();
     });
 
     // 4. SAN input is displayed
@@ -605,6 +606,14 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
       expect(screen.getByText(/d6 — not strong enough/)).toBeInTheDocument();
       // 12. Duplicate a6 only listed once (by relying on it not crashing or showing 2/2)
     });
+
+    // A move the engine gave no score is not strong, whatever loss comes with it.
+    vi.mocked(api.evaluateMove).mockImplementation(async (fen, move) => (
+      { fen, move, bestMove: 'a6', bestEvalCp: 80, evalCp: null, evalLoss: 0, maxEvalLoss: 0.8, threshold: 0.8, acceptable: true }
+    ));
+    fireEvent.change(input, { target: { value: 'a6, b6' } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit Candidates/i }));
+    expect(await screen.findByText(/b6 — not strong enough/)).toBeInTheDocument();
 
     // 13. Engine candidate moves are not exposed (Nf6 should not be visible)
     expect(screen.queryByText(/Nf6/)).not.toBeInTheDocument();

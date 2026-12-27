@@ -42,15 +42,17 @@ export async function fetchClusterPositionPages(
   options: { accountId?: string },
   from: number,
   to: number
-): Promise<{ positions: ClusterMemberPosition[]; total: number; hasNext: boolean }> {
+): Promise<{ positions: ClusterMemberPosition[]; total: number; hasNext: boolean; withdrawn: string[] }> {
   const positions: ClusterMemberPosition[] = [];
   let total = 0;
   let hasNext = true;
+  let withdrawn: string[] = [];
   for (let page = from; page < to && hasNext; page++) {
     const data = await getClusterPositions(clusterId, { ...options, size: BOARD_BATCH, page });
     const batch = data.positions || [];
     hasNext = Boolean(data.hasNext);
     positions.push(...batch);
+    withdrawn = data.withdrawnPositionIds ?? [];
     total = data.totalElements ?? positions.length;
     if (hasNext && batch.length === 0) {
       throw new Error('Inconsistent pagination metadata: empty page received with hasNext=true');
@@ -61,5 +63,5 @@ export async function fetchClusterPositionPages(
       throw new Error(`Incomplete playlist: retrieved ${retrieved} of ${total} positions`);
     }
   }
-  return { positions, total, hasNext };
+  return { positions, total, hasNext, withdrawn };
 }

@@ -51,6 +51,7 @@ class GameAnalysisService(
     private val guestTokens: GuestAnalysisTokens,
     private val accountOwnershipService: AccountOwnershipService,
     private val transactionTemplate: TransactionTemplate,
+    private val stockfishService: StockfishService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -79,6 +80,7 @@ class GameAnalysisService(
      * Reports [GameAnalysisStart.busy], recording nothing, when the account has no job, plies are left and no engine
      * permit is free. A guest names the account in [request]: [IllegalArgumentException] without a username, 404 when
      * the game belongs to another account, [AnalysisAlreadyRunningException] see [GuestAnalysisTokens.admit].
+     * [EngineUnavailableException] when plies are left and there is no engine.
      */
     fun start(
         gameId: UUID,
@@ -95,6 +97,7 @@ class GameAnalysisService(
             val keys = queue.keys(account.id)
             val evaluated = gameReviewReader.evaluate(plies)
             val missing = plies.filterNot { it in evaluated }
+            if (missing.isNotEmpty()) stockfishService.requireEngine()
             if (keys.isEmpty() && missing.isNotEmpty() && !queue.hasCapacity()) {
                 val mayRead = principal != null || guestTokens.matches(account.id, guestToken)
                 GameAnalysisStart(true, describe(gameId, account, mayRead))
