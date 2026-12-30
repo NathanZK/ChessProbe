@@ -70,17 +70,19 @@ data class OrderedCandidate(
  * A selected position and the account's mistakes in it.
  *
  * @property candidate the position and what ordered it.
- * @property occurrences the account's qualifying times there; never empty.
+ * @property occurrences the account's qualifying times there, only those with a mistake when [mistake]; never empty.
+ * @property mistake whether [occurrences] are mistakes.
  */
 data class DynamicMatch(
     val candidate: OrderedCandidate,
     val occurrences: List<PositionOccurrence>,
+    val mistake: Boolean,
 )
 
 /**
  * Result of [DynamicCandidateRanking.select].
  *
- * @property matches best first.
+ * @property matches those with a mistake first, each group best first.
  * @property mistakePositionsInCorpus ranked positions the account has a mistake in.
  * @property fallbackReason why the shortlist kept its first-stage order; `null` when it did not need to.
  * @property queryStatus the query search status to report.
@@ -95,11 +97,11 @@ data class DynamicSelection(
 )
 
 /**
- * Second half of a dynamic similarity search: reranks the best ranked positions with deeper lines, then keeps those
- * where the account made a mistake.
+ * Second half of a dynamic similarity search: reranks the best ranked positions with deeper lines, then puts those
+ * where the account made a mistake first.
  *
  * The shortlist is reranked unfiltered, because the rerank scores depend on the pool they are computed over. The
- * mistake filter comes last and reads the preparation verdicts, never the deeper analysis.
+ * mistakes come last and are those of the preparation verdicts, less the ones a deeper analysis withdrew.
  */
 @Component
 class DynamicCandidateRanking(
@@ -113,23 +115,18 @@ class DynamicCandidateRanking(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * Walks [ranking] (the whole ranked corpus, best first), with its shortlist reranked, until
-     * [DynamicSelectionRequest.limit] positions hold a mistake. No engine runs when none of them does.
+     * Walks [ranking] (the whole ranked corpus, best first), with its shortlist reranked, for the positions that hold a
+     * mistake, and fills what is left of [DynamicSelectionRequest.limit] with the others. No engine runs when none holds one.
      */
     fun select(
         request: DynamicSelectionRequest,
         ranking: List<ScoredCandidate>,
     ): DynamicSelection {
-        val mistakes =
-            verdictRepository
-                .findPlayedMistakes(
-                    request.accountId,
-                    request.playerColor,
-                    request.configHash,
-                    EvaluationLossPolicy.THRESHOLD_INACCURACY,
-                ).groupBy({ it.positionId }, { it.move })
+        val mistakes = playedMistakes(request.accountId, request.playerColor, request.configHash, request.preparationDepth)
         val mistakePositions = ranking.count { it.positionId in mistakes }
-        if (mistakePositions == 0) return DynamicSelection(emptyList(), 0)
+        if (mistakePositions == 0) {
+            return DynamicSelection(walk(request, ranking.map { it.inFirstStageOrder(request, SearchStatus.COMPLETED) }, mistakes), 0)
+        }
 
         val shortlist = ranking.take(request.shortlistSize)
         val reranked = rerank(request, shortlist)
@@ -143,6 +140,18 @@ class DynamicCandidateRanking(
         )
     }
 
+    /** The moves account [accountId] played as [playerColor] that count as mistakes, by position. */
+    fun playedMistakes(
+        accountId: UUID,
+        playerColor: String,
+        configHash: String,
+        preparationDepth: Int,
+    ): Map<UUID, Set<String>> =
+        verdictRepository
+            .findPlayedMistakes(accountId, playerColor, configHash, EvaluationLossPolicy.THRESHOLD_INACCURACY, preparationDepth)
+            .groupBy({ it.positionId }, { it.move })
+            .mapValues { it.value.toSet() }
+
     private data class Rerank(
         val ordered: List<OrderedCandidate>,
         val fallbackReason: String? = null,
@@ -150,33 +159,48 @@ class DynamicCandidateRanking(
         val engineCompletedCount: Int = 0,
     )
 
+    /** The times a mistake was made first, then the clean times of the other positions, while a game's share allows. */
     private fun walk(
         request: DynamicSelectionRequest,
         ordered: List<OrderedCandidate>,
-        mistakes: Map<UUID, List<String>>,
+        mistakes: Map<UUID, Set<String>>,
     ): List<DynamicMatch> {
         val cap = PerGameCap(request.maxPositionsPerGame)
-        return ordered
-            .asSequence()
-            .filter { it.positionId in mistakes }
-            .chunked(OCCURRENCE_CHUNK)
-            .flatMap { chunk ->
-                val occurrences =
-                    occurrenceRepository
-                        .findAllByChessAccountIdAndPositionIdIn(request.accountId, chunk.map { it.positionId })
-                        .groupBy { it.position.id }
-                chunk.asSequence().mapNotNull { candidate ->
-                    val own =
-                        occurrences[candidate.positionId].orEmpty().filter {
-                            it.game.id != request.excludeGameId &&
-                                it.playerColor.equals(request.playerColor, ignoreCase = true) &&
-                                it.movePlayed in mistakes.getValue(candidate.positionId)
-                        }
-                    if (own.isEmpty()) null else cap.take(own)?.let { DynamicMatch(candidate, it) }
-                }
-            }.take(request.limit)
-            .toList()
+        val wrong = { occ: PositionOccurrence -> occ.movePlayed in mistakes[occ.position.id].orEmpty() }
+        val withMistake =
+            matches(request, ordered.filter { it.positionId in mistakes }) { cap.take(it.filter(wrong)) }
+                .map { (candidate, occurrences) -> DynamicMatch(candidate, occurrences, mistake = true) }
+                .take(request.limit)
+                .toList()
+        val listed = withMistake.mapTo(mutableSetOf()) { it.candidate.positionId }
+        val others =
+            matches(request, ordered.filter { it.positionId !in listed }) { cap.take(it.filterNot(wrong)) }
+                .map { (candidate, occurrences) -> DynamicMatch(candidate, occurrences, mistake = false) }
+                .take(request.limit - withMistake.size)
+        return withMistake + others
     }
+
+    /** Those of [candidates] with qualifying times that [select] keeps, read chunk by chunk as they are asked for. */
+    private fun matches(
+        request: DynamicSelectionRequest,
+        candidates: List<OrderedCandidate>,
+        select: (List<PositionOccurrence>) -> List<PositionOccurrence>?,
+    ): Sequence<Pair<OrderedCandidate, List<PositionOccurrence>>> =
+        candidates.asSequence().chunked(OCCURRENCE_CHUNK).flatMap { chunk ->
+            val occurrences =
+                occurrenceRepository
+                    .findAllByChessAccountIdAndPositionIdIn(request.accountId, chunk.map { it.positionId })
+                    .groupBy { it.position.id }
+            chunk.asSequence().mapNotNull { candidate ->
+                val own =
+                    occurrences[candidate.positionId].orEmpty().filter {
+                        it.game.id != request.excludeGameId &&
+                            it.playerColor.equals(request.playerColor, ignoreCase = true) &&
+                            it.movePlayed.isNotBlank()
+                    }
+                select(own)?.takeIf { it.isNotEmpty() }?.let { candidate to it }
+            }
+        }
 
     private fun rerank(
         request: DynamicSelectionRequest,
@@ -233,7 +257,8 @@ class DynamicCandidateRanking(
                 canonicalFen = it.canonicalFen,
                 score = it.dynamicScore,
                 status = it.continuationResult.status,
-                achievedDepth = it.continuationResult.achievedDepth,
+                // A search that failed or was cut short leaves the preparation's line as the deepest one there is.
+                achievedDepth = maxOf(it.continuationResult.achievedDepth, request.preparationDepth),
                 principalVariations = it.continuationResult.principalVariations,
             )
         }

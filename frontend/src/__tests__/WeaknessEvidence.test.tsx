@@ -32,7 +32,7 @@ const FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const cluster = (patch: Partial<api.RecurringWeaknessResponse> = {}): api.RecurringWeaknessResponse => ({
   clusterId: 'c1', clusterType: 'STRUCTURAL', representativeFen: FEN, memberPositionCount: 20, totalOccurrences: 30,
   distinctGamesCount: 8, classification: 'RECURRING_WEAKNESS', mistakePositionCount: 12, playedWellPositionCount: 4,
-  unevaluatedPositionCount: 3, pendingPositionCount: 0, mistakeGamesCount: 5, mistakePositionPercentage: 75,
+  unevaluatedPositionCount: 4, pendingPositionCount: 0, mistakeGamesCount: 5, mistakePositionPercentage: 75,
   mistakeCount: 14, rates: null, evaluatedOccurrences: 20, unevaluatedOccurrences: 10,
   evalLossDistribution: {}, evalLossPercentages: { NO_CONCERN: 25, BLUNDER: 75 }, meanMistakeLoss: 1.2,
   criticality: 'BLUNDER', timeControlDecisionStats: [], playablePositionCount: 1,
@@ -75,8 +75,8 @@ describe('cards', () => {
     open();
     const confirmed = within(await card('c1'));
     expect(confirmed.getByText('12 mistake positions')).toBeInTheDocument();
-    expect(confirmed.getByText('75% of 16 checked positions, with mistakes in 5 games')).toBeInTheDocument();
-    expect(confirmed.getByText('3 not checked')).toBeInTheDocument();
+    expect(confirmed.getByText('Mistakes in 75% of the 16 positions checked, from 5 games')).toBeInTheDocument();
+    expect(confirmed.getByText('16 of 20 positions checked; the engine could not score the moves in 4.')).toBeInTheDocument();
     expect(confirmed.getByRole('button', { name: 'Practice' })).toBeEnabled();
   });
 
@@ -359,7 +359,7 @@ describe('variations', () => {
     vi.mocked(api.analyzePosition).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const dialog = await variations();
     expect(dialog.getByText('Structural weakness 1: 12 mistake positions')).toBeInTheDocument();
-    expect(dialog.getByText('Hidden: 4 played well, 3 not checked.')).toBeInTheDocument();
+    expect(dialog.getByText('Hidden: 4 played well, 4 the engine could not score.')).toBeInTheDocument();
     expect(await dialog.findByText('1 mistake in 1 checked game')).toBeInTheDocument();
     expect(dialog.getByText('Also stands for 2 near-identical positions from the same games.')).toBeInTheDocument();
 
@@ -464,7 +464,7 @@ describe('practice', () => {
         feedback={{ status: 'HISTORICAL_MISTAKE', lastMove: 'a3', historicalInfo: { timesPlayed: 2, averageLoss: 1 } }}
       />
     );
-    expect(screen.getByText(/You have played it before; look for a better one\./)).toBeInTheDocument();
+    expect(screen.getByText(/Look for a better one\./)).toBeInTheDocument();
     expect(screen.queryByText('e4')).not.toBeInTheDocument();
   });
 });

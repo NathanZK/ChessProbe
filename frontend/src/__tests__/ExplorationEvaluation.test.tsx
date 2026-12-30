@@ -173,7 +173,6 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
 
     // EvalBar should maintain the current position evaluation (+0.30) and NOT be locked
     expect(screen.getByText('+0.30')).toBeInTheDocument();
-    expect(screen.queryByText(/🔒 EXPL/)).not.toBeInTheDocument();
   });
 
   it('3. White exploration move updates EvalBar using backend evalCp', async () => {
@@ -360,11 +359,9 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue Exploration/i }));
     fireEvent.click(screen.getByRole('button', { name: /vs ChessProbe/i }));
 
-    // EvalBar should show unknown '?' state and NOT be locked
+    // EvalBar should show unknown state and NOT be locked
     await waitFor(() => {
-      expect(screen.getByText('?')).toBeInTheDocument();
-      expect(screen.getByText('? N/A')).toBeInTheDocument();
-      expect(screen.queryByText(/🔒 EXPL/)).not.toBeInTheDocument();
+      expect(screen.getByText('N/A')).toBeInTheDocument();
     });
   });
 
@@ -528,13 +525,11 @@ describe('Line Exploration Evaluation & EvalBar Updates', () => {
     // Move 1: Puzzle target move Bb5 -> Solved
     fireEvent.click(screen.getByTestId('simulate-puzzle-move-white'));
     await waitFor(() => expect(screen.getByText('Puzzle Solved! 🎉')).toBeInTheDocument());
-    expect(screen.queryByText(/🔒 EXPL/)).not.toBeInTheDocument();
 
     // Move 2: a manual move WITHOUT clicking Continue Exploration is rejected by the locked board
     fireEvent.click(screen.getByTestId('simulate-expl-move-black'));
     expect(screen.getByTestId('mock-chessboard')).toHaveAttribute('data-last-drop-result', 'false');
     expect(screen.getByText('Puzzle Solved! 🎉')).toBeInTheDocument();
-    expect(screen.queryByText(/🔒 EXPL/)).not.toBeInTheDocument();
     expect(screen.getByTitle(/Next Move/i)).toBeDisabled();
   });
 

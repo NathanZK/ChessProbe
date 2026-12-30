@@ -1,5 +1,8 @@
 package com.chessprobe.service.similarity
 
+import com.chessprobe.benchmark.retrieval.BenchmarkDataset
+import com.chessprobe.benchmark.retrieval.CorpusPosition
+import com.chessprobe.benchmark.retrieval.ReferenceLine
 import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.EngineAnalysis
 import com.chessprobe.domain.Position
@@ -34,6 +37,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 import java.util.UUID
 
 class PositionSimilarityServiceDynamicTest {
@@ -59,7 +63,7 @@ class PositionSimilarityServiceDynamicTest {
         posId: UUID,
         vararg moves: String,
     ) {
-        whenever(verdictRepository.findPlayedMistakes(eq(account.id), any(), any(), any()))
+        whenever(verdictRepository.findPlayedMistakes(eq(account.id), any(), any(), any(), any()))
             .thenReturn(moves.map { PlayedMistake(posId, it) })
     }
 
@@ -103,6 +107,63 @@ class PositionSimilarityServiceDynamicTest {
                 .map { it.playedMove },
         )
         assertEquals(5, result.results.single().timesReached, "every time the position was reached, not only the mistakes")
+    }
+
+    /** F227: 20,798 of 21,105 positions "had a similar line" because one shared token, such as a pawn move, was enough. */
+    @Test
+    fun `only lines that share at least half of what sets the reported one apart are similar`() {
+        val reported = "rnbq1rk1/1pb2ppp/2p1pn2/p1Pp4/1P1P4/2NBPN2/P4PPP/R1BQ1RK1 b - - 0 2"
+        val line = "a5b4 c3a4 b8d7 a1b1 e6e5 d4e5 f6e4 b1b4 d7c5 a4c5 e4c5".split(" ")
+        val tokens = dynamicScorer.extractDynamicTokens(reported, line)
+        whenever(queryResolver.resolve(reported)).thenReturn(QueryTokens(tokens, line, 10, QueryTokensSource.STORED))
+        // 10,000 public Lichess positions with their engine lines.
+        val dir = File(checkNotNull(javaClass.getResource("/retrieval-benchmark/main")).toURI())
+        val lines = BenchmarkDataset.readJsonlGz<ReferenceLine>(File(dir, BenchmarkDataset.DEPTH16)).associateBy { it.id }
+        val corpus =
+            BenchmarkDataset.readJsonlGz<CorpusPosition>(File(dir, BenchmarkDataset.POSITIONS)).map {
+                PositionDocument(
+                    positionId = it.id,
+                    fen = it.fen,
+                    canonicalFen = it.fen,
+                    sideToMove = it.side,
+                    terms = lines.getValue(it.id).tokens,
+                )
+            }
+        whenever(personalDynamicCorpusProvider.loadPersonalDynamicPositions(account)).thenReturn(corpus)
+        val sharesAToken = corpus.count { doc -> doc.sideToMove == "b" && doc.terms.keys.any { it in tokens } }
+        assertEquals(4943, sharesAToken, "of 4,975 with Black to move")
+
+        val strong =
+            listOf(
+                // ...e5, dxe5 Nxe5, Nxe5 dxe5 and ...Nxd5: the same central break and knight recaptures.
+                "rnbqk2r/ppppp1bp/5np1/5p2/3P4/2NBPN2/PPP2PPP/R1BQK2R b KQkq -",
+                // ...Ngxf6, ...e5, dxe5 Nxe5, Nxe5 Rxe5.
+                "r2qk1nr/ppbn2pp/2p1pP2/3p1b2/3P1B2/1NP2N2/PP3PPP/R2QKB1R b KQkq -",
+            )
+        val weak =
+            listOf(
+                // A queen ending of checks: shares pawn and queen moves only.
+                "8/k1q5/3p4/pQ1Bp3/3pP3/P2P2P1/1PP2PK1/8 b - -",
+                // A queen taking pawns: shares captures of pawns.
+                "3q1rk1/1p3ppp/p2pb3/8/4PP2/3P2Q1/P5PP/2K4R b - -",
+                // One knight capture on d5, then kingside pawns.
+                "r2q1rk1/ppp2ppp/1n6/3P4/8/1PNP1N2/P4QPP/R1B3K1 b - -",
+            )
+        val ids = corpus.associate { it.canonicalFen to it.positionId }
+        whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(eq(account.id), any())).thenAnswer { call ->
+            val asked = call.getArgument<Collection<UUID>>(1)
+            (strong + weak).filter { ids.getValue(it) in asked }.map { fen ->
+                createTestOccurrence(account, createTestGame(account), ids.getValue(fen), fen, "BLACK", "Kh8", 1)
+            }
+        }
+        // A mistake does not bring an unrelated position in.
+        mistakes(ids.getValue(weak.first()), "Kh8")
+
+        val result = service.findSimilarPositions(queryFen = reported, account = account, mode = SimilarityRetrievalMode.DYNAMIC)
+
+        assertEquals(270, result.corpusSize)
+        assertEquals(0, result.mistakePositionsInCorpus)
+        assertEquals(strong, result.results.map { it.canonicalFen })
     }
 
     @Test

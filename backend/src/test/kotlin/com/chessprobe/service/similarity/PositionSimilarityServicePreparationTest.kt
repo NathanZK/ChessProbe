@@ -133,7 +133,7 @@ class PositionSimilarityServicePreparationTest {
                 candidates.size,
             )
         }
-        whenever(verdictRepository.findPlayedMistakes(eq(account.id), any(), any(), any()))
+        whenever(verdictRepository.findPlayedMistakes(eq(account.id), any(), any(), any(), any()))
             .thenReturn(listOf(PlayedMistake(preparedId, "e4")))
         val running = PreparationProgress(PreparationState.RUNNING, 1, 2)
         whenever(preparationService.progress(account.id)).thenReturn(running)

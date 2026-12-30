@@ -322,7 +322,7 @@ test.describe('Journey J01: Weakness Library', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // The rate is the weakness's own, over its checked positions, and never the position's.
     const { mistakePositionPercentage, checkedPositionCount } = STRUCTURAL_PUZZLE.weakness;
-    await expect(page.getByText(`${Math.round(mistakePositionPercentage)}% of ${checkedPositionCount} checked positions`)).toBeVisible();
+    await expect(page.getByText(`${Math.round(mistakePositionPercentage)}% (${checkedPositionCount} positions checked)`)).toBeVisible();
     await expect(page.getByText(`${STRUCTURAL_PUZZLE.mistakeRate.toFixed(1)}%`)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Back to Weakness Library', exact: true }).click();
@@ -816,7 +816,7 @@ test.describe('Library: unchecked positions and preparation (F178, F179)', () =>
   test('a card says how many positions are not checked', async ({ page }) => {
     await setupJourneyApiMocks(page, libraryMocks({ recurringWeaknesses: [partlyChecked], recurringWeaknessResolver: () => [partlyChecked] }));
     await openLibrary(page);
-    await expect(structuralCard(page)).toContainText('9 not checked');
+    await expect(structuralCard(page)).toContainText('the engine could not score the moves in 9.');
   });
 
   test('"Build clusters" can be pressed while the positions are being prepared', async ({ page }) => {

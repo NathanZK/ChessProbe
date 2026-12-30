@@ -68,6 +68,8 @@ export interface Puzzle {
   sourceGameId?: string;
   /** Typed in by the user: it has no timer and does not feed scheduling. */
   typedIn?: boolean;
+  /** Only a move that keeps a forced mate is right, and the line is played until the mate is on the board. */
+  findMate?: boolean;
   /** Already in the account's practice history (opened from Progress): its answers keep its schedule, which is what
    * Progress is built from, though it carries no recurrence counts to show. */
   practised?: boolean;

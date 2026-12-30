@@ -268,4 +268,19 @@ class DynamicInvertedIndexTest {
         assertEquals(2, metrics.candidateCount)
         assertTrue(metrics.traversalLatencyMs >= 0.0)
     }
+
+    @Test
+    fun `a position with exactly the query's tokens scores the self score`() {
+        val tokens = mapOf("rare" to 1.0, "common" to 2.0, "retired" to 0.0)
+        val docs =
+            listOf(tokens, mapOf("common" to 1.0), mapOf("common" to 3.0, "other" to 1.0)).mapIndexed { i, terms ->
+                PositionDocument(UUID.randomUUID(), "8/8/8/8/8/8/8/${i}K${6 - i}k w - - 0 1", "8/8/8/8/8/8/8/${i}K${6 - i}k w - -", terms)
+            }
+        val index = DynamicInvertedIndex(docs)
+
+        assertEquals(index.retrieveCandidates(tokens.keys, "w").first().score, index.selfScore(tokens), 1e-12)
+        assertTrue(index.selfScore(tokens + ("unseen" to 1.0)) > index.selfScore(tokens), "a token no line has still counts")
+        assertEquals(0.0, index.selfScore(emptyMap()))
+        assertEquals(0.0, DynamicInvertedIndex().selfScore(tokens))
+    }
 }

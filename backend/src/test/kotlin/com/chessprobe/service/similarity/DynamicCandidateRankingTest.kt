@@ -74,7 +74,7 @@ class DynamicCandidateRankingTest {
         positions: List<UUID>,
         game: Game? = null,
     ) {
-        whenever(verdictRepository.findPlayedMistakes(any(), any(), any(), any()))
+        whenever(verdictRepository.findPlayedMistakes(any(), any(), any(), any(), any()))
             .thenReturn(positions.map { PlayedMistake(it, "e4") })
         val occurrences =
             positions.associateWith {
@@ -215,10 +215,76 @@ class DynamicCandidateRankingTest {
     }
 
     @Test
-    fun `a corpus without a mistake runs no engine`() {
-        val selection = ranking.select(request(), corpus)
+    fun `positions without a mistake fill what the mistakes leave, after them and in their own order`() {
+        mistakesIn(ids)
+        whenever(verdictRepository.findPlayedMistakes(any(), any(), any(), any(), any()))
+            .thenReturn(listOf(PlayedMistake(ids[5], "e4"), PlayedMistake(ids[7], "e4")))
 
-        assertEquals(emptyList<DynamicMatch>(), selection.matches)
-        verifyNoInteractions(stockfishService, engineAnalysisRepository, occurrenceRepository)
+        val selection = ranking.select(request(limit = 5, preparationDepth = 16), corpus)
+
+        assertEquals(listOf(ids[5], ids[7], ids[0], ids[1], ids[2]), selection.ids())
+        assertEquals(listOf(true, true, false, false, false), selection.matches.map { it.mistake })
+        assertEquals(2, selection.mistakePositionsInCorpus)
+    }
+
+    @Test
+    fun `a position whose mistake cannot be listed is kept for its clean games, without the mark`() {
+        val left = createTestGame(account)
+        val shared = createTestGame(account)
+        whenever(verdictRepository.findPlayedMistakes(any(), any(), any(), any(), any()))
+            .thenReturn(ids.take(3).map { PlayedMistake(it, "e4") })
+        val played =
+            listOf(
+                createTestOccurrence(account, shared, ids[0], fen, movePlayed = "e4"),
+                // Its mistake is in a game that is already listed, and this one's in the game searched from.
+                createTestOccurrence(account, shared, ids[1], fen, movePlayed = "e4"),
+                createTestOccurrence(account, createTestGame(account), ids[1], fen, movePlayed = "d4"),
+                createTestOccurrence(account, left, ids[2], fen, movePlayed = "e4"),
+                createTestOccurrence(account, createTestGame(account), ids[2], fen, movePlayed = "d4"),
+            )
+        whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(any(), any())).thenAnswer { inv ->
+            played.filter { it.position.id in inv.getArgument<Collection<UUID>>(1) }
+        }
+
+        val request = request(maxPerGame = 1, preparationDepth = 16).copy(excludeGameId = left.id)
+        val selection = ranking.select(request, corpus)
+
+        assertEquals(ids.take(3), selection.ids())
+        assertEquals(listOf(true, false, false), selection.matches.map { it.mistake })
+        assertEquals(listOf("e4", "d4", "d4"), selection.matches.map { it.occurrences.single().movePlayed })
+    }
+
+    @Test
+    fun `a candidate whose search failed still has the preparation's depth`() {
+        mistakesIn(ids)
+        deepLines(ids.take(2))
+        whenever(stockfishService.batchResolveContinuations(any(), any(), any(), anyOrNull())).thenAnswer { inv ->
+            val candidates = inv.getArgument<List<Pair<UUID, String>>>(1)
+            BatchContinuationResult(
+                ContinuationResult(SearchStatus.COMPLETED, 16, emptyList()),
+                candidates.associate { (id, _) -> id to ContinuationResult(SearchStatus.FAILED, 0, emptyList()) },
+                null,
+                candidates.size,
+                candidates.size,
+                0,
+            )
+        }
+
+        val depths = ranking.select(request(), corpus).matches.associate { it.candidate.positionId to it.candidate.achievedDepth }
+
+        assertEquals(listOf(16, 16, 10), ids.take(3).map { depths[it] })
+    }
+
+    @Test
+    fun `a corpus without a mistake runs no engine and is listed as it is ranked`() {
+        mistakesIn(ids)
+        whenever(verdictRepository.findPlayedMistakes(any(), any(), any(), any(), any())).thenReturn(emptyList())
+
+        val selection = ranking.select(request(limit = 3), corpus)
+
+        assertEquals(ids.take(3), selection.ids())
+        assertEquals(0, selection.mistakePositionsInCorpus)
+        assertEquals(listOf(10, 10, 10), selection.matches.map { it.candidate.achievedDepth })
+        verifyNoInteractions(stockfishService, engineAnalysisRepository)
     }
 }

@@ -26,20 +26,26 @@ interface PositionMoveVerdictRepository : JpaRepository<PositionMoveVerdict, UUI
 
     /**
      * Account [accountId]'s (position, move) pairs, among its occurrences as [playerColor] (upper case), whose verdict
-     * under [configHash] lost at least [minLoss] pawns. One pass, in no defined order.
+     * under [configHash] lost at least [minLoss] pawns, less those that an analysis deeper than [verdictDepth] has looked
+     * at and does not confirm, as [com.chessprobe.service.clustering.PositionCheck] leaves them out. One pass, in no
+     * defined order.
      */
     @Query(
         "SELECT DISTINCT new com.chessprobe.repository.clustering.PlayedMistake(po.position.id, po.movePlayed) " +
             "FROM PositionOccurrence po, PositionMoveVerdict v " +
             "WHERE po.chessAccount.id = :accountId AND UPPER(po.playerColor) = :playerColor " +
             "AND v.positionId = po.position.id AND v.configHash = :configHash AND v.move = po.movePlayed " +
-            "AND v.evalLoss >= :minLoss",
+            "AND v.evalLoss >= :minLoss " +
+            "AND NOT EXISTS (SELECT 1 FROM MoveEvaluation e " +
+            "WHERE e.engineAnalysis.position.id = po.position.id AND e.engineAnalysis.depth > :verdictDepth " +
+            "AND e.move = po.movePlayed AND COALESCE(e.evalLossFromBest, 0.0) < :minLoss)",
     )
     fun findPlayedMistakes(
         @Param("accountId") accountId: UUID,
         @Param("playerColor") playerColor: String,
         @Param("configHash") configHash: String,
         @Param("minLoss") minLoss: Double,
+        @Param("verdictDepth") verdictDepth: Int,
     ): List<PlayedMistake>
 
     /**
