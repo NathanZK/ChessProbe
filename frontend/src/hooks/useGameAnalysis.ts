@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AnalysisError,
+  ENGINE_UNAVAILABLE,
   fetchGameAnalysis,
   startGameAnalysis,
   type GameAnalysisResponse,
@@ -11,10 +12,11 @@ import { isGameAnalysisRunning } from '@/utils/gameAnalysisFilters';
 
 export const GAME_POLL_MS = 2000;
 
-export const startFailureMessage = (error: unknown) =>
-  error instanceof AnalysisError && error.status === 409
-    ? 'An analysis is already running for this account.'
-    : "We couldn't start the analysis.";
+export function startFailureMessage(error: unknown): string {
+  const status = error instanceof AnalysisError ? error.status : 0;
+  if (status === 409) return 'An analysis is already running for this account.';
+  return status === 503 ? ENGINE_UNAVAILABLE : "We couldn't start the analysis.";
+}
 
 /** Starts or joins one game's analysis, keeping a guest's token from the answer. */
 export async function startGame(gameId: string, guestUsername?: string): Promise<GameAnalysisStart> {

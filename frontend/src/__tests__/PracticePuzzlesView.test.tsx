@@ -338,7 +338,7 @@ describe('PracticePuzzlesView', () => {
     expect(screen.getByText('Played:')).toBeInTheDocument();
     expect(screen.getByText('e5')).toBeInTheDocument();
     expect(screen.getByText('(0:45)')).toBeInTheDocument();
-    expect(screen.getByText(/Solved in [0-9.]+s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
+    expect(screen.getByText(/Solved in [0-9.]+ s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
 
     // 8. Verify return context remains intact and can exit back to long-decisions
     screen.getByRole('button', { name: 'Back to Decision Timing' }).click();
@@ -417,7 +417,7 @@ describe('PracticePuzzlesView', () => {
 
     // Assert evaluation resolved successfully and preserved original captured duration in comparison
     expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
-    expect(screen.getByText(/Solved in [0-9.]+s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
+    expect(screen.getByText(/Solved in [0-9.]+ s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
   });
 
   it('resets board position and clears move history when navigating between puzzles sharing identical initialFen in weakness playlist', async () => {

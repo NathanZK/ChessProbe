@@ -60,6 +60,12 @@ export function requeue(items: Puzzle[], missed: Puzzle, openIndex: number): { i
   };
 }
 
+/** The queue without the copy of `solved` that waits after `openIndex` for being missed; null when none waits. */
+export function settle(items: Puzzle[], solved: Puzzle, openIndex: number): Puzzle[] | null {
+  const waits = items.findIndex((item, at) => at > openIndex && slotOf(item) === slotOf(solved) && isAgain(items, at));
+  return waits === -1 ? null : items.filter((_, at) => at !== waits);
+}
+
 /** Whether the item is a missed puzzle that waits again at the end of its weakness. */
 const isAgain = (items: Puzzle[], index: number) =>
   items.slice(runAt(items, index)[0], index).some((item) => item.puzzleId === items[index].puzzleId);

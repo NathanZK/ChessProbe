@@ -319,6 +319,29 @@ describe('practising a weakness that has no engine answer yet', () => {
     expect(await screen.findByText(/Too few are left to call it a weakness/)).toBeInTheDocument();
     expect(screen.queryByText(/did not confirm its costliest mistakes/)).not.toBeInTheDocument();
   });
+
+  it('says that the weakness moved once the Library can be read again, in place of the older reason', async () => {
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([]);
+    vi.mocked(api.analyzePosition).mockImplementation(async () => {
+      vi.mocked(api.fetchRecurringWeaknesses).mockRejectedValueOnce(new Error('HTTP 500'))
+        .mockResolvedValue([cluster({ classification: 'INSUFFICIENT_EVIDENCE', mistakePositionCount: 9 })]);
+    });
+    vi.mocked(api.analyzePosition).mockResolvedValueOnce(undefined);
+    await press();
+    expect(await screen.findByText(/did not confirm its costliest mistakes/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/^Structural weakness 1: .*Too few are left to call it a weakness/)).toBeInTheDocument();
+    expect(screen.queryByText(/did not confirm its costliest mistakes/)).not.toBeInTheDocument();
+  });
+
+  it('says on the way back from practice that the weakness has a new number', async () => {
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValue([cluster({ clusterId: 'c9' }), cluster()]);
+    render(
+      <WeaknessesList mode="library" accountId="a1" sessionStatus="authenticated" onSelectPractice={vi.fn()} practisedClusterId="c1"
+        practisedNames={{ c1: 'Structural weakness 1', c9: 'Structural weakness 2' }} />
+    );
+    expect(await screen.findByText('The mistakes that count have changed, so some weaknesses have a new number.')).toBeInTheDocument();
+  });
 });
 
 describe('variations', () => {
@@ -357,13 +380,34 @@ describe('variations', () => {
   });
 
   it('says that a withdrawn mistake no longer counts, and reads the counts again', async () => {
-    vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row(), row({ positionId: 'p2' })])).mockResolvedValue(page([row({ positionId: 'p2' })]));
+    vi.mocked(api.getClusterPositions).mockResolvedValueOnce(page([row(), row({ positionId: 'p2' })])).mockResolvedValue({ ...page([row({ positionId: 'p2' })]), withdrawnPositionIds: ['p1'] });
     const dialog = await variations();
     fireEvent.click((await dialog.findAllByRole('button', { name: 'Analyse to practise' }))[0]);
     const notice = await dialog.findByText('Deeper analysis did not confirm that mistake, so it no longer counts.');
     expect(notice).toHaveFocus();
     expect(dialog.getAllByRole('button', { name: 'Analyse to practise' })).toHaveLength(1);
     await waitFor(() => expect(api.fetchRecurringWeaknesses).toHaveBeenCalledTimes(2));
+  });
+
+  it('says so when a near-copy takes the withdrawn mistake\'s place on a page with more to come', async () => {
+    const more = { totalElements: 30, hasNext: true };
+    vi.mocked(api.getClusterPositions).mockResolvedValueOnce({ ...page([row()]), ...more })
+      .mockResolvedValue({ ...page([row({ positionId: 'p2' })]), ...more, withdrawnPositionIds: ['p1'] });
+    const dialog = await variations();
+    fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
+    expect(await dialog.findByText('Deeper analysis did not confirm that mistake, so it no longer counts.')).toBeInTheDocument();
+  });
+
+  it('says in the dialog that the analysis moved the weakness, and that others are renumbered', async () => {
+    vi.mocked(api.getClusterPositions).mockResolvedValue(page([row()]));
+    vi.mocked(api.fetchRecurringWeaknesses).mockResolvedValueOnce([cluster(), cluster({ clusterId: 'c9' })])
+      .mockResolvedValue([cluster({ clusterId: 'c9' }), cluster({ classification: 'INSUFFICIENT_EVIDENCE' })]);
+    open();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'See variations' }))[0]);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Analyse to practise' }));
+    const notice = await dialog.findByText(/^Structural weakness 1: deeper analysis did not confirm some of its mistakes/);
+    expect(notice).toHaveTextContent('so it moved to "Other patterns". The mistakes that count have changed, so some weaknesses have a new number.');
   });
 
   it('keeps the dialog open on a failed analysis', async () => {

@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { MATE_CP } from '@/utils/moveJudgement';
 
 export interface CanonicalMove {
   from: string;
@@ -96,6 +97,14 @@ export function toWhitePerspective(evalCp: number, fenOrColor: string): number {
     trimmed === 'w' ||
     (trimmed.includes(' ') ? trimmed.split(/\s+/)[1] === 'w' : false);
   return isWhite ? evalCp : -evalCp;
+}
+
+/**
+ * White's view of the position a move leads to, from the score `fenBefore`'s mover gave the move. A mate in N counts
+ * the move itself, so once it is played one fewer is left.
+ */
+export function evalAfterMove(evalCp: number, fenBefore: string): number {
+  return toWhitePerspective(evalCp >= MATE_CP ? evalCp + 10 : evalCp, fenBefore);
 }
 
 /**

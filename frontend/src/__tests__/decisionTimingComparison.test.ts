@@ -27,7 +27,7 @@ describe('decisionTimingComparison utility', () => {
     expect(res?.isIndeterminate).toBe(true);
     expect(res?.title).toBe('Comparison Indeterminate');
     expect(res?.message).toContain('could not be verified on this position');
-    expect(res?.durationComparison).toBe('Solved in 8.0s vs. original game thinking time of 0:45.');
+    expect(res?.durationComparison).toBe('Solved in 8.0 s vs. original game thinking time of 0:45.');
   });
 
   it('recognizes optimal replication when original move was optimal and user played the same move', () => {
@@ -47,7 +47,7 @@ describe('decisionTimingComparison utility', () => {
     expect(res?.isSameMove).toBe(true);
     expect(res?.title).toContain('Repeated Strong Game Decision');
     expect(res?.message).toContain('repeating your strong game decision');
-    expect(res?.durationComparison).toBe('Solved in 12.5s vs. original game thinking time of 0:45.');
+    expect(res?.durationComparison).toBe('Solved in 12 s vs. original game thinking time of 0:45.');
   });
 
   it('recognizes alternative optimal move when original was optimal and user found a different optimal move', () => {
@@ -165,7 +165,7 @@ describe('decisionTimingComparison utility', () => {
         attemptElapsedMs: 12500,
       });
 
-      expect(res?.durationComparison).toBe('Solved in 12.5s vs. original game thinking time of 0:45.');
+      expect(res?.durationComparison).toBe('Solved in 12 s vs. original game thinking time of 0:45.');
       expect(res?.message).toContain('(0:45)');
     });
 
@@ -180,7 +180,7 @@ describe('decisionTimingComparison utility', () => {
         attemptElapsedMs: 75200,
       });
 
-      expect(res?.durationComparison).toBe('Solved in 75.2s vs. original game thinking time of 0:30.');
+      expect(res?.durationComparison).toBe('Solved in 1:15 vs. original game thinking time of 0:30.');
       expect(res?.message).toContain('(0:30)');
     });
 
@@ -195,7 +195,7 @@ describe('decisionTimingComparison utility', () => {
         attemptElapsedMs: 45000,
       });
 
-      expect(res?.durationComparison).toBe('Solved in 45.0s vs. original game thinking time of 0:45.');
+      expect(res?.durationComparison).toBe('Solved in 45 s vs. original game thinking time of 0:45.');
     });
 
     // 4. Missing original duration
@@ -256,7 +256,7 @@ describe('decisionTimingComparison utility', () => {
         attemptElapsedMs: capturedAttemptDuration,
       });
 
-      expect(resAfterRetry?.durationComparison).toBe('Solved in 14.3s vs. original game thinking time of 0:45.');
+      expect(resAfterRetry?.durationComparison).toBe('Solved in 14 s vs. original game thinking time of 0:45.');
     });
 
     // 7. A different move that is equally optimal
@@ -277,7 +277,7 @@ describe('decisionTimingComparison utility', () => {
       expect(res?.title).toBe('Found Alternative Optimal Move ✨');
       expect(res?.message).toContain('You found an alternative optimal move (d4)! Your original game decision (e4) was also optimal.');
       expect(res?.message).not.toContain('improved upon');
-      expect(res?.durationComparison).toBe('Solved in 18.0s vs. original game thinking time of 0:45.');
+      expect(res?.durationComparison).toBe('Solved in 18 s vs. original game thinking time of 0:45.');
     });
 
     // 8. An original move that was already optimal
@@ -296,7 +296,7 @@ describe('decisionTimingComparison utility', () => {
       expect(res?.isSameMove).toBe(true);
       expect(res?.title).toBe('Repeated Strong Game Decision 🎯');
       expect(res?.message).toBe('You found the best move, repeating your strong game decision!');
-      expect(res?.durationComparison).toBe('Solved in 15.0s vs. original game thinking time of 0:45.');
+      expect(res?.durationComparison).toBe('Solved in 15 s vs. original game thinking time of 0:45.');
     });
   });
 });

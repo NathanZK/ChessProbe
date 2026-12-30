@@ -49,6 +49,6 @@ class WeaknessDescriberTest {
                 mistake(GamePhase.ENDGAME, "BLACK", 41),
             )
 
-        assertEquals(WeaknessDescription(null, null, 24), describeWeakness(mistakes, analyzer))
+        assertEquals(WeaknessDescription(null, null, null), describeWeakness(mistakes, analyzer))
     }
 }

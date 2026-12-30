@@ -379,6 +379,7 @@ Values: `NO_GAMES`, `NOT_ANALYSED`, `RUNNING`, `STOPPED`, `PARTLY_ANALYSED`, `AN
 | `mistakePositionCount` | Int | no | yes |  |
 | `playedWellPositionCount` | Int | no | yes |  |
 | `unevaluatedPositionCount` | Int | no | yes |  |
+| `withdrawnPositionIds` | List&lt;UUID&gt; | no | yes |  |
 
 ### ClusterOccurrenceDto
 
@@ -1390,3 +1391,4 @@ Exceptions mapped by `@ExceptionHandler` methods to an `ErrorResponse` body (`er
 | `ActiveImportJobException` | CONFLICT | `CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `DiscoveryJobConflictException` | CONFLICT | `DISCOVERY_JOB_CONFLICT` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
 | `AnalysisAlreadyRunningException` | CONFLICT | `ANALYSIS_ALREADY_RUNNING` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |
+| `EngineUnavailableException` | SERVICE_UNAVAILABLE | `ENGINE_UNAVAILABLE` | [`GlobalExceptionHandler.kt`](../../backend/src/main/kotlin/com/chessprobe/controller/GlobalExceptionHandler.kt) |

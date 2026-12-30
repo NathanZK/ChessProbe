@@ -64,7 +64,7 @@ export default function Home() {
   // What the Weakness Library gets back after practice or Similar Positions took the user away.
   const [libraryContext, setLibraryContext] = useState<LibraryPracticeContext>({});
   const handlePractisedChecked = React.useCallback(
-    () => setLibraryContext((context) => ({ ...context, practisedClusterId: undefined, practiceResult: undefined })),
+    () => setLibraryContext((context) => ({ ...context, practisedClusterId: undefined, practiceResult: undefined, practisedNames: undefined })),
     []
   );
   const handleOpenClusterChange = React.useCallback(
@@ -138,7 +138,14 @@ export default function Home() {
   /** The one way back from practice is the browser's own Back, when practice has an entry of its own. */
   const returnFromPractice = React.useCallback(
     (tab: TabType, result?: DrillResult) => {
-      if (result && tab === 'weaknesses') setLibraryContext((context) => ({ ...context, practiceResult: result }));
+      if (result && tab === 'weaknesses') {
+        setLibraryContext((context) => ({
+          ...context,
+          practiceResult: result,
+          // A drill reopened with Forward ends after the Library has already forgotten it.
+          practisedClusterId: result.clusterId ?? context.practisedClusterId,
+        }));
+      }
       if (window.history.state?.practiceKey) window.history.back();
       else changeTab(tab);
     },
@@ -244,7 +251,7 @@ export default function Home() {
           // Choosing a tab in the header ends a Similar Positions visit another page started, and a practice one.
           lists.endSimilarVisit();
           setLibraryContext((context) => ({ ...context, openClusterId: undefined }));
-          practiceActionsRef.current?.showQueue();
+          practiceActionsRef.current?.showQueue(tab);
           changeTab(tab);
         }}
         onExplorePosition={handleExplorePosition}
@@ -313,6 +320,7 @@ export default function Home() {
               refreshKey={weaknessRefreshKey}
               practisedClusterId={libraryContext.practisedClusterId}
               practiceResult={libraryContext.practiceResult}
+              practisedNames={libraryContext.practisedNames}
               onPractisedChecked={handlePractisedChecked}
               openClusterId={libraryContext.openClusterId}
               onOpenClusterChange={handleOpenClusterChange}

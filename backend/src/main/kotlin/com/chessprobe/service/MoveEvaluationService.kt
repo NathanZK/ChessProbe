@@ -4,6 +4,7 @@ import com.chessprobe.dto.MoveEvaluationResponse
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionRepository
 import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.move.MoveList
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -31,7 +32,7 @@ class MoveEvaluationService(
     }
 
     /**
-     * Evaluates [move] (SAN) from [fen].
+     * Evaluates [move] (SAN, the check sign optional) from [fen]; the answer names it as the engine does.
      *
      * Stored analysis first: when the position (looked up by its canonical four-field hash, so move counters are
      * ignored) has stored engine analysis with a best move and a stored eval loss for [move], that stored result is
@@ -58,22 +59,20 @@ class MoveEvaluationService(
             throw IllegalArgumentException("Invalid FEN position: $fen", e)
         }
 
-        val isLegal =
+        // The engine's moves are compared by their text, so "Qc1" has to become "Qc1+" first.
+        val san =
             try {
-                if (board.doMove(move)) {
-                    board.undoMove()
-                    true
-                } else {
-                    false
-                }
+                MoveList(fen).apply { addSanMove(move, true, true) }.toSan().trim()
             } catch (ignored: Exception) {
-                false
+                throw IllegalArgumentException("Illegal or unparseable move '$move' for FEN '$fen'", ignored)
             }
+        return evaluateLegalMove(fen, san)
+    }
 
-        if (!isLegal) {
-            throw IllegalArgumentException("Illegal or unparseable move '$move' for FEN '$fen'")
-        }
-
+    private fun evaluateLegalMove(
+        fen: String,
+        move: String,
+    ): MoveEvaluationResponse {
         storedEvaluation(fen, move)?.let { return it }
 
         // 1. Obtain baseline best move and MultiPV candidates
@@ -83,7 +82,7 @@ class MoveEvaluationService(
                 ?: throw IllegalStateException("Stockfish produced no candidate moves for FEN: $fen")
 
         val bestMove = bestCandidate.move
-        val bestEvalCp = scoreToCp(bestCandidate.score)
+        val bestEvalCp = bestCandidate.score.toBarCp()
 
         // 2. Obtain evaluation score for the exact requested move
         val matchingCandidate = candidates.find { it.move == move }
@@ -97,7 +96,7 @@ class MoveEvaluationService(
             }
         // A null loss means the move cannot be compared (PO-DEC-05), so it is reported unscored.
         val rawLoss = EvaluationLossPolicy.calculateEvalLoss(bestCandidate.score, userScore)
-        val userEvalCp: Int? = if (rawLoss == null) null else scoreToCp(userScore)
+        val userEvalCp: Int? = if (rawLoss == null) null else userScore?.toBarCp()
 
         return response(fen, move, bestMove, bestEvalCp, userEvalCp, rawLoss ?: 0.0)
     }
@@ -117,8 +116,8 @@ class MoveEvaluationService(
             fen = fen,
             move = move,
             bestMove = bestMove,
-            bestEvalCp = scoreToCp(EvalScore(analysis.bestMoveEvalCp, analysis.bestMoveEvalMate)),
-            evalCp = scoreToCp(EvalScore(stored.evalCp, stored.evalMate)),
+            bestEvalCp = EvalScore(analysis.bestMoveEvalCp, analysis.bestMoveEvalMate).toBarCp(),
+            evalCp = EvalScore(stored.evalCp, stored.evalMate).toBarCp(),
             rawLoss = loss,
         )
     }
@@ -143,14 +142,5 @@ class MoveEvaluationService(
             threshold = explorationMaxEvalLoss,
             acceptable = evalLoss <= explorationMaxEvalLoss,
         )
-    }
-
-    private fun scoreToCp(score: EvalScore?): Int? {
-        if (score == null) return null
-        if (score.cp != null) return score.cp
-        if (score.mate != null) {
-            return if (score.mate > 0) 10000 - (score.mate * 10) else -10000 - (score.mate * 10)
-        }
-        return null
     }
 }

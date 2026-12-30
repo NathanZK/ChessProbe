@@ -29,8 +29,13 @@ export interface LibraryPracticeContext {
   practisedClusterId?: string;
   /** Set when that practice was finished with "Done". */
   practiceResult?: DrillResult;
+  /** What the weaknesses were called when it was opened. */
+  practisedNames?: WeaknessNames;
   openClusterId?: string;
 }
+
+/** Each listed cluster's name while it is a confirmed weakness, else null. */
+export type WeaknessNames = Record<string, string | null>;
 
 export interface WeaknessLibraryViewProps {
   accountId?: string;
@@ -46,6 +51,7 @@ export interface WeaknessLibraryViewProps {
   practisedClusterId?: string;
   /** How that practice went, when it was finished. */
   practiceResult?: DrillResult;
+  practisedNames?: WeaknessNames;
   onPractisedChecked?: () => void;
   /** The weakness whose variations were open when the user left. */
   openClusterId?: string;
@@ -62,7 +68,26 @@ export const NOTHING_TO_PRACTISE = 'No verified engine solutions available to pr
 
 /** How many of its costliest mistakes "Practice" analyses for a weakness that has no engine answer yet. */
 const NONE_CONFIRMED = 'The analysis for practice did not confirm its costliest mistakes, so there is nothing to practise yet. See variations to analyse others.';
-const NO_LONGER_WEAKNESS = 'Deeper analysis did not confirm some of its mistakes. Too few are left to call it a weakness, so it moved to "Other patterns".';
+const NO_LONGER_WEAKNESS = 'deeper analysis did not confirm some of its mistakes. Too few are left to call it a weakness, so it moved to "Other patterns".';
+const RENUMBERED = 'The mistakes that count have changed, so some weaknesses have a new number.';
+
+/** The confirmed weaknesses numbered within their type, as the server does for Practice and Progress. */
+function weaknessNames(clusters: RecurringWeaknessResponse[]): WeaknessNames {
+  const counts = { STRUCTURAL: 0, DYNAMIC: 0 };
+  return Object.fromEntries(clusters.map(({ clusterId, clusterType, classification }) => [
+    clusterId,
+    classification === 'RECURRING_WEAKNESS' ? weaknessName(clusterType, ++counts[clusterType]) : null,
+  ]));
+}
+
+/** What changed between two reads of the same clusters; null when nothing did, or when a rebuild replaced them. */
+function movedText(before: WeaknessNames, after: WeaknessNames): string | null {
+  const known = Object.entries(before);
+  if (known.some(([id]) => !(id in after))) return null;
+  const demoted = known.filter(([id, name]) => name && !after[id]).map(([, name]) => `${name}: ${NO_LONGER_WEAKNESS}`);
+  const renumbered = known.some(([id, name]) => name && after[id] && after[id] !== name);
+  return [...demoted, ...(renumbered ? [RENUMBERED] : [])].join(' ') || null;
+}
 
 /** What pressing the offered build button does during preparation; null when none is offered. */
 function buildNow(freshness: ClusterFreshnessResponse | undefined): string | null {
@@ -129,6 +154,7 @@ function Library({
   refreshKey,
   practisedClusterId,
   practiceResult,
+  practisedNames,
   onPractisedChecked,
   openClusterId,
   onOpenClusterChange,
@@ -142,7 +168,20 @@ function Library({
   // Kept from the way in: the page forgets both once the list is read.
   const [finished] = useState(practiceResult && practisedClusterId ? { clusterId: practisedClusterId, result: practiceResult } : null);
 
+  const [moved, setMoved] = useState<string | null>(null);
+  /** The names before an analysis or a practice that can change them, until the next list that is read. */
+  const namesBeforeRef = useRef<WeaknessNames | null>(practisedNames ?? null);
+  const namesRef = useRef<WeaknessNames>({});
+
   const handleLoaded = (clusters: RecurringWeaknessResponse[]) => {
+    const names = weaknessNames(clusters);
+    const change = namesBeforeRef.current && movedText(namesBeforeRef.current, names);
+    namesBeforeRef.current = null;
+    namesRef.current = names;
+    if (change) {
+      setMoved(change);
+      setPracticeError(null);
+    }
     const has = (id: string) => clusters.some((cluster) => cluster.clusterId === id);
     const practised = practisedRef.current;
     practisedRef.current = undefined;
@@ -211,10 +250,13 @@ function Library({
     const from = openIdRef.current;
     const isStale = () => !mountedRef.current || openIdRef.current !== from || pressRef.current !== press;
     setPracticeError(null);
+    setMoved(null);
     setPractisingId(clusterId);
     try {
       const playable = library?.clusters.find((c) => c.clusterId === clusterId)?.playablePositionCount ?? 0;
       const analyses = !positionId && accountId && !isDemo && playable < STARTER_PUZZLES;
+      if (analyses) namesBeforeRef.current ??= namesRef.current;
+      const names = namesBeforeRef.current ?? namesRef.current;
       const stopped = analyses ? await analyseStarter(clusterId, accountId, isStale) : null;
       if (isStale()) return;
       const queue = await fetchPuzzles((accountId ?? username) as string, { clusterId });
@@ -222,12 +264,11 @@ function Library({
       const puzzle = queue[positionId ? queue.findIndex((item) => item.puzzleId === positionId) : 0];
       if (!puzzle) {
         // The mistakes just analysed and not confirmed no longer count, which can end the weakness.
-        const now = analyses ? await state.load() : undefined;
+        if (analyses) await state.load();
         if (isStale()) return;
-        const demoted = now?.some((c) => c.clusterId === clusterId && c.classification !== 'RECURRING_WEAKNESS');
-        if (demoted) setPracticeError(NO_LONGER_WEAKNESS);
-        else setPracticeError(stopped ?? (analyses ? NONE_CONFIRMED : NOTHING_TO_PRACTISE));
-      } else onSelectPractice(puzzle, queue, { practisedClusterId: clusterId, openClusterId: from ?? undefined });
+        // Its move is said by the read that shows it, which can also be a later one than this.
+        if (namesRef.current[clusterId] !== null) setPracticeError(stopped ?? (analyses ? NONE_CONFIRMED : NOTHING_TO_PRACTISE));
+      } else onSelectPractice(puzzle, queue, { practisedClusterId: clusterId, practisedNames: names, openClusterId: from ?? undefined });
     } catch (err: unknown) {
       if (isStale()) return;
       const message = errorMessageOf(err) ?? 'Failed to launch practice for this cluster.';
@@ -290,6 +331,7 @@ function Library({
         />
       )}
       {note && <StatusBanner variant="warning" message={note} onDismiss={() => setNote(null)} />}
+      {moved && !openCluster && <StatusBanner variant="warning" message={moved} onDismiss={() => setMoved(null)} />}
       {finished && finishedAt !== -1 && (
         <PracticeResult
           name={nameOf(confirmed[finishedAt])}
@@ -384,9 +426,13 @@ function Library({
           signInHref={isGuest ? authPageHrefForTab('/login', 'weaknesses') : undefined}
           onClose={dialog.close}
           onPractice={(positionId) => void practise(openCluster.clusterId, positionId)}
+          moved={moved}
           practiceError={practiceError}
           onFindSimilar={onFindSimilar}
-          onAnalysed={() => void state.load()}
+          onAnalysed={() => {
+            namesBeforeRef.current ??= namesRef.current;
+            void state.load();
+          }}
           onSuperseded={() => {
             dialog.close();
             handleSuperseded();
