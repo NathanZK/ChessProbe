@@ -1268,6 +1268,7 @@ Values: `SOLVED`, `FAILED`, `GAME_REENCOUNTERED`, `GAME_MISTAKE`, `GAME_HANDLED_
 | `principalVariations` | List&lt;[PrincipalVariationDto](#principalvariationdto)&gt; | no |  |  |
 | `occurrences` | List&lt;[SimilarPositionOccurrenceDto](#similarpositionoccurrencedto)&gt; | no |  |  |
 | `timesReached` | Int | no | yes |  |
+| `mistake` | Boolean | no | yes |  |
 
 ### SimilarPositionsResponse
 

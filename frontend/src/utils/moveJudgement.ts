@@ -14,6 +14,10 @@ export interface MoveEvaluationFacts {
 /** The server writes a mate in N as 10000 - 10 * N centipawns. */
 export const MATE_CP = 9000;
 
+/** The moves to a mate for the side a score belongs to; null when it has none. */
+export const mateIn = (evalCp: number | null | undefined): number | null =>
+  typeof evalCp === 'number' && evalCp >= MATE_CP ? Math.round((10000 - evalCp) / 10) : null;
+
 /** The best move forced a mate and this one does not: said instead of a pawn count. */
 export const missesForcedMate = ({ bestEvalCp, evalCp }: Pick<MoveEvaluationFacts, 'bestEvalCp' | 'evalCp'>): boolean =>
   typeof bestEvalCp === 'number' && bestEvalCp >= MATE_CP && typeof evalCp === 'number' && evalCp < MATE_CP;

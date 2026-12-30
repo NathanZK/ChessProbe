@@ -75,7 +75,7 @@ describe('Puzzle without a backend evaluation', () => {
 
     await waitFor(() => expect(screen.getByText('Ruy Lopez')).toBeInTheDocument());
 
-    expect(screen.getByText('? N/A')).toBeInTheDocument();
+    expect(screen.getByText('N/A')).toBeInTheDocument();
     expect(screen.queryByText('+0.35')).not.toBeInTheDocument();
   });
 
@@ -86,7 +86,7 @@ describe('Puzzle without a backend evaluation', () => {
     fireEvent.click(screen.getByTestId('play-target-move'));
 
     await waitFor(() => expect(screen.getByText('Puzzle Solved! 🎉')).toBeInTheDocument());
-    expect(screen.getByText('? N/A')).toBeInTheDocument();
+    expect(screen.getByText('N/A')).toBeInTheDocument();
     expect(screen.queryByText('+0.35')).not.toBeInTheDocument();
   });
 });

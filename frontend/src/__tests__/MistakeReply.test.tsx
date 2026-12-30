@@ -32,7 +32,7 @@ describe('what a miss allowed', () => {
     const { rerender, container } = render(<MistakeReply move="Ra6" explanation={undefined} shown={null} onShow={vi.fn()} />);
     expect(screen.getByRole('status')).toHaveTextContent('Looking for a strong answer to Ra6…');
     rerender(<MistakeReply move="Ra6" explanation={{ reply: [], idea: null }} shown={null} onShow={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent("ChessProbe has no sure explanation for Ra6.");
+    expect(screen.getByRole('status')).toHaveTextContent('ChessProbe found no single answer that punishes Ra6.');
     rerender(<MistakeReply move="Ra6" explanation={null} shown={null} onShow={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
@@ -43,6 +43,8 @@ describe('what a miss allowed', () => {
     expect(screen.getByText('Next time: Before you move, look at every check your opponent would have.')).toBeInTheDocument();
     rerender(<MistakeReply move="h3" explanation={{ reply: ['Qxd1+'], idea: idea({ kind: 'MISSED_MATE', move: 'Rd8#', mateIn: 1, revealsBestMove: true }) }} shown={null} onShow={vi.fn()} />);
     expect(screen.getByTestId('mistake-reply')).not.toHaveTextContent('Rd8#');
+    // Known but kept back is not the same as unknown (F222).
+    expect(screen.getByRole('status')).toHaveTextContent('ChessProbe knows what h3 missed, and tells you once you solve this');
   });
 
   it.each([

@@ -12,6 +12,12 @@ export interface MistakeReplyProps {
 
 const BUTTON = 'cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-caption font-bold text-slate-200 transition hover:bg-slate-700 disabled:cursor-default disabled:opacity-40';
 
+/** What is said when no idea can be: never that there is none when one is only kept back, as it gives the answer away. */
+function withoutIdea({ reply, idea }: MistakeExplanation, move: string): string {
+  if (idea) return `ChessProbe knows what ${move} missed, and tells you once you solve this: it would give the answer away.`;
+  return reply.length > 0 ? `A strong answer to ${move} is ${reply[0]}.` : `ChessProbe found no single answer that punishes ${move}.`;
+}
+
 /** What a wrong move allows: the opponent's answer, playable on the board, and the idea behind it if one is sure. */
 export function MistakeReply({ move, explanation, shown, onShow }: MistakeReplyProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -28,9 +34,7 @@ export function MistakeReply({ move, explanation, shown, onShow }: MistakeReplyP
       <div role="status" className="space-y-1">
         {!explanation && <p className="text-slate-400">{`Looking for a strong answer to ${move}…`}</p>}
         {idea && <p className="font-semibold">{idea.what}</p>}
-        {explanation && !idea && (
-          <p>{reply.length > 0 ? `A strong answer to ${move} is ${reply[0]}.` : `ChessProbe has no sure explanation for ${move}.`}</p>
-        )}
+        {explanation && !idea && <p>{withoutIdea(explanation, move)}</p>}
         {idea && <p className="text-slate-400">{`Next time: ${idea.next}`}</p>}
       </div>
       {reply.length > 0 && (shown === null ? (

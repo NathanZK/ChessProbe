@@ -69,6 +69,8 @@ export interface LineExplorationWorkbenchProps {
   explorationFeedback?: { message: string; type: MoveVerdict } | null;
   /** Takes a mistake or blunder back off the board. */
   onTakeBackMove?: () => void;
+  /** Set when the move on the board lets the opponent force mate: opens that position to play the mate. */
+  onPunishMove?: () => void;
   continuationCandidate?: ContinuationCandidate | null;
   activeChallengeCandidate?: string | null;
   challengeSubmission?: ChallengeSubmissionResult;
@@ -96,9 +98,10 @@ export interface LineExplorationWorkbenchProps {
   onAlternativeSelected?: (candidate: ContinuationCandidate) => void;
 }
 
-function MoveFeedback({ feedback, onTakeBack }: {
+function MoveFeedback({ feedback, onTakeBack, onPunish }: {
   feedback: { message: string; type: MoveVerdict };
   onTakeBack?: () => void;
+  onPunish?: () => void;
 }) {
   const isMistake = isSeriousMistake(feedback.type);
   let tone = 'bg-blue-500/10 border-blue-500/30 text-blue-300';
@@ -111,13 +114,21 @@ function MoveFeedback({ feedback, onTakeBack }: {
     icon = <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />;
   }
   return (
-    <div role="status" className={`flex items-start gap-2 p-2.5 rounded-xl text-caption border ${tone}`}>
+    <div role="status" className={`flex flex-wrap items-start gap-2 p-2.5 rounded-xl text-caption border ${tone}`}>
       {icon}
-      <span className="font-medium leading-relaxed">{feedback.message}</span>
+      <span className="min-w-0 flex-1 font-medium leading-relaxed">{feedback.message}</span>
       {isMistake && onTakeBack && (
         <button type="button" onClick={onTakeBack} className="ml-auto shrink-0 font-bold underline cursor-pointer">
           Try again
         </button>
+      )}
+      {onPunish && (
+        <div className="flex w-full items-center justify-between gap-2 border-t border-rose-500/30 pt-2">
+          <span>It allows a forced checkmate. Can you find it?</span>
+          <button type="button" onClick={onPunish} className="shrink-0 cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/20 px-3 py-1.5 font-bold transition hover:bg-rose-500/30">
+            Punish it
+          </button>
+        </div>
       )}
     </div>
   );
@@ -142,6 +153,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
   isContinuationLoading,
   explorationFeedback,
   onTakeBackMove,
+  onPunishMove,
   continuationCandidate,
   activeChallengeCandidate,
   challengeSubmission,
@@ -347,7 +359,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                 </div>
               ) : isContinuationLoading && explorationPlayMode === 'CHESSPROBE' ? (
                 <div className="flex flex-col space-y-2">
-                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} />}
+                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} onPunish={onPunishMove} />}
                   <div className="flex items-center space-x-2 text-slate-400 py-2 justify-center bg-slate-900/60 rounded-xl border border-slate-800">
                     <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
                     <span className="font-medium text-caption">ChessProbe is choosing a response...</span>
@@ -355,7 +367,7 @@ export const LineExplorationWorkbench: React.FC<LineExplorationWorkbenchProps> =
                 </div>
               ) : (
                 <div className="flex flex-col space-y-2">
-                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} />}
+                  {explorationFeedback && <MoveFeedback feedback={explorationFeedback} onTakeBack={onTakeBackMove} onPunish={onPunishMove} />}
 
                   {/* No turn line under a mistake: nobody moves until it is taken back. */}
                   {gameEnding && <p role="status" className="px-3 py-2 text-caption font-semibold text-emerald-300">{`${gameEnding}. The game is over.`}</p>}

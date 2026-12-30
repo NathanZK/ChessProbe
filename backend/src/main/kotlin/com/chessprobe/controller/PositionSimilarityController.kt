@@ -181,6 +181,7 @@ class PositionSimilarityController(
                     )
                 },
             timesReached = match.timesReached,
+            mistake = match.mistake,
             occurrences =
                 match.occurrences.map { occ ->
                     SimilarPositionOccurrenceDto(

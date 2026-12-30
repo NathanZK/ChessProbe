@@ -37,7 +37,7 @@ export function SimilarResultCard({ result, samePosition, selector, onPractice }
     <BoardCard
       fen={result.fen}
       orientation={color}
-      badge={samePosition ? `Same position, ${times(count)}` : 'Similar position'}
+      badge={`${samePosition ? `Same position, ${times(count)}` : 'Similar position'}${result.mistake ? ', with your mistake' : ''}`}
       actions={
         <>
           <button type="button" className={CARD_PRIMARY_BUTTON} onClick={() => onPractice(result)}>Practice</button>
@@ -95,11 +95,11 @@ function PreparationNotice({ preparation }: { preparation: PreparationCounts | n
 }
 
 /** The two ways the engine can fall short, told apart by whether any matches came back (F127). */
-function EngineNotice({ hasResults, onRetry, onSearchByStructure }: { hasResults: boolean; onRetry: () => void; onSearchByStructure: () => void }) {
+function EngineNotice({ ordered, onRetry, onSearchByStructure }: { ordered: string | null; onRetry: () => void; onSearchByStructure: () => void }) {
   return (
-    <Notice icon={TriangleAlert} message={hasResults ? "These are ordered without the engine's check right now." : "We couldn't analyse this position right now."}>
+    <Notice icon={TriangleAlert} message={ordered ? `${ordered} The deeper comparison isn't available right now.` : "We couldn't analyse this position right now."}>
       <button type="button" className={CARD_BUTTON} onClick={onRetry}>Try again</button>
-      {!hasResults && <button type="button" className={CARD_BUTTON} onClick={onSearchByStructure}>Search by structure instead</button>}
+      {!ordered && <button type="button" className={CARD_BUTTON} onClick={onSearchByStructure}>Search by structure instead</button>}
     </Notice>
   );
 }
@@ -123,22 +123,50 @@ const number = (value: number) => value.toLocaleString('en-US');
 
 /** What a Dynamic search looked through. */
 function searchedText({ corpusSize, mistakePositionsInCorpus: mistakes }: SimilarPositionsResponse) {
-  if (!corpusSize || !mistakes) return null;
+  if (!corpusSize || mistakes == null) return null;
   const positions = `${number(corpusSize)} of your positions ${corpusSize === 1 ? 'has' : 'have'} a similar line`;
   return `${positions}; ${number(mistakes)} ${mistakes === 1 ? 'holds' : 'hold'} a mistake.`;
 }
 
+/** What "a similar line" means, so that the count can be judged (F227). */
+const SIMILAR_LINE =
+  'A line is similar when it is at least half as close as an identical line would be, going by which pieces move, what they take and what they attack. Rare features count more than common ones.';
+
+/** What a Dynamic search's order rests on: the analysis every position has, or a deeper one of the closest (F224). */
+function orderedText({ dynamicSimilarityApplied, results }: SimilarPositionsResponse) {
+  if (!dynamicSimilarityApplied || results.length === 0) return null;
+  const depths = results.map((result) => result.achievedDepth);
+  const [least, most] = [Math.min(...depths), Math.max(...depths)];
+  const base = `Every position here has been analysed to depth ${least}, and they are ordered by how alike those lines are.`;
+  return least === most ? base : `${base} The closest were compared again at depth ${most}.`;
+}
+
+/** Said while some played moves are unjudged, so that a position without a mark is not taken for a clean one. */
+function uncheckedText({ preparedPositions, checkedPositions }: SimilarPositionsResponse) {
+  if (checkedPositions == null || preparedPositions == null || checkedPositions >= preparedPositions) return null;
+  return `The moves you played are still being checked (${number(checkedPositions)} of ${number(preparedPositions)} positions), so some mistakes are not marked yet.`;
+}
+
 /** Why an answer is empty, when neither the engine nor the preparation explains it. */
-function emptyReason({ preparationState, preparedPositions, checkedPositions, corpusSize, mistakePositionsInCorpus }: SimilarPositionsResponse) {
+function emptyReason({ preparationState, corpusSize }: SimilarPositionsResponse) {
   if (preparationState === 'NOT_STARTED') return 'Your games are not ready for Dynamic search yet.';
-  if (checkedPositions != null && preparedPositions != null && checkedPositions < preparedPositions) {
-    return `Nothing found yet: the moves you played are still being checked (${number(checkedPositions)} of ${number(preparedPositions)} positions).`;
-  }
-  if (corpusSize === 0) return 'None of your positions has a similar line.';
-  if (mistakePositionsInCorpus === 0) return 'None of your positions with a similar line holds a mistake.';
-  // Mistakes were counted but none listed: only leaving out the source game does that.
-  if (mistakePositionsInCorpus) return 'The only similar positions with a mistake are in the game you are searching from.';
+  if (corpusSize === 0) return `None of your positions has a similar line. ${SIMILAR_LINE}`;
+  // Positions were counted but none listed: only leaving out the source game does that.
+  if (corpusSize) return 'The only similar positions are in the game you are searching from.';
   return 'No similar positions found for this position.';
+}
+
+/** The lines above the results: what orders them, what was looked through, and which come first. */
+function ResultNotes({ response, ordered }: { response: SimilarPositionsResponse; ordered: string | null }) {
+  const { results } = response;
+  const lines = [
+    ordered,
+    searchedText(response),
+    searchedText(response) && SIMILAR_LINE,
+    results.some((result) => result.mistake) && 'Similar positions where you made a mistake come first.',
+    results.length > 0 && uncheckedText(response),
+  ];
+  return lines.map((line) => line && <p key={line} className="text-caption text-on-surface-variant">{line}</p>);
 }
 
 /**
@@ -157,7 +185,7 @@ export function SearchExplanation({ response, preparation, onRetry, onSearchBySt
   // A line that gives nothing to search with, or a skipped rerank, is an answer and not a failure (F127).
   const degraded = Boolean(reason) && reason !== 'NO_DYNAMIC_TOKENS' && reason !== 'RERANK_SKIPPED';
   const { progress, preparing } = preparationOf(response, preparation);
-  const searched = response && searchedText(response);
+  const ordered = response && orderedText(response);
 
   /** Not said while the engine or the preparation explains the empty answer. */
   const nothing = () => {
@@ -173,11 +201,11 @@ export function SearchExplanation({ response, preparation, onRetry, onSearchBySt
   return (
     <>
       <PreparationNotice preparation={progress} />
-      {degraded && <EngineNotice hasResults={hasResults} onRetry={onRetry} onSearchByStructure={onSearchByStructure} />}
+      {degraded && <EngineNotice ordered={ordered} onRetry={onRetry} onSearchByStructure={onSearchByStructure} />}
       {reason === 'RERANK_SKIPPED' && hasResults && (
-        <Notice icon={Info} message="Ordered by similarity only: the engine has not checked these positions in depth." />
+        <Notice icon={Info} message={`${ordered} They were not compared again at a greater depth.`} />
       )}
-      {searched && <p className="text-caption text-on-surface-variant">{searched}</p>}
+      {response && <ResultNotes response={response} ordered={reason ? null : ordered} />}
       {nothing()}
     </>
   );

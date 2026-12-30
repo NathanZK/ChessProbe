@@ -118,7 +118,7 @@ test.describe('Journey J07: Similar Positions Practice & Return Flow', () => {
 
   test('when only the check of the matches failed, the matches show with a notice', async ({ page }) => {
     await openWithDegradedDynamic(page, { fallbackReason: 'ENGINE_UNRESPONSIVE', results: [DEFAULT_MOCK_SIMILAR_POSITION], shortlistedCandidatesCount: 1 });
-    await expect(page.getByText("These are ordered without the engine's check right now.")).toBeVisible();
+    await expect(page.getByText(/The deeper comparison isn't available right now\./)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Explore this position|Practice)$/ })).toBeVisible();
   });

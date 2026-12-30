@@ -1338,6 +1338,8 @@ export interface SimilarPositionsResponse {
 }
 
 export interface SimilarPositionResult {
+  /** One of `occurrences` was a mistake of the user's; results with one come first. */
+  mistake?: boolean;
   rank: number;
   score: number;
   staticScore: number;
