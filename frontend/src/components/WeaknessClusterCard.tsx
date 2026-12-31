@@ -42,7 +42,6 @@ function Shares({ cluster }: { cluster: RecurringWeaknessResponse }) {
           </p>
         </>
       )}
-      {cluster.unevaluatedPositionCount > 0 && <p>{`${cluster.unevaluatedPositionCount} not checked`}</p>}
     </>
   );
 }
@@ -63,36 +62,53 @@ export interface WeaknessClusterCardProps {
   onPractice: () => void;
 }
 
+const checkedCount = (cluster: RecurringWeaknessResponse) => cluster.mistakePositionCount + cluster.playedWellPositionCount;
+
+/** How much of the group the engine has looked at: all of it, some still waiting, or some it could not score. */
+function Checked({ cluster, outdated }: Pick<WeaknessClusterCardProps, 'cluster' | 'outdated'>) {
+  const { memberPositionCount: total, pendingPositionCount: pending, unevaluatedPositionCount: unscored } = cluster;
+  if (pending > 0) {
+    return (
+      <p>
+        {outdated
+          ? `${plural(pending, 'position')} not checked. Rebuild clusters to check them.`
+          : `Still checking: ${plural(pending, 'position')} left`}
+      </p>
+    );
+  }
+  if (unscored > 0) return <p>{`${checkedCount(cluster)} of ${total} positions checked; the engine could not score the moves in ${unscored}.`}</p>;
+  return <p>{total === 1 ? 'Its position is checked.' : `All ${total} positions checked.`}</p>;
+}
+
 /** Why a group is not (yet) called a weakness: no percentage, band or practice. */
 function Unconfirmed({ cluster, outdated }: Pick<WeaknessClusterCardProps, 'cluster' | 'outdated'>) {
   const mistakes = plural(cluster.mistakePositionCount, 'mistake position');
   if (cluster.classification === 'EVALUATION_INCOMPLETE') {
     return (
       <>
-        <p>
-          {outdated
-            ? `${plural(cluster.pendingPositionCount, 'position')} not checked. Rebuild clusters to check them.`
-            : `Still checking: ${plural(cluster.pendingPositionCount, 'position')} left`}
-        </p>
+        <Checked cluster={cluster} outdated={outdated} />
         <p>{`${mistakes} so far`}</p>
       </>
     );
   }
   return (
-    <p>{`Not enough evidence: ${mistakes} in ${plural(cluster.mistakeGamesCount, 'game')}. A weakness needs 10 in 2 or more games.`}</p>
+    <>
+      <Checked cluster={cluster} outdated={outdated} />
+      <p>{`Not enough evidence: ${mistakes} in ${plural(cluster.mistakeGamesCount, 'game')}. A weakness needs 10 in 2 or more games.`}</p>
+    </>
   );
 }
 
 /** What a confirmed weakness says about itself. */
-function Evidence({ cluster }: { cluster: RecurringWeaknessResponse }) {
+function Evidence({ cluster, outdated }: Pick<WeaknessClusterCardProps, 'cluster' | 'outdated'>) {
   const { results } = cluster;
-  const checked = cluster.mistakePositionCount + cluster.playedWellPositionCount;
   return (
     <>
       {cluster.traits && <p className="text-body text-on-surface">{describeWeakness(cluster.traits)}</p>}
       <p className="text-on-surface">
-        {`${Math.round(cluster.mistakePositionPercentage ?? 0)}% of ${checked} checked positions, with mistakes in ${plural(cluster.mistakeGamesCount, 'game')}`}
+        {`Mistakes in ${Math.round(cluster.mistakePositionPercentage ?? 0)}% of the ${plural(checkedCount(cluster), 'position')} checked, from ${plural(cluster.mistakeGamesCount, 'game')}`}
       </p>
+      <Checked cluster={cluster} outdated={outdated} />
       <Shares cluster={cluster} />
       {cluster.timeControlDecisionStats?.map((stat) => (
         <p key={stat.timeControl}>
@@ -145,7 +161,7 @@ export function WeaknessClusterCard({ cluster, rank, outdated, canAnalyse, isSta
           </>
         }
       >
-        {confirmed ? <Evidence cluster={cluster} /> : <Unconfirmed cluster={cluster} outdated={outdated} />}
+        {confirmed ? <Evidence cluster={cluster} outdated={outdated} /> : <Unconfirmed cluster={cluster} outdated={outdated} />}
       </BoardCard>
     </div>
   );

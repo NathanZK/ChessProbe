@@ -1,6 +1,8 @@
 package com.chessprobe.service.similarity
 
 import com.chessprobe.domain.ChessAccount
+import com.chessprobe.domain.EngineAnalysis
+import com.chessprobe.domain.MoveEvaluation
 import com.chessprobe.domain.PlayerColor
 import com.chessprobe.domain.Position
 import com.chessprobe.domain.SimilarityRetrievalMode
@@ -291,10 +293,47 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
 
         val result = search(account)
 
-        assertEquals(setOf(query.id, atThreshold.id), result.results.map { it.positionId }.toSet())
+        assertEquals(
+            setOf(query.id, atThreshold.id),
+            result.results
+                .filter { it.mistake }
+                .map { it.positionId }
+                .toSet(),
+        )
+        assertEquals(listOf(true, true, false, false), result.results.map { it.mistake })
         assertEquals(5, result.corpusSize)
         assertEquals(2, result.mistakePositionsInCorpus)
         assertNull(engineAnalysisRepository.findByPositionId(atThreshold.id))
+    }
+
+    @Test
+    fun `a mistake that a deeper analysis withdraws is listed without the mark`() {
+        val account = newAccount()
+        val query = playedQuery(account)
+        stored(query)
+        val move =
+            occurrenceRepository
+                .findAllByChessAccountIdAndPositionIdIn(account.id, listOf(query.id))
+                .single()
+                .movePlayed
+
+        fun analysed(
+            depth: Int,
+            loss: Double,
+        ) {
+            jdbcTemplate.update("DELETE FROM engine_analysis WHERE position_id = ?", query.id)
+            val analysis = EngineAnalysis(position = query, depth = depth, bestMove = "a1a2")
+            analysis.moveEvaluations += MoveEvaluation(engineAnalysis = analysis, move = move, evalCp = 0, evalLossFromBest = loss)
+            engineAnalysisRepository.save(analysis)
+        }
+
+        analysed(depth = 16, loss = 0.1)
+        assertEquals(listOf(false), search(account).results.map { it.mistake })
+        analysed(depth = 16, loss = 0.9)
+        assertEquals(listOf(true), search(account).results.map { it.mistake })
+        // No deeper than the verdict itself, so no reason to change it.
+        analysed(depth = 10, loss = 0.1)
+        assertEquals(listOf(true), search(account).results.map { it.mistake })
     }
 
     @Test
@@ -575,6 +614,7 @@ class DynamicQueryTokensIntegrationTest : AbstractContinuationPreparationTest() 
 
         assertEquals(position.id, asked.first().positionId)
         assertEquals(1 to 1, asked.first().rank to asked.first().timesReached)
+        assertTrue(asked.first().mistake)
         assertTrue(structural(include = false).results.none { it.positionId == position.id })
         assertTrue(structural(include = true, excludeGameId = gameId).results.none { it.positionId == position.id })
     }

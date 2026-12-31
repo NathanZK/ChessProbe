@@ -4,6 +4,7 @@ import com.chessprobe.domain.ChessAccount
 import com.chessprobe.domain.SimilarityRetrievalMode
 import com.chessprobe.repository.EngineAnalysisRepository
 import com.chessprobe.repository.PositionOccurrenceRepository
+import com.chessprobe.repository.clustering.PlayedMistake
 import com.chessprobe.repository.clustering.PositionMoveVerdictRepository
 import com.chessprobe.service.GameOutcomeNormalizer
 import com.chessprobe.service.PgnHeaderTagReader
@@ -21,6 +22,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.util.UUID
 
@@ -54,6 +57,7 @@ class PositionSimilarityServiceTest {
     @BeforeEach
     fun setUp() {
         cache.invalidate(account.id)
+        whenever(personalDynamicCorpusProvider.configHash(any())).thenReturn("hash")
         service =
             PositionSimilarityService(
                 corpusProvider = corpusProvider,
@@ -415,6 +419,38 @@ class PositionSimilarityServiceTest {
     }
 
     @Test
+    fun `a structural search lists the positions with a mistake first, each group by similarity`() {
+        val ids = List(4) { UUID.randomUUID() }
+        val fens =
+            listOf(
+                "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                candidateFen1,
+                "rnbqkb1r/pp1p1ppp/5n2/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 4",
+                candidateFen2,
+            )
+        whenever(corpusProvider.loadPersonalPositions(account))
+            .thenReturn(ids.zip(fens) { id, fen -> tokenExtractor.extractDocument(id, fen, includeReachability = true) })
+        whenever(occurrenceRepository.findAllByChessAccountIdAndPositionIdIn(eq(account.id), any()))
+            .thenReturn(ids.zip(fens) { id, fen -> createTestOccurrence(account, createTestGame(account), id, fen, movePlayed = "Nf3") })
+
+        fun search(limit: Int = 10) = service.findSimilarPositions(queryFen = queryFen, account = account, minScore = 0.0, limit = limit)
+        val bySimilarity = search()
+        assertEquals(List(4) { false }, bySimilarity.results.map { it.mistake })
+
+        val order = bySimilarity.results.map { it.positionId }
+        whenever(verdictRepository.findPlayedMistakes(eq(account.id), eq("WHITE"), any(), any(), any()))
+            .thenReturn(listOf(PlayedMistake(order[3], "Nf3"), PlayedMistake(order[1], "Nf3"), PlayedMistake(order[0], "d4")))
+        val result = search()
+
+        assertEquals(listOf(order[1], order[3], order[0], order[2]), result.results.map { it.positionId })
+        assertEquals(listOf(true, true, false, false), result.results.map { it.mistake })
+        assertEquals(listOf(1, 2, 3, 4), result.results.map { it.rank })
+        assertEquals(bySimilarity.results.associate { it.positionId to it.score }, result.results.associate { it.positionId to it.score })
+        // The limit still keeps the closest matches: the last one's mistake does not push out the first.
+        assertEquals(listOf(order[1], order[0]), search(limit = 2).results.map { it.positionId })
+    }
+
+    @Test
     fun `findSimilarPositions returns empty results without allocating index for zero-game accounts`() {
         whenever(corpusProvider.loadPersonalPositions(account)).thenReturn(emptyList())
 
@@ -455,7 +491,7 @@ class PositionSimilarityServiceTest {
         assertEquals(result.results[0].score, result.results[0].staticScore)
 
         verifyNoInteractions(stockfishService)
-        verifyNoInteractions(personalDynamicCorpusProvider)
+        verify(personalDynamicCorpusProvider, never()).loadPersonalDynamicPositions(any())
     }
 
     @Test

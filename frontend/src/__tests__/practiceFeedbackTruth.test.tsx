@@ -86,7 +86,7 @@ describe('practice feedback tells the truth (#1071)', () => {
     const puzzle = buildMistakePracticePuzzle({ ...ply, bestEvalCp: null }, analysis);
     await practise({ ...puzzle, movesPlayed: [{ move: 'Nxf7', timesPlayed: 1, averageLoss: 8 }] });
     await drop('e5-f7');
-    expect(await screen.findByText(/it misses a forced mate\. You have played it before/)).toBeInTheDocument();
+    expect(await screen.findByText(/it misses a forced mate\. Look for a better one/)).toBeInTheDocument();
     expect(screen.queryByText(/pawns worse/)).not.toBeInTheDocument();
   });
 
@@ -95,7 +95,7 @@ describe('practice feedback tells the truth (#1071)', () => {
     await practise({ ...puzzle, targetMove: 'Qh5#', movesPlayed: [{ move: 'Nxf7', timesPlayed: 1, averageLoss: 0.3 }] });
     await drop('e5-f7');
     // The move may mate as well, only later: a small loss never says that no mate was left.
-    expect(await screen.findByText(/there was checkmate in one move\. You have played it before/)).toBeInTheDocument();
+    expect(await screen.findByText(/there was checkmate in one move\. Look for a better one/)).toBeInTheDocument();
     expect(screen.queryByText(/misses a forced mate/)).not.toBeInTheDocument();
   });
 

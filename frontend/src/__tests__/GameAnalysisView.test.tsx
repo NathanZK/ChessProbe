@@ -328,7 +328,7 @@ describe('the analysis page', () => {
     expect(await screen.findByRole('button', { name: 'Finding similar positions…' })).toBeInTheDocument();
     await act(async () => answer());
     fireEvent.click(await screen.findByRole('button', { name: 'View similar positions (Structural 1 · Dynamic 0)' }));
-    expect(await screen.findByText('None of your positions with a similar line holds a mistake.')).toBeInTheDocument();
+    expect(await screen.findByText('The only similar positions are in the game you are searching from.')).toBeInTheDocument();
     expect(await screen.findByTestId('board-card')).toBeInTheDocument();
   });
 

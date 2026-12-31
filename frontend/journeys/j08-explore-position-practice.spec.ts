@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { Chess } from 'chess.js';
-import { setupJourneyApiMocks, DEFAULT_MOCK_PUZZLE } from './fixtures/mockApi';
+import { buildContinuationResponse, setupJourneyApiMocks, DEFAULT_MOCK_PUZZLE } from './fixtures/mockApi';
 import { playSanMove } from './support/practiceDom';
 
 const NO_SIDE_FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
@@ -366,6 +366,85 @@ test.describe('Journey J08: Explore Position Practice & Return Flow', () => {
 
     await page.getByRole('button', { name: 'Practice Puzzles' }).click();
     await expect(page.getByRole('heading', { name: DEFAULT_MOCK_PUZZLE.openingTitle })).toBeVisible();
+  });
+});
+
+test.describe('Playing from a supplied position (dogfooding 2026-12-30)', () => {
+  const after = (fen: string, ...sans: string[]) => {
+    const game = new Chess(fen);
+    sans.forEach((san) => game.move(san));
+    return game.fen();
+  };
+  const evalBar = (page: Page) => page.getByTestId('eval-bar');
+  const board = (page: Page) => page.locator('[data-testid="practice-board-area"]');
+  async function openPosition(page: Page, fen: string, continuationByFen: Record<string, unknown>, judge: (fen: string, move: string) => object) {
+    await setupJourneyApiMocks(page, { authenticated: true, puzzles: [DEFAULT_MOCK_PUZZLE], continuationByFen } as Parameters<typeof setupJourneyApiMocks>[1]);
+    await page.route('**/api/puzzles/evaluate-move*', (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const asked = { fen: query.get('fen') ?? '', move: query.get('move') ?? '' };
+      return route.fulfill({ json: { ...asked, maxEvalLoss: 0.8, threshold: 0.8, evalLoss: 0, acceptable: true, ...judge(asked.fen, asked.move) } });
+    });
+    await page.goto('/#weaknesses', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Explore \/ Tools/i }).click();
+    await page.getByRole('menuitem', { name: /Explore a position/i }).click();
+    const dialog = page.getByRole('dialog', { name: /Explore a position/i });
+    await dialog.locator('#position-fen').fill(fen);
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', fen);
+  }
+
+  test("Black's move shows the engine's evaluation however often it is replayed, never a made-up one (F220)", async ({ page }) => {
+    const fen = 'r2qr1k1/1bp2pb1/p2p1np1/2nPp2p/2P1P2P/2N1BP1N/PP1QB1P1/2KR3R b - - 1 14';
+    const reply = buildContinuationResponse(after(fen, 'Bc8'), [{ san: 'b4', evalCp: 416, evalLoss: 0, forcing: ['Ncd7', 'Bd3'] }]);
+    await openPosition(page, fen, { [after(fen, 'Bc8')]: reply }, () => ({ bestMove: 'Qe7', bestEvalCp: -341, evalCp: -416, evalLoss: 0.75 }));
+    await expect(evalBar(page)).toHaveText('N/A');
+    for (let round = 0; round < 2; round++) {
+      await playSanMove(page, fen, 'Bc8');
+      await expect(board(page)).toHaveAttribute('data-board-fen', after(fen, 'Bc8', 'b4'));
+      await expect(evalBar(page)).toHaveText('+4.16');
+      await page.keyboard.press('ArrowLeft');
+      await expect(evalBar(page)).toHaveText('N/A');
+      await page.keyboard.press('ArrowRight');
+      await expect(evalBar(page)).toHaveText('+4.16');
+      await page.getByRole('button', { name: /Reset/ }).first().click();
+      await expect(evalBar(page)).toHaveText('N/A');
+    }
+  });
+
+  test('a blunder that allows a forced mate can be punished, to checkmate and back (F225)', async ({ page }) => {
+    const start = '6k1/8/8/8/r7/1r6/8/7K w - - 0 1';
+    const blunder = after(start, 'Kg1');
+    const beforeMate = after(blunder, 'Rb2', 'Kf1');
+    await openPosition(page, start, {
+      [after(start, 'Kh2')]: buildContinuationResponse(after(start, 'Kh2'), []),
+      [blunder]: buildContinuationResponse(blunder, [{ san: 'Rb2', evalCp: 9980, evalLoss: 0 }]),
+      [after(blunder, 'Rb2')]: buildContinuationResponse(after(blunder, 'Rb2'), [{ san: 'Kf1', evalCp: -9990, evalLoss: 0 }]),
+      [beforeMate]: buildContinuationResponse(beforeMate, [{ san: 'Ra1#', evalCp: 9990, evalLoss: 0 }]),
+    }, (fen, move) => {
+      if (move === 'Kh2') return { bestMove: 'Kh2', bestEvalCp: -900, evalCp: -900 };
+      if (fen === start) return { bestMove: 'Kh2', bestEvalCp: -900, evalCp: -9980, evalLoss: 90.8, acceptable: false };
+      return { bestMove: move, bestEvalCp: 9980, evalCp: 9980 };
+    });
+    await playSanMove(page, start, 'Kh2');
+    await page.getByRole('button', { name: /Continue Exploration/ }).click();
+    await page.keyboard.press('ArrowLeft');
+    await playSanMove(page, start, 'Kg1');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Punish it' }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', blunder);
+    await expect(page.getByText("Find Black's forced checkmate after Kg1.")).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('Rb2');
+    await expect(page.getByTestId('moves-left')).toHaveText('2 moves left');
+    await playSanMove(page, blunder, 'Rb2');
+    await expect(page.getByTestId('moves-left')).toHaveText('1 move left');
+    await playSanMove(page, beforeMate, 'Ra1#');
+    await expect(page.getByText(/Puzzle Solved/)).toBeVisible();
+
+    await page.getByRole('button', { name: /Back to your exploration/ }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', blunder);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(board(page)).toHaveAttribute('data-board-fen', start);
   });
 });
 

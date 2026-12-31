@@ -131,7 +131,7 @@ describe("the panel's mistake rate", () => {
   it("is the weakness's for a weakness puzzle, with no position figures", () => {
     panel({ ...PUZZLE, weakness });
     expect(screen.getByText('Weakness mistake rate')).toBeInTheDocument();
-    expect(screen.getByText('62% of 31 checked positions')).toBeInTheDocument();
+    expect(screen.getByText('62% (31 positions checked)')).toBeInTheDocument();
     expect(screen.queryByText('Times Reached')).not.toBeInTheDocument();
   });
 

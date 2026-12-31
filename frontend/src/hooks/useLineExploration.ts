@@ -16,7 +16,7 @@ import { formatPawnLoss } from '@/utils/formatters';
 import { evalAfterMove } from '@/utils/chessMove';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { gameEndingAt } from '@/utils/gameEnding';
-import { isSeriousMistake, missesForcedMate, type MoveVerdict } from '@/utils/moveJudgement';
+import { isSeriousMistake, MATE_CP, missesForcedMate, type MoveVerdict } from '@/utils/moveJudgement';
 import type { ExplorationMoveFeedback } from '@/components/ChessBoardArea';
 import { Puzzle } from '@/types/puzzle';
 import type { ChallengeSubmissionResult } from '@/components/PuzzleFeedbackPanel';
@@ -42,6 +42,8 @@ export type PuzzleFeedbackState = {
   attemptElapsedMs?: number;
   /** Set when the right move was played but the attempt is a miss. */
   missReason?: 'hint' | 'miss' | 'time';
+  /** The board has been stepped away from the miss this tells of. */
+  leftBehind?: boolean;
 };
 
 /**
@@ -58,11 +60,16 @@ export function isEvaluatedFeedback(feedback: PuzzleFeedbackState | null | undef
   );
 }
 
+/** What exploration said about the move that led to a position. `mateAgainst`: it lets the opponent force mate. */
+export type ExploredMove = { message: string; type: MoveVerdict; move?: string; mateAgainst?: boolean };
+
 export type UseLineExplorationOptions = {
   activePuzzle: Puzzle | null;
   currentBoardFen: string;
   currentEvalCp: number;
   isEvalUnknown: boolean;
+  /** What is known of positions reached before exploring; null is a position nobody has scored. */
+  knownEvals?: Record<string, { evalCp: number | null }>;
   onUpdateEval: (evalCp: number, isUnknown: boolean) => void;
   onFeedbackChange: (feedback: PuzzleFeedbackState) => void;
   onExitExploration?: (decisionMove: string | null) => void;
@@ -73,6 +80,7 @@ export function useLineExploration({
   currentBoardFen,
   currentEvalCp,
   isEvalUnknown,
+  knownEvals = {},
   onUpdateEval,
   onFeedbackChange,
   onExitExploration,
@@ -99,7 +107,7 @@ export function useLineExploration({
     return () => clearTimeout(release);
   }, [isReplyHeld]);
 
-  const [explorationFeedbackByFen, setExplorationFeedbackByFen] = useState<Record<string, { message: string; type: MoveVerdict } | null>>({});
+  const [explorationFeedbackByFen, setExplorationFeedbackByFen] = useState<Record<string, ExploredMove | null>>({});
   const [lastContinuationCandidates, setLastContinuationCandidates] = useState<{
     parentFen: string;
     candidates: ContinuationCandidate[];
@@ -255,8 +263,11 @@ export function useLineExploration({
   useEffect(() => {
     if (evalEntry) {
       onUpdateEval(evalEntry.evalCp, evalEntry.isUnknown);
+    } else if (isExplorationActive && !isMoveEvaluationPending) {
+      // Nobody has scored this position, so the number of the one before it must not stay.
+      onUpdateEval(0, true);
     }
-  }, [evalEntry, onUpdateEval]);
+  }, [evalEntry, isExplorationActive, isMoveEvaluationPending, onUpdateEval]);
 
   /** Whether ChessProbe has a move to play in `fen`: it is the opponent's turn and the game is not over. */
   const canReplyAt = (fen: string): boolean => {
@@ -334,7 +345,9 @@ export function useLineExploration({
     setLastContinuationCandidates(null);
     setExplorationFeedbackByFen((prev) => ({
       ...prev,
-      [nextFen]: feedback ? { message: feedback.message, type: feedback.verdict } : null,
+      [nextFen]: feedback
+        ? { message: feedback.message, type: feedback.verdict, move: moveSan, mateAgainst: (feedback.evalCp ?? 0) <= -MATE_CP }
+        : null,
     }));
 
     if (feedback?.evalCp != null && feedback.fromFen) {
@@ -373,9 +386,12 @@ export function useLineExploration({
     const baselineUnknown = baselineUnknownOverride ?? isEvalUnknown;
 
     const initialMap: Record<string, { evalCp: number; isUnknown: boolean }> = {};
+    for (const [fen, { evalCp }] of Object.entries(knownEvals)) {
+      initialMap[fen] = { evalCp: evalCp ?? 0, isUnknown: evalCp === null };
+    }
     if (activePuzzle?.fen) {
       initialMap[activePuzzle.fen] = {
-        evalCp: toWhitePerspective(activePuzzle.evalCp ?? 35, activePuzzle.fen),
+        evalCp: toWhitePerspective(activePuzzle.evalCp ?? 0, activePuzzle.fen),
         isUnknown: activePuzzle.evalCp === undefined,
       };
     }
