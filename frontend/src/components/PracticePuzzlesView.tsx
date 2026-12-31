@@ -30,12 +30,16 @@ import {
   type ExplorationPlayMode,
 } from '@/services/api';
 import { soundService } from '@/services/soundService';
+import { useMistakeExplanation, type Mistake } from '@/hooks/useMistakeExplanation';
 import { useLineExploration, type PuzzleFeedbackState } from '@/hooks/useLineExploration';
 import { endedEval, gameEndingAt } from '@/utils/gameEnding';
 import { isSeriousMistake, missesForcedMate } from '@/utils/moveJudgement';
 import { carryOver, nextWeakness, previousWeakness, queueLabel, requeue, resumeIndex, runAt, settle, slotOf, weaknessName, weaknessSentence } from '@/utils/puzzleQueue';
 import { summaryLines, withResult, type PassResults } from '@/utils/passSummary';
 import { PUZZLE_TAG_NAMES } from '@/utils/severityNames';
+import type { MistakeExplanation } from '@/services/api';
+import { describeIdea } from '@/utils/mistakeIdea';
+import { MistakeReply } from '@/components/MistakeReply';
 import { evalAfterMove } from '@/utils/chessMove';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { DEMO_MESSAGE, isDemo, reportDemoUnsupported } from '@/demo/demoMode';
@@ -253,6 +257,8 @@ function PracticeSession({
   } | null>(null);
   /** The solved position is being played again: nothing about it is recorded. */
   const [replaying, setReplaying] = useState<boolean>(false);
+  /** The last miss, kept through a retry: an idea that gives the answer away is said once the puzzle is solved. */
+  const [mistake, setMistake] = useState<Mistake | null>(null);
   const [takeBacks, setTakeBacks] = useState<number>(0);
   const [accountNeeded, setAccountNeeded] = useState<boolean>(false);
   // These stick until the position is opened again, whatever the timer is changed to afterwards.
@@ -443,8 +449,13 @@ function PracticeSession({
     })();
   };
 
-  const miss = (nextFeedback: PuzzleFeedbackState) => {
+  const miss = (from: string, nextFeedback: PuzzleFeedbackState) => {
     gradeAnswer(false, nextFeedback.lastMove ?? '');
+    // The public demo has no engine to ask.
+    if (!isDemo && nextFeedback.lastMove) {
+      const answers = from === puzzle.fen ? [puzzle.targetMove, ...puzzle.acceptableMoves.map(({ move }) => move)] : [];
+      setMistake({ fen: from, move: nextFeedback.lastMove, answers });
+    }
     setFeedback(nextFeedback);
   };
 
@@ -490,7 +501,7 @@ function PracticeSession({
             missedMate: missesForcedMate(result),
             historicalInfo: { timesPlayed: 1, averageLoss: result.evalLoss },
           };
-          miss(missed);
+          miss(from, missed);
           // The board keeps a later move, so Previous and Next need its verdict too.
           if (!isFirst) pushHistory(evalAfterMove(result.evalCp, from), missed);
           return;
@@ -559,7 +570,7 @@ function PracticeSession({
       ? 'in-one'
       : puzzle.evalCp === undefined && (lossPawns ?? 0) >= MISSED_MATE_LOSS;
     const nextFeedback: PuzzleFeedbackState = { status: 'HISTORICAL_MISTAKE', lastMove: moveSan, historicalInfo, missedMate };
-    miss(nextFeedback);
+    miss(from, nextFeedback);
     setCurrentEvalCp(next.evalCp);
     setIsEvalUnknown(next.unknown);
     pushHistory(next.evalCp, nextFeedback);
@@ -648,6 +659,16 @@ function PracticeSession({
     lineExploration.handleEnterExploration(initialMode, decisionMove, missedFen, after.evalCp, after.unknown);
   };
 
+  const explanation = useMistakeExplanation(mistake);
+  const isMiss = (feedback.status === 'INCORRECT' || feedback.status === 'HISTORICAL_MISTAKE')
+    && !isExploring && !isBlindfoldActive && feedback.lastMove === mistake?.move;
+  const [shownReply, setShownReply] = useState<{ explanation: MistakeExplanation; moves: number } | null>(null);
+  // Try again, Blindfold and the like end the showing; a later miss starts on the puzzle again.
+  if (shownReply && !isMiss) setShownReply(null);
+  const replyMoves = shownReply && shownReply.explanation === explanation ? shownReply.moves : null;
+  const replyFen = mistake && isMiss && explanation && replyMoves !== null
+    ? [mistake.move, ...explanation.reply.slice(0, replyMoves)].reduce<string | null>((fen, san) => fen && fenAfter(fen, san), mistake.fen)
+    : null;
   const gameEnding = gameEndingAt(currentBoardFen);
   const ended = endedEval(currentBoardFen);
   const isUserTurn = turnOf(currentBoardFen) === puzzle.playerColor;
@@ -779,6 +800,15 @@ function PracticeSession({
             feedback={feedback}
             comesBack={comesBack}
             countsAttempts={recordable}
+            missed={mistake && explanation?.idea?.revealsBestMove ? describeIdea(explanation.idea, mistake.move) : undefined}
+            mistakeReply={mistake && isMiss && (
+              <MistakeReply
+                move={mistake.move}
+                explanation={explanation}
+                shown={replyMoves}
+                onShow={(moves) => setShownReply(explanation && moves !== null ? { explanation, moves } : null)}
+              />
+            )}
             onPreviousPuzzle={onPreviousPuzzle}
             onNextPuzzle={onNextPuzzle}
             nextLabel={nextLabel}
@@ -864,6 +894,7 @@ function PracticeSession({
       )}
       <ChessBoardArea
         key={boardKey}
+        previewFen={replyFen ?? undefined}
         puzzleId={opened.key}
         initialFen={puzzle.fen}
         initialBoardHistory={boardHistory}

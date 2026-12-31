@@ -69,6 +69,8 @@ interface ChessBoardAreaProps {
   ) => void;
   onPreviousPuzzle?: () => void;
   onNextPuzzle?: () => void;
+  /** A position shown in place of the board's own, which waits unchanged and takes no move meanwhile. */
+  previewFen?: string;
   nextLabel?: string;
   /** Previous / Next Move have stepped the board to `fen`. */
   onUndo?: (fen: string) => void;
@@ -125,6 +127,7 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
   onMoveAttempt,
   onPreviousPuzzle,
   onNextPuzzle,
+  previewFen,
   nextLabel,
   onUndo,
   onRedo,
@@ -384,7 +387,7 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
 
 
 
-  const isInputLocked = isLocked && !isExplorationActive;
+  const isInputLocked = (isLocked && !isExplorationActive) || previewFen !== undefined;
 
   const isUserTurn = (fen: string) => (fen.split(' ')[1] === 'b' ? 'BLACK' : 'WHITE') === playerColor;
 
@@ -710,10 +713,10 @@ export const ChessBoardArea: React.FC<ChessBoardAreaProps> = ({
         />
       )}
       <ChessBoardView
-        fen={blindfoldMode ? EMPTY_BOARD_FEN : game.fen()}
+        fen={blindfoldMode ? EMPTY_BOARD_FEN : (previewFen ?? game.fen())}
         boardOrientation={orientation}
         allowDragging={!blindfoldMode && !isMoveEvaluationPending && !isInputLocked && !refusesMoves}
-        customSquareStyles={blindfoldMode ? {} : customSquareStyles}
+        customSquareStyles={blindfoldMode || previewFen ? {} : customSquareStyles}
         animationDurationInMs={200}
         onSquareClick={handleSquareClick}
         onPieceDrop={({ sourceSquare, targetSquare }) => {
