@@ -484,8 +484,19 @@ class DynamicContinuationCoordinatorTest {
     @Test
     fun `queue saturation drops extra positions non-blockingly and recovery retrieves them when capacity exists`() {
         val allowWorkerToProceed = CountDownLatch(1)
+        val unanalyzedPositions = (1..2).map { Position(id = UUID.randomUUID(), fen = "fen-$it", hash = "h-$it") }
         val slowPositionRepo: PositionRepository =
             mock {
+                // Stubbed before the worker exists: its own calls on this mock would otherwise break the stubbing.
+                on {
+                    findEligiblePositionsForContinuation(
+                        configHash = eq(coordinator.defaultConfigHash),
+                        depth = eq(10),
+                        now = any(),
+                        maxRetries = eq(DynamicContinuationCoordinator.MAX_RETRIES),
+                        pageable = any(),
+                    )
+                } doReturn unanalyzedPositions
                 on { findById(any()) } doAnswer {
                     allowWorkerToProceed.await(5, TimeUnit.SECONDS)
                     java.util.Optional.empty()
@@ -508,17 +519,6 @@ class DynamicContinuationCoordinatorTest {
 
             assertTrue(customCoordinator.getDroppedPositionsCount() >= 1L)
             assertTrue(customCoordinator.getQueueSize() <= 5)
-
-            val unanalyzedPositions = (1..2).map { Position(id = UUID.randomUUID(), fen = "fen-$it", hash = "h-$it") }
-            whenever(
-                slowPositionRepo.findEligiblePositionsForContinuation(
-                    configHash = eq(customCoordinator.defaultConfigHash),
-                    depth = eq(10),
-                    now = any(),
-                    maxRetries = eq(DynamicContinuationCoordinator.MAX_RETRIES),
-                    pageable = any(),
-                ),
-            ).thenReturn(unanalyzedPositions)
 
             val recovered = customCoordinator.recoverEligiblePositions(batchSize = 2)
             assertTrue(recovered >= 0)
