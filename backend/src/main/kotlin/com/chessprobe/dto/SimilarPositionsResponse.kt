@@ -18,7 +18,7 @@ import java.util.UUID
  * to be none) and `null` for structural searches and when the engine was needed and did not answer.
  * [checkedPositions] counts positions whose played moves all have a verdict (`null` with the other preparation
  * fields); while it is below [preparedPositions] some mistakes are not known yet. [corpusSize] is how many
- * positions a `DYNAMIC` search ranked and [mistakePositionsInCorpus] how many of them hold a mistake of the user;
+ * positions a `DYNAMIC` search found similar enough and [mistakePositionsInCorpus] how many of them hold a mistake of the user;
  * both are `null` for structural searches and searches that stopped before ranking.
  */
 data class SimilarPositionsResponse(
@@ -52,7 +52,7 @@ data class PrincipalVariationDto(
 /**
  * One similar position with its scores and where it occurred in the user's games.
  *
- * Results are ranked by [score]. [searchStatus] is the engine search status for this position and [achievedDepth]
+ * Results with a [mistake] come first, each group ranked by [score]. [searchStatus] is the engine search status for this position and [achievedDepth]
  * the depth reached; `null` and 0 respectively when no search ran.
  */
 data class SimilarPositionResult(
@@ -69,6 +69,8 @@ data class SimilarPositionResult(
     val occurrences: List<SimilarPositionOccurrenceDto>,
     /** Every time the account reached this position with the searched colour; [occurrences] may list fewer. */
     val timesReached: Int = 0,
+    /** Whether one of [occurrences] was a mistake; results with one come first. False as well while a move is unchecked. */
+    val mistake: Boolean = false,
 )
 
 /** A game in which the user reached a similar position; [chessComUrl] is `null` when no game link can be built. */

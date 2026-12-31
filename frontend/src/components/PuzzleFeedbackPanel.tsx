@@ -113,6 +113,7 @@ interface PuzzleFeedbackPanelProps {
   unacceptableMoveMessage?: string | null;
   explorationFeedback?: { message: string, type: MoveVerdict } | null;
   onTakeBackMove?: () => void;
+  onPunishMove?: () => void;
   /** Offered on a solved position: the same position again, uncounted. */
   onPlayAgain?: () => void;
   isReplay?: boolean;
@@ -196,6 +197,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
   unacceptableMoveMessage,
   explorationFeedback,
   onTakeBackMove,
+  onPunishMove,
   onPlayAgain,
   isReplay = false,
   lastContinuationCandidates,
@@ -672,7 +674,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
                 —{' '}
                 {feedback.missedMate ? (feedback.missedMate === 'in-one' ? 'there was checkmate in one move' : 'it misses a forced mate') : (
                   <><span className="font-bold text-white">{formatPawnLoss(feedback.historicalInfo?.averageLoss)} pawns worse</span> than the best move</>
-                )}. You have played it before; look for a better one.
+                )}. Look for a better one.
               </p>
             </div>
           </div>
@@ -773,6 +775,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
           isContinuationLoading={isContinuationLoading}
           explorationFeedback={explorationFeedback}
           onTakeBackMove={onTakeBackMove}
+          onPunishMove={onPunishMove}
           continuationCandidate={continuationCandidate}
           activeChallengeCandidate={activeChallengeCandidate}
           challengeSubmission={challengeSubmission}
@@ -839,7 +842,7 @@ export const PuzzleFeedbackPanel: React.FC<PuzzleFeedbackPanelProps> = ({
             <div className="text-caption font-semibold text-slate-400">Weakness mistake rate</div>
             <div className="text-caption font-bold text-amber-400 mt-0.5 flex items-center justify-center gap-1">
               <Flame className="w-3.5 h-3.5 text-amber-500" />
-              {`${Math.round(puzzle.weakness.mistakePositionPercentage)}% of ${puzzle.weakness.checkedPositionCount} checked positions`}
+              {`${Math.round(puzzle.weakness.mistakePositionPercentage)}% (${plural(puzzle.weakness.checkedPositionCount, 'position')} checked)`}
             </div>
           </div>
         )

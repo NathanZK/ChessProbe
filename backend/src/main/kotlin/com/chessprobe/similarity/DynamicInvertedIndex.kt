@@ -210,6 +210,20 @@ class DynamicInvertedIndex(
         return Pair(result, metrics)
     }
 
+    /**
+     * The score a position with exactly the tokens [queryTokens] (token to count) gets for that same query: what a
+     * retrieved score is measured against, since the raw scores of two queries cannot be compared.
+     */
+    fun selfScore(queryTokens: Map<String, Double>): Double {
+        if (avgDocLen == 0.0) return 0.0
+        val normalization = K1 * (1.0 - B + B * queryTokens.values.sum() / avgDocLen)
+        return queryTokens.filterValues { it > 0.0 }.toSortedMap().entries.sumOf { (term, tf) ->
+            idf(termIds[term]?.let { postings[it].size } ?: 0) * (tf * (K1 + 1.0)) / (tf + normalization)
+        }
+    }
+
+    private fun idf(documentFrequency: Int): Double = ln(1.0 + (documents.size - documentFrequency + 0.5) / (documentFrequency + 0.5))
+
     private fun normalizeActiveTurn(activeTurn: String): String? =
         when (activeTurn.trim().lowercase()) {
             "w", "white" -> "w"
@@ -226,7 +240,7 @@ class DynamicInvertedIndex(
         if (avgDocLen == 0.0) return scores
 
         queryPostings.forEachIndexed { termIndex, list ->
-            val idf = ln(1.0 + (documents.size - list.size + 0.5) / (list.size + 0.5))
+            val idf = idf(list.size)
             for (i in 0 until list.size) {
                 val ordinal = list.ordinals[i]
                 val tf = list.frequencies[i]

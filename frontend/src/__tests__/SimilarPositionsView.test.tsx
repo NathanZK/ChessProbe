@@ -212,7 +212,7 @@ describe('SimilarPositionsView', () => {
     renderView();
     searchFor();
 
-    expect(await screen.findByText("These are ordered without the engine's check right now.")).toBeInTheDocument();
+    expect(await screen.findByText(/The deeper comparison isn't available right now\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getAllByTestId('board-card')).toHaveLength(2);
   });

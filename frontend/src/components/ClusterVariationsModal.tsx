@@ -157,7 +157,7 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
   const confirmed = cluster.classification === 'RECURRING_WEAKNESS';
   const hidden = [
     cluster.playedWellPositionCount > 0 && `${cluster.playedWellPositionCount} played well`,
-    cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} not checked`,
+    cluster.unevaluatedPositionCount > 0 && `${cluster.unevaluatedPositionCount} ${cluster.pendingPositionCount > 0 ? 'not checked' : 'the engine could not score'}`,
   ].filter(Boolean);
   const [withdrawn, setWithdrawn] = useState<string | null>(null);
   const withdrawnRef = useRef<HTMLParagraphElement>(null);
