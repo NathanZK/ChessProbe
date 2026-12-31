@@ -64,18 +64,31 @@ class AdaptivePuzzleSchedulingPolicy {
             events
                 .filter { it.type == SchedulingEventType.GAME_HANDLED_SUCCESSFULLY }
                 .sumOf { exp(-Duration.between(it.occurredAt, asOf).toHours().coerceAtLeast(0) / (24.0 * 21.0)) * 4.0 }
-        val misses = events.filter { it.type == SchedulingEventType.FAILED }.map { it.occurredAt }
-        val solved =
-            events
-                .filter { it.type == SchedulingEventType.SOLVED }
-                .map { it.occurredAt }
-                .filter { at -> misses.none { it <= at && Duration.between(it, at) < RETRY_WINDOW } }
-                .maxOrNull()
+        val misses = missesIn(events)
+        val solved = lastCleanSolve(events)
         val failureBoost = minOf(3.0, misses.size * 0.5)
         val cooldown =
             solved?.let { exp(-Duration.between(it, asOf).toHours().coerceAtLeast(0) / (24.0 * 3.0)) * 2.0 } ?: 0.0
         return (baselinePriority + mistakeBoost - handled + failureBoost - cooldown)
             .coerceAtLeast(0.0)
+    }
+
+    /** Whether the position was missed and has not been solved since, other than on the retry of a miss. */
+    fun waitsForMiss(events: List<SchedulingEvent>): Boolean {
+        val missed = missesIn(events).maxOrNull() ?: return false
+        return lastCleanSolve(events)?.let { it < missed } ?: true
+    }
+
+    private fun missesIn(events: List<SchedulingEvent>): List<Instant> =
+        events.filter { it.type == SchedulingEventType.FAILED }.map { it.occurredAt }
+
+    private fun lastCleanSolve(events: List<SchedulingEvent>): Instant? {
+        val misses = missesIn(events)
+        return events
+            .filter { it.type == SchedulingEventType.SOLVED }
+            .map { it.occurredAt }
+            .filter { at -> misses.none { it <= at && Duration.between(it, at) < RETRY_WINDOW } }
+            .maxOrNull()
     }
 
     /** Builds the `"<occurrenceId>:<eventType>"` key that identifies one game-derived event per occurrence and type. */
@@ -84,13 +97,17 @@ class AdaptivePuzzleSchedulingPolicy {
         eventType: SchedulingEventType,
     ): String = "$sourceOccurrenceId:$eventType"
 
-    /** Sorts [candidates] by [schedule] as of [asOf], highest first, ties broken by position id string. */
+    /**
+     * Sorts [candidates]: those that wait for a miss ([waitsForMiss]) first, as the player is told, then by [schedule]
+     * as of [asOf], highest first, ties broken by position id string.
+     */
     fun order(
         candidates: List<Candidate>,
         asOf: Instant,
     ): List<Candidate> =
         candidates.sortedWith(
-            compareByDescending<Candidate> { schedule(it.baselinePriority, it.positionId, it.events, asOf) }
+            compareByDescending<Candidate> { waitsForMiss(it.events) }
+                .thenByDescending { schedule(it.baselinePriority, it.positionId, it.events, asOf) }
                 .thenBy { it.positionId.toString() },
         )
 

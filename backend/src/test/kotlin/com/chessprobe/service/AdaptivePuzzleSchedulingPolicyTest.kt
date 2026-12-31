@@ -216,6 +216,16 @@ class AdaptivePuzzleSchedulingPolicyTest {
         assertEquals(8.5, policy.schedule(10.0, position, solvedThenMissed, now), 0.001)
     }
 
+    @Test
+    fun `a missed puzzle comes before every solved one until it is solved, however costly the others are`() {
+        val missed = Candidate(position, 1.0, listOf(at(SchedulingEventType.FAILED, 30)))
+        val costly = Candidate(UUID.fromString("00000000-0000-0000-0000-000000000004"), 20.0, listOf(at(SchedulingEventType.SOLVED, 20)))
+        val solvedSince = missed.copy(events = missed.events + at(SchedulingEventType.SOLVED, -60 * 24))
+
+        assertEquals(listOf(missed, costly), policy.order(listOf(costly, missed), now))
+        assertEquals(listOf(costly, solvedSince), policy.order(listOf(solvedSince, costly), now))
+    }
+
     private fun at(
         type: SchedulingEventType,
         minutesAgo: Long,

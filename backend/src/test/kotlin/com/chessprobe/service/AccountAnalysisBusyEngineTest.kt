@@ -34,7 +34,7 @@ class AccountAnalysisBusyEngineTest {
         whenever(engineRepository.countAnalysedPositions(any())).thenReturn(0L)
         whenever(orchestrator.analyzeAffectedPositions(any(), anyOrNull())).thenThrow(EngineCapacityException("all slots busy"))
         val queue = AccountAnalysisQueue(SimilarityConcurrencyManager(2), mock<EntityManager>(), capacityWaitMs = 1_000)
-        val service = AccountAnalysisService(queue, records, gameRepository, engineRepository, orchestrator, mock())
+        val service = AccountAnalysisService(queue, records, gameRepository, engineRepository, orchestrator, mock(), mock())
 
         try {
             service.start(accountId, guest = false, guestToken = null)

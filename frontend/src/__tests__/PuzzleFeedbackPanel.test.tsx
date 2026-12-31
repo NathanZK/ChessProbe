@@ -652,7 +652,7 @@ describe('PuzzleFeedbackPanel Unit Tests', () => {
         screen.getByText(/You improved upon your game decision! In the game you played a3 \(0:45\), but in practice you found the best move e4\./)
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/Solved in 12\.5s vs\. original game thinking time of 0:45\./)
+        screen.getByText(/Solved in 12 s vs\. original game thinking time of 0:45\./)
       ).toBeInTheDocument();
     });
 

@@ -237,6 +237,7 @@ class RecurringWeaknessQueryService(
             mistakePositionCount = results[PositionCheckResult.MISTAKE] ?: 0,
             playedWellPositionCount = results[PositionCheckResult.PLAYED_WELL] ?: 0,
             unevaluatedPositionCount = results[PositionCheckResult.UNEVALUATED] ?: 0,
+            withdrawnPositionIds = checks.filterValues { it.withdrawn }.keys.toList(),
         )
     }
 

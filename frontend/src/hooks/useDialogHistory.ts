@@ -11,7 +11,9 @@ export function useDialogHistory(open: boolean, onClose: () => void): () => void
   });
   useEffect(() => {
     if (!open) return;
-    if (!window.history.state?.dialog) window.history.pushState({ dialog: true }, '', window.location.href);
+    // The page behind keeps its own marks, so Forward to this entry still finds the practice or search it was about.
+    const { dialog, practiceKey, similarLink } = window.history.state ?? {};
+    if (!dialog) window.history.pushState({ dialog: true, practiceKey, similarLink }, '', window.location.href);
     const handleBack = () => onCloseRef.current();
     window.addEventListener('popstate', handleBack);
     return () => window.removeEventListener('popstate', handleBack);

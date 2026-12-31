@@ -1,5 +1,5 @@
 import { toCanonicalMove, areMovesEqual, type CanonicalMove } from './chessMove';
-import { formatTimerMs } from './formatters';
+import { formatSolveTime, formatTimerMs } from './formatters';
 import type { AcceptableMove, LongDecisionContext } from '../types/puzzle';
 
 type DecisionQuality = 'OPTIMAL' | 'ACCEPTABLE' | 'INFERIOR';
@@ -168,7 +168,7 @@ export function computeDurationComparison(
     typeof decisionTimeMs === 'number' && Number.isFinite(decisionTimeMs) && decisionTimeMs > 0;
 
   if (hasValidAttemptElapsed && hasValidDecisionTime) {
-    return `Solved in ${(attemptElapsedMs / 1000).toFixed(1)}s vs. original game thinking time of ${formatTimerMs(decisionTimeMs)}.`;
+    return `Solved in ${formatSolveTime(attemptElapsedMs)} vs. original game thinking time of ${formatTimerMs(decisionTimeMs)}.`;
   }
   return undefined;
 }

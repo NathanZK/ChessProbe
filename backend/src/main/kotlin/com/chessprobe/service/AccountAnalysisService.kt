@@ -30,6 +30,7 @@ class AccountAnalysisService(
     private val engineAnalysisRepository: EngineAnalysisRepository,
     private val engineAnalysisOrchestrator: EngineAnalysisOrchestrator,
     private val guestTokens: GuestAnalysisTokens,
+    private val stockfishService: StockfishService,
     @Value("\${chess.analysis.min-occurrences:5}")
     private val minOccurrences: Long = EngineAnalysisOrchestrator.DEFAULT_MIN_OCCURRENCES,
 ) {
@@ -58,6 +59,7 @@ class AccountAnalysisService(
      * Starts analysis of the account's pending positions, or joins the running one; does nothing when none is pending.
      *
      * @throws AnalysisAlreadyRunningException see [GuestAnalysisTokens.admit].
+     * @throws EngineUnavailableException when positions are pending and there is no engine.
      */
     fun start(
         accountId: UUID,
@@ -74,6 +76,7 @@ class AccountAnalysisService(
                 if (pending.isEmpty()) {
                     AccountAnalysisStart(false, describe(accountId, running = false).copy(accessToken = token))
                 } else {
+                    stockfishService.requireEngine()
                     queue.submit(accountId, JOB_KEY, { recordStart(accountId, pending, guest) }) { run(accountId, pending) }
                     val running = AccountAnalysisResponse(AccountAnalysisState.RUNNING, 0, pending.size)
                     AccountAnalysisStart(true, running.copy(accessToken = token))

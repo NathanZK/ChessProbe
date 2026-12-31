@@ -96,6 +96,14 @@ describe('the practice queue', () => {
     await waitFor(() => expect(board()).toHaveAttribute('data-puzzle-id', 'first'));
   });
 
+  it('says that the caption describes the weakness, not the puzzle on the board', async () => {
+    const [first] = QUEUE;
+    const description = { phase: 'MIDDLEGAME', playerColor: 'WHITE', typicalMove: 20 } as const;
+    vi.mocked(api.fetchPuzzles).mockResolvedValue([{ ...first, weakness: { ...first.weakness!, description } }]);
+    render(view());
+    expect(await screen.findByText('This weakness: Middlegame as White, around move 20')).toBeInTheDocument();
+  });
+
   it('restarts from the top after the move that finds the clusters rebuilt, and drops the note on the next', async () => {
     render(view());
     await screen.findByText('Puzzle 1 of 2 · Structural weakness 1 · Mistake on average');
@@ -198,7 +206,7 @@ describe('the practice queue', () => {
     expect(board()).toHaveAttribute('data-puzzle-id', 'only');
     await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
     // The miss counts, and the solved or skipped second showing does not hide it.
-    expect(onReturnToTab).toHaveBeenCalledWith('weaknesses', { solved: 0, missed: 1, total: 1 });
+    expect(onReturnToTab).toHaveBeenCalledWith('weaknesses', { clusterId: 'c1', solved: 0, missed: 1, total: 1 });
   });
 
   it('sums up a set opened from Progress, and starts it again fresh', async () => {
@@ -290,6 +298,47 @@ describe('the practice queue', () => {
     expect(localStorage.getItem('chessecho_puzzle_id')).toBe('lib c1');
   });
 
+  it('opens a drill again with Forward, at the puzzle and the result it was left at', async () => {
+    const actionsRef = React.createRef<PracticePuzzlesViewHandle | null>();
+    const show = (hidden = false) => (
+      <PracticePuzzlesView
+        hidden={hidden} actionsRef={actionsRef} sessionStatus="authenticated" sessionUserId="user-1"
+        activeAccountId="acc-1" activeUsername="player" sessionGatePromise={sessionGate} sessionGateOpen onNavigateTab={vi.fn()}
+      />
+    );
+    const { rerender } = render(show());
+    await screen.findByTestId('practice-board-area');
+    const travel = (state: unknown, hidden: boolean) => act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state }));
+      rerender(show(hidden));
+    });
+    const drill = [puzzle('third', 1), puzzle('fourth', 2)];
+    await act(async () => actionsRef.current!.selectPracticeFromLibrary(drill[0], drill, 'weaknesses', true));
+    const drillEntry = window.history.state;
+    await next();
+    fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+    await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT'));
+
+    await travel(null, true);
+    await travel(drillEntry, false);
+    expect(board()).toHaveAttribute('data-puzzle-id', 'fourth');
+    expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT');
+    expect(screen.getByRole('button', { name: 'Back to Weakness Library' })).toBeInTheDocument();
+
+    // Every drill left stays, not only the newest.
+    const others = [puzzle('fifth', 3), puzzle('sixth', 4)];
+    const entries = [];
+    for (const other of others) {
+      await act(async () => actionsRef.current!.selectPracticeFromLibrary(other, [other], 'weaknesses', true));
+      entries.push(window.history.state);
+    }
+    await travel(null, true);
+    await travel(drillEntry, false);
+    expect(board()).toHaveAttribute('data-puzzle-id', 'fourth');
+    await travel(entries[0], false);
+    expect(board()).toHaveAttribute('data-puzzle-id', 'fifth');
+  });
+
   describe('after a Library drill', () => {
     const actionsRef = React.createRef<PracticePuzzlesViewHandle | null>();
     const app = (hidden = false) => (
@@ -330,6 +379,31 @@ describe('the practice queue', () => {
       expect(board()).toHaveAttribute('data-puzzle-id', 'fourth');
       await next();
       expect(board()).toHaveAttribute('data-puzzle-id', 'third');
+    });
+
+    it('does not ask again for a puzzle missed in the drill and then solved there', async () => {
+      vi.mocked(api.evaluateMove).mockImplementationOnce(async (fen, move) => ({
+        fen, move, bestMove: 'e4', bestEvalCp: 30, evalCp: -90, evalLoss: 1.2, maxEvalLoss: 0.8, threshold: 0.8, acceptable: false,
+      })).mockImplementation(async (fen, move) => ({
+        fen, move, bestMove: 'e4', bestEvalCp: 30, evalCp: 30, evalLoss: 0, maxEvalLoss: 0.8, threshold: 0.8, acceptable: true,
+      }));
+      await drillThenReturn(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+        await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'INCORRECT'));
+        await next();
+        await next();
+        expect(screen.getByText(/Again: you missed it/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Play a wrong move' }));
+        await waitFor(() => expect(board()).toHaveAttribute('data-feedback-status', 'CORRECT'));
+        await act(async () => { fireEvent.click(screen.getByTitle('Done')); });
+      });
+      // The queue: first, second, third, fourth, and nothing waiting after it.
+      for (const id of ['second', 'third', 'fourth']) {
+        await next();
+        expect(board()).toHaveAttribute('data-puzzle-id', id);
+      }
+      await next();
+      expect(screen.getByText("You've practised every weakness.")).toBeInTheDocument();
     });
 
     it('keeps its own place once the drill is done', async () => {

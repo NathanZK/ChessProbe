@@ -21,6 +21,8 @@ export interface ClusterVariationsModalProps {
   signInHref?: string;
   onClose: () => void;
   onPractice: (positionId: string) => void;
+  /** That an analysis moved or renumbered weaknesses, which can be this one. */
+  moved?: string | null;
   /** Why the last "Practice position" did not open practice. */
   practiceError?: string | null;
   onFindSimilar?: (fen: string) => void;
@@ -122,7 +124,27 @@ function useVariationPages(clusterId: string, accountId: string | undefined, ena
   return { loaded, error, isLoadingMore, more, reread: read, retry: () => void load() };
 }
 
-export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, onClose, onPractice, practiceError, onFindSimilar, onAnalysed, onSuperseded }: ClusterVariationsModalProps) {
+/** What the last analysis or press changed. */
+function DialogNotices({ withdrawn, withdrawnRef, moved, practiceError }: {
+  withdrawn: boolean;
+  withdrawnRef: React.RefObject<HTMLParagraphElement | null>;
+  moved?: string | null;
+  practiceError?: string | null;
+}) {
+  return (
+    <>
+      {withdrawn && (
+        <p ref={withdrawnRef} tabIndex={-1} role="status" className="text-caption text-on-surface">
+          Deeper analysis did not confirm that mistake, so it no longer counts.
+        </p>
+      )}
+      {moved && <p role="status" className="text-caption text-on-surface">{moved}</p>}
+      {practiceError && <StatusBanner variant="error" message={practiceError} />}
+    </>
+  );
+}
+
+export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, onClose, onPractice, moved, practiceError, onFindSimilar, onAnalysed, onSuperseded }: ClusterVariationsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -146,9 +168,7 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
   const reread = async (positionId: string) => {
     const next = await rereadPages();
     if (!next) return;
-    // Costlier mistakes found meanwhile can also push it past the pages read; then the total does not fall.
-    const gone = next.positions.every((position) => position.positionId !== positionId);
-    setWithdrawn(gone && (!next.hasNext || next.total < (loaded?.total ?? 0)) ? positionId : null);
+    setWithdrawn(next.withdrawn.includes(positionId) ? positionId : null);
     onAnalysed?.();
   };
 
@@ -174,12 +194,7 @@ export function ClusterVariationsModal({ cluster, rank, accountId, signInHref, o
           </button>
         </div>
         {hidden.length > 0 && <p className="text-caption text-on-surface-variant">{`Hidden: ${hidden.join(', ')}.`}</p>}
-        {withdrawn && (
-          <p ref={withdrawnRef} tabIndex={-1} role="status" className="text-caption text-on-surface">
-            Deeper analysis did not confirm that mistake, so it no longer counts.
-          </p>
-        )}
-        {practiceError && <StatusBanner variant="error" message={practiceError} />}
+        <DialogNotices withdrawn={withdrawn !== null} withdrawnRef={withdrawnRef} moved={moved} practiceError={practiceError} />
         {signInHref ? (
           <div className="space-y-3 py-10 text-center">
             <p className="text-body text-on-surface-variant">Sign in to see variations.</p>

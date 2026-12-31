@@ -21,13 +21,14 @@ function betterMove(traits: Traits): string {
     ? `The better move was most often with the ${piece.toLowerCase()} (${count} of ${total}).`
     : 'The better moves were with different pieces.';
   const did = [
-    traits.betterMoveCaptures / total >= 0.25 && `captured in ${traits.betterMoveCaptures}`,
-    traits.betterMoveChecks / total >= 0.25 && `gave check in ${traits.betterMoveChecks}`,
-    traits.missedForcedMates >= 2 && `forced mate in ${traits.missedForcedMates}`,
+    traits.betterMoveCaptures / total >= 0.25 && `${traits.betterMoveCaptures} captured`,
+    traits.betterMoveChecks / total >= 0.25 && `${traits.betterMoveChecks} gave check`,
+    traits.missedForcedMates >= 2 && `${traits.missedForcedMates} forced mate`,
   ].filter(Boolean);
   if (did.length === 0) return which;
   const last = did.pop();
-  return `${which} It ${did.length > 0 ? `${did.join(', ')} and ${last}` : last}.`;
+  // Counts first: "forced mate in 11" reads as a mate in eleven moves.
+  return `${which} Of all ${total}, ${did.length > 0 ? `${did.join(', ')} and ${last}` : last}.`;
 }
 
 /** What a weakness's mistakes have in common, in counts only: a mixed group is called mixed. */

@@ -11,6 +11,7 @@ vi.mock('@/services/api', async () => {
     fetchPuzzles: vi.fn(),
     fetchPuzzleContinuation: vi.fn(),
     evaluateMove: vi.fn(),
+    explainMistake: vi.fn(),
     // The count reads are mocked too: left real, they are connections to localhost that fail after a real delay, and the hook waits for them.
     fetchAttemptCountByFen: vi.fn(),
     fetchPuzzleAttemptCount: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock('react-chessboard', () => ({
 describe('PracticePuzzlesView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.explainMistake).mockResolvedValue({ reply: ['d5', 'e3'], idea: null });
     vi.mocked(api.fetchAttemptCountByFen).mockResolvedValue({ solvedCount: 0, failedCount: 0 });
     vi.mocked(api.fetchPuzzleAttemptCount).mockResolvedValue({ solvedCount: 0, failedCount: 0 });
     vi.mocked(api.submitTrainingAttempt).mockResolvedValue({
@@ -338,7 +340,7 @@ describe('PracticePuzzlesView', () => {
     expect(screen.getByText('Played:')).toBeInTheDocument();
     expect(screen.getByText('e5')).toBeInTheDocument();
     expect(screen.getByText('(0:45)')).toBeInTheDocument();
-    expect(screen.getByText(/Solved in [0-9.]+s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
+    expect(screen.getByText(/Solved in [0-9.]+ s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
 
     // 8. Verify return context remains intact and can exit back to long-decisions
     screen.getByRole('button', { name: 'Back to Decision Timing' }).click();
@@ -417,7 +419,7 @@ describe('PracticePuzzlesView', () => {
 
     // Assert evaluation resolved successfully and preserved original captured duration in comparison
     expect(await screen.findByText('Puzzle Solved! 🎉')).toBeInTheDocument();
-    expect(screen.getByText(/Solved in [0-9.]+s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
+    expect(screen.getByText(/Solved in [0-9.]+ s vs\. original game thinking time of 0:45\./)).toBeInTheDocument();
   });
 
   it('resets board position and clears move history when navigating between puzzles sharing identical initialFen in weakness playlist', async () => {
@@ -914,6 +916,7 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
   const POST_D4_FEN = 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1';
 
   beforeEach(() => {
+    vi.mocked(api.explainMistake).mockResolvedValue({ reply: ['d5', 'e3'], idea: null });
     vi.mocked(api.fetchPuzzles).mockResolvedValue([
       {
         puzzleId: 'puzzle-lock-1',
@@ -1031,6 +1034,16 @@ describe('PracticePuzzlesView solved-puzzle board lock (issue 841)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('practice-board-area')).toHaveAttribute('data-feedback-status', 'INCORRECT');
     });
+
+    // The reply plays out on the board, and the puzzle is still there afterwards.
+    expect(api.explainMistake).toHaveBeenCalledWith(START_FEN, 'd4');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show d5 on the board' }));
+    expect(screen.getByTestId('mock-chessboard').getAttribute('data-position')).toMatch(/^rnbqkbnr\/ppp1pppp\/8\/3p4\/3P4\//);
+    fireEvent.click(screen.getByTestId('play-e5-drop'));
+    expect(api.evaluateMove).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the puzzle' }));
+    expect(screen.getByTestId('mock-chessboard')).toHaveAttribute('data-position', START_FEN);
+    expect(screen.getByTestId('practice-board-area')).toHaveAttribute('data-feedback-status', 'INCORRECT');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('retry-puzzle-button'));

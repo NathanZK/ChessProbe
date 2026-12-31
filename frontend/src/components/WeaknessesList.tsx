@@ -3,7 +3,7 @@
 import React from 'react';
 import type { DrillResult } from './PracticeResult';
 import { ExactPositionView } from './ExactPositionView';
-import { WeaknessLibraryView, type LibraryPracticeContext } from './WeaknessLibraryView';
+import { WeaknessLibraryView, type LibraryPracticeContext, type WeaknessNames } from './WeaknessLibraryView';
 import type { AccountAnalysisControl } from '@/hooks/useAccountAnalysis';
 import type { Puzzle, ColorFilter } from '@/types/puzzle';
 
@@ -37,6 +37,7 @@ export interface WeaknessesListProps {
   accountStatus?: 'loading' | 'connected' | 'unconnected' | 'error';
   practisedClusterId?: string;
   practiceResult?: DrillResult;
+  practisedNames?: WeaknessNames;
   onPractisedChecked?: () => void;
   openClusterId?: string;
   onOpenClusterChange?: (clusterId: string | null) => void;

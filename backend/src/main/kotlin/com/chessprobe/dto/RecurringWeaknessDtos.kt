@@ -121,7 +121,7 @@ data class WeaknessTraits(
 
 /**
  * What a weakness's mistake positions have in common, one occurrence (the newest) per position. [phase] and
- * [playerColor] (`WHITE` or `BLACK`) are null unless at least two thirds of them share one; [typicalMove] is the median
+ * [playerColor] (`WHITE` or `BLACK`) are null unless at least two thirds of them share one; [typicalMove] is, if they lie around it, the median
  * full-move number. It states facts about where the mistakes happen, not why.
  */
 data class WeaknessDescription(
@@ -245,7 +245,8 @@ data class ClusterOccurrenceDto(
 /**
  * One page of a cluster's member positions, from `GET /api/weaknesses/recurring/{clusterId}/positions`; [page] is
  * zero-based. Only mistake positions are listed and [totalElements] counts the rows after near-copies are folded;
- * the three position counts cover the whole cluster.
+ * the three position counts cover the whole cluster, and so does [withdrawnPositionIds]: the positions that preparation
+ * called a mistake and a deeper analysis did not confirm.
  */
 data class ClusterMemberPositionsResponse(
     val page: Int,
@@ -257,4 +258,5 @@ data class ClusterMemberPositionsResponse(
     val mistakePositionCount: Int = 0,
     val playedWellPositionCount: Int = 0,
     val unevaluatedPositionCount: Int = 0,
+    val withdrawnPositionIds: List<UUID> = emptyList(),
 )

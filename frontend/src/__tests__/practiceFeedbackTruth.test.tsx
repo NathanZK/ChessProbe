@@ -10,7 +10,7 @@ import { continuationService, moveEvaluationService } from '../services/continua
 import { buildMistakePracticePuzzle } from '../utils/gameAnalysisPuzzle';
 import type { Puzzle } from '@/types/puzzle';
 
-const DROPS: Array<[string, string]> = [['e1', 'g1'], ['e5', 'f7'], ['b1', 'c3'], ['c7', 'c5']];
+const DROPS: Array<[string, string]> = [['e1', 'g1'], ['e5', 'f7'], ['b1', 'c3'], ['c7', 'c5'], ['e1', 'e8']];
 
 vi.mock('react-chessboard', () => ({
   Chessboard: ({ options }: { options: { onPieceDrop?: (args: { sourceSquare: string; targetSquare: string }) => boolean } }) => (
@@ -88,6 +88,31 @@ describe('practice feedback tells the truth (#1071)', () => {
     await drop('e5-f7');
     expect(await screen.findByText(/it misses a forced mate\. You have played it before/)).toBeInTheDocument();
     expect(screen.queryByText(/pawns worse/)).not.toBeInTheDocument();
+  });
+
+  it('names a mate in one even where the move from the game was charged little', async () => {
+    const puzzle = buildMistakePracticePuzzle({ ...ply, bestEvalCp: null }, analysis);
+    await practise({ ...puzzle, targetMove: 'Qh5#', movesPlayed: [{ move: 'Nxf7', timesPlayed: 1, averageLoss: 0.3 }] });
+    await drop('e5-f7');
+    // The move may mate as well, only later: a small loss never says that no mate was left.
+    expect(await screen.findByText(/there was checkmate in one move\. You have played it before/)).toBeInTheDocument();
+    expect(screen.queryByText(/misses a forced mate/)).not.toBeInTheDocument();
+  });
+
+  it('shows the mate the move leaves, and the result once the board is mate', async () => {
+    vi.mocked(api.evaluateMove).mockResolvedValue({
+      fen: BEFORE_NXF7, move: 'Nxf7', bestMove: 'O-O', bestEvalCp: 9980, evalCp: 9970, evalLoss: 0.1, maxEvalLoss: 0.8, threshold: 0.8, acceptable: true,
+    });
+    await practise(buildMistakePracticePuzzle({ ...ply, movePlayed: 'a3' }, analysis));
+    await drop('e5-f7');
+    expect(await screen.findByText('M2')).toBeInTheDocument();
+  });
+
+  it('shows the result on the bar once a move has mated', async () => {
+    const fen = '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1';
+    await practise({ ...buildMistakePracticePuzzle(ply, analysis), fen, targetMove: 'Re8#', movesPlayed: [] });
+    await drop('e1-e8');
+    expect(await screen.findByText('1-0')).toBeInTheDocument();
   });
 
   it('explores from the rejected move, and puts board and bar back when exploration ends', async () => {

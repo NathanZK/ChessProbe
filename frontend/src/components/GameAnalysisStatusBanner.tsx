@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CARD_PRIMARY_BUTTON } from './BoardCard';
 import type { useGameAnalysis } from '@/hooks/useGameAnalysis';
+import { ENGINE_UNAVAILABLE } from '@/services/api';
 import { movesProgress } from '@/utils/gameAnalysisFilters';
 
 const BUSY = 'The engine is busy. Showing the moves evaluated so far. Try again in a few seconds.';
@@ -65,7 +66,7 @@ export function GameAnalysisStatusBanner({ analysis, notReadable, busy, startErr
   if (startError) {
     return (
       <Banner message={startError}>
-        <Button label="Try again" onClick={start} />
+        {startError !== ENGINE_UNAVAILABLE && <Button label="Try again" onClick={start} />}
       </Banner>
     );
   }

@@ -41,6 +41,7 @@ flowchart LR
     PuzzleController[PuzzleController] --> ContinuationService[ContinuationService]
     PuzzleController[PuzzleController] --> MoveEvaluationService[MoveEvaluationService]
     PuzzleController[PuzzleController] --> TrainingAttemptService[TrainingAttemptService]
+    PuzzleController[PuzzleController] --> MistakeExplanationService[MistakeExplanationService]
     PuzzleEventController[PuzzleEventController] --> PuzzleSubmissionService[PuzzleSubmissionService]
     RecurringWeaknessController[RecurringWeaknessController] --> RecurringWeaknessDiscoveryService[RecurringWeaknessDiscoveryService]
     RecurringWeaknessController[RecurringWeaknessController] --> RecurringWeaknessQueryService[RecurringWeaknessQueryService]

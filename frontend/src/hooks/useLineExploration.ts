@@ -13,6 +13,7 @@ import {
 import { usePuzzleContinuation } from '@/hooks/usePuzzleContinuation';
 import { STRICT_OPPONENT_EVAL_LOSS_THRESHOLD } from '@/utils/practiceConstants';
 import { formatPawnLoss } from '@/utils/formatters';
+import { evalAfterMove } from '@/utils/chessMove';
 import { errorMessageOf } from '@/utils/errorMessage';
 import { gameEndingAt } from '@/utils/gameEnding';
 import { isSeriousMistake, missesForcedMate, type MoveVerdict } from '@/utils/moveJudgement';
@@ -33,7 +34,7 @@ export type PuzzleFeedbackState = {
   /** After a rejected move: its evaluation, from White's side. */
   evalCp?: number;
   /** The best move forced a mate and this one does not: a loss in pawns would say nothing true. */
-  missedMate?: boolean;
+  missedMate?: boolean | 'in-one';
   historicalInfo?: { timesPlayed: number; averageLoss: number };
   evalLoss?: number;
   errorMessage?: string;
@@ -193,7 +194,7 @@ export function useLineExploration({
         });
 
         if (candidate.evalCp != null) {
-          const whiteEval = toWhitePerspective(candidate.evalCp, requestedContinuationFen);
+          const whiteEval = evalAfterMove(candidate.evalCp, requestedContinuationFen);
           setExplorationEvalMap((prev) => ({
             ...prev,
             [candidate.resultingFen]: { evalCp: whiteEval, isUnknown: false },
@@ -212,7 +213,7 @@ export function useLineExploration({
   useEffect(() => {
     if (pendingContinuationCandidate && isExplorationActive && requestedContinuationFen) {
       if (pendingContinuationCandidate.evalCp != null) {
-        const whiteEval = toWhitePerspective(pendingContinuationCandidate.evalCp, requestedContinuationFen);
+        const whiteEval = evalAfterMove(pendingContinuationCandidate.evalCp, requestedContinuationFen);
         onUpdateEval(whiteEval, false);
       } else {
         onUpdateEval(currentEvalCp, true);
@@ -292,7 +293,7 @@ export function useLineExploration({
     );
 
     if (candidate.evalCp != null) {
-      const whiteEval = toWhitePerspective(candidate.evalCp, parentFen);
+      const whiteEval = evalAfterMove(candidate.evalCp, parentFen);
       onUpdateEval(whiteEval, false);
       setExplorationEvalMap((prev) => ({
         ...prev,
@@ -337,7 +338,7 @@ export function useLineExploration({
     }));
 
     if (feedback?.evalCp != null && feedback.fromFen) {
-      const whiteEval = toWhitePerspective(feedback.evalCp, feedback.fromFen);
+      const whiteEval = evalAfterMove(feedback.evalCp, feedback.fromFen);
       onUpdateEval(whiteEval, false);
       setExplorationEvalMap((prev) => ({
         ...prev,
@@ -533,7 +534,7 @@ export function useLineExploration({
         if (isMounted && !result) throw new Error('Failed to load candidates.');
         if (isMounted && result && result.fen === currentBoardFen) {
           const strongCandidates = result.candidates.filter(
-            (c) => (c.evalLoss ?? 0) <= STRICT_OPPONENT_EVAL_LOSS_THRESHOLD
+            (c) => c.evalLoss != null && c.evalLoss <= STRICT_OPPONENT_EVAL_LOSS_THRESHOLD
           );
           setChallengeCandidatesByFen((prev) => ({ ...prev, [currentBoardFen]: strongCandidates }));
         }
@@ -614,7 +615,8 @@ export function useLineExploration({
       }
       try {
         const res = await evaluateMove(currentBoardFen, canonicalSan);
-        if (res && res.evalLoss !== undefined && res.evalLoss !== null) {
+        // Without a score there is nothing to compare, and the loss sent then is a placeholder.
+        if (res && res.evalCp !== null && res.evalLoss !== undefined && res.evalLoss !== null) {
           if (res.evalLoss <= STRICT_OPPONENT_EVAL_LOSS_THRESHOLD) {
             strongCount++;
             moveResults.push({ san: canonicalSan, status: 'strong' });
@@ -677,6 +679,7 @@ export function useLineExploration({
       const res = await evaluateMove(challengeActiveFen, moveObj.san);
       if (
         res &&
+        res.evalCp !== null &&
         res.evalLoss !== undefined &&
         res.evalLoss !== null &&
         res.evalLoss <= STRICT_OPPONENT_EVAL_LOSS_THRESHOLD
