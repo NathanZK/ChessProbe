@@ -132,7 +132,7 @@ for (let i = 0; i < GAMES; i += 1) {
     url: `https://www.chess.com/game/live/${20000000001 + i}`,
     pgn,
     time_control: '180',
-    daysAgo: 3 + Math.floor((i * 77) / GAMES), // spread over about the last 80 days, so three monthly archives are used
+    daysAgo: 3 + Math.floor((i * 62) / GAMES), // at most 58 days: on 1 March "the last 3 months" start only 59 days back
     rated: true,
     fen: replay.fen(),
     time_class: 'blitz',
