@@ -14,10 +14,10 @@ A single mistake may be accidental. A mistake you repeat across fifty games is a
 
 ## Download
 
-The desktop app is an early preview (0.1.0): **[download it from the website](https://nathanzk.github.io/ChessProbe/#download)**, with first-open steps, or from the **[release page](https://github.com/NathanZK/ChessProbe/releases/tag/desktop-v0.1.0)**, with checksums.
+The desktop app is an early preview (0.2.0): **[download it from the website](https://nathanzk.github.io/ChessProbe/#download)**, with first-open steps, or from the **[release page](https://github.com/NathanZK/ChessProbe/releases/tag/desktop-v0.2.0)**, with checksums.
 
 - macOS (Apple silicon, 13 Ventura or later; no Intel build), Windows 10 or later (x64), Ubuntu 24.04 or similar Debian-based Linux (x86-64).
-- Not code-signed or notarised, so your system warns you on first open. No automatic updates.
+- The macOS app is signed only ad hoc and not notarised by Apple, and the Windows installer is not signed, so your system warns you on first open. No automatic updates.
 - Java and Stockfish are included. Your data stays on your computer; games are imported from Chess.com by username.
 
 To run it from source instead, see [Getting Started](#getting-started).
