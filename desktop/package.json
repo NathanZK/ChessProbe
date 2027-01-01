@@ -1,7 +1,7 @@
 {
   "name": "chessprobe-desktop",
   "productName": "ChessProbe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Desktop shell for ChessProbe: starts the local backend and shows its UI in a window.",
   "author": "ChessProbe contributors",
