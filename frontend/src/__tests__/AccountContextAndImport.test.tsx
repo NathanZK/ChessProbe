@@ -178,6 +178,8 @@ describe('Account Context and Import Games MVP Behavior', () => {
     });
 
     it('renders visual MonthPicker controls, displays formatted labels, and passes YYYY-MM strings to startImportJob', async () => {
+      // In January to March the default period starts in the year before, and the pickers open on different years.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15) });
       vi.mocked(api.startImportJob).mockResolvedValue({
         jobId: 'job-month-1',
         status: 'QUEUED',
@@ -245,6 +247,7 @@ describe('Account Context and Import Games MVP Behavior', () => {
     });
 
     it('selecting a month produces the exact YYYY-MM payload sent to the import API', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15) });
       vi.mocked(api.startImportJob).mockResolvedValue({
         jobId: 'job-payload-1',
         status: 'QUEUED',
